@@ -47,6 +47,10 @@ public class AiRequestJob {
     private boolean usedFallback;
     private String fallbackReason;
 
+    /** The quality level the request asked for, and the one charged (lower when credits ran short); null = direct model. */
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel requestedLevel;
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel servedLevel;
+
     private int creditCost;
     private String creditTransactionId;
 

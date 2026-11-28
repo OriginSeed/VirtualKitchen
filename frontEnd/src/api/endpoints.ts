@@ -152,6 +152,7 @@ export const API = {
   ai: {
     models: '/api/v1/ai/models',
     selectableModels: '/api/v1/ai/models/selectable',
+    qualityTiers: '/api/v1/ai/quality-tiers',
     myPreferences: '/api/v1/users/me/ai-preferences',
     myCredits: '/api/v1/users/me/ai-credits',
     myCreditHistory: '/api/v1/users/me/ai-credits/history',

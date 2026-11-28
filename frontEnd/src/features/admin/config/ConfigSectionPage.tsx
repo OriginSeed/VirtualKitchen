@@ -6,6 +6,7 @@ import { errorMessage } from '../../../shared/errors'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { AdminConfigApi, AdminModelApi, type ConfigField } from './api/adminConfigApi'
 import GrantCreditsCard from './components/GrantCreditsCard'
+import QualityLevelsCard from './components/QualityLevelsCard'
 import { changedValues, displayValue, groupFields, isDirty, optionLabel, type ConfigDraft } from './model/configForm'
 import { modelKeyOfField } from './models/addModelForm'
 import '../ai-analytics/aiAnalytics.css'
@@ -170,6 +171,7 @@ export default function ConfigSectionPage() {
       {view && (
         <div className="acf-groups">
           {sectionId === 'models' && view.available && <GrantCreditsCard />}
+          {sectionId === 'models' && view.available && <QualityLevelsCard />}
           {groupFields(fields).map(group => {
             const modelKey = isModels ? modelKeyOfField(group.fields[0]?.key ?? '') : null
             const added = modelKey != null && addedKeys.has(modelKey)

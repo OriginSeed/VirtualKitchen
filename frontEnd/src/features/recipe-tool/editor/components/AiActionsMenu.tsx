@@ -137,7 +137,7 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             </div>
             {/* Shown, not only in the tooltip: touch screens have no hover. */}
             {credits.isLow && (
-              <p className="recipe-toolbar-menu-note">Running low: AI falls back to a standard model.</p>
+              <p className="recipe-toolbar-menu-note">Running low: AI drops to a lower quality level.</p>
             )}
           </>
         )}

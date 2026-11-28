@@ -20,5 +20,6 @@ public class AiCreditTransactionResponseDTO {
     private AiCapability capability;
     private String modelKey;
     private ModelTier tier;
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel qualityLevel;
     private LocalDateTime createdAt;
 }

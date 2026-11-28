@@ -22,11 +22,18 @@ class LoggingImageGenerationClient implements ImageGenerationClient {
     private final ImageGenerationClient delegate;
     private final String provider;
     private final String model;
+    /** The registry model's {@code options.quality}, applied when the caller sets none; null for none. */
+    private final String quality;
 
     LoggingImageGenerationClient(ImageGenerationClient delegate, String provider, String model) {
+        this(delegate, provider, model, null);
+    }
+
+    LoggingImageGenerationClient(ImageGenerationClient delegate, String provider, String model, String quality) {
         this.delegate = delegate;
         this.provider = provider;
         this.model = model;
+        this.quality = quality;
     }
 
     @Override
@@ -56,6 +63,9 @@ class LoggingImageGenerationClient implements ImageGenerationClient {
         Instant startedAtInstant = Instant.now();
         int promptChars = prompt == null ? 0 : prompt.length();
         ImageGenerationSettings requested = settings == null ? ImageGenerationSettings.NONE : settings;
+        if (quality != null && requested.quality() == null) {
+            requested = requested.withQuality(quality);
+        }
         try {
             // Without settings, a call without references stays a plain generate(prompt), which every provider
             // implements itself; with settings the provider decides which of them it supports.

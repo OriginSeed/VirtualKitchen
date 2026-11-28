@@ -89,7 +89,7 @@ class PreferredModelResolverTest {
                 estimator.assumedStepCounts());
 
         assertEquals(4, estimate.getMinCredits());
-        assertEquals(8, estimate.getMaxCredits());
+        assertEquals(4, estimate.getMaxCredits()); // the corrective retry runs under the same reservation
     }
 
     @Test

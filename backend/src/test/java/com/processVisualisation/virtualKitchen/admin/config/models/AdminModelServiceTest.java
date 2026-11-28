@@ -127,7 +127,7 @@ class AdminModelServiceTest {
     @Test
     void aModelTheRegistryRejectsIsRolledBack() {
         AdminModelService.ModelRequest crossFallback = new AdminModelService.ModelRequest("bad", AiCapability.TEXT_TO_TEXT,
-                "deepInfraAiClient", "some/model", "Bad", ModelTier.PAID, 1, "flux", true, false, null, null, null, null);
+                "deepInfraAiClient", "some/model", "Bad", ModelTier.PAID, 1, "flux", true, false, null, null, null, null, null);
 
         assertThrows(IllegalArgumentException.class, () -> service.add(crossFallback, ADMIN));
         assertTrue(stored.isEmpty());
@@ -140,7 +140,7 @@ class AdminModelServiceTest {
         service.add(request("qwen3", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient", 1, false), ADMIN);
 
         service.update("qwen3", new AdminModelService.ModelRequest(null, null, null, "Qwen/Qwen3-32B", "Qwen3 32B",
-                null, null, null, null, null, 0.1, 0.3, null, null), ADMIN);
+                null, null, null, null, null, 0.1, 0.3, null, null, null), ADMIN);
 
         assertEquals("Qwen/Qwen3-32B", registry.find("qwen3").orElseThrow().getProviderModelId());
         verify(configService).audit(eq("models"), eq("MODEL_EDIT"), eq(ADMIN), any(), any());
@@ -150,7 +150,7 @@ class AdminModelServiceTest {
     void deletingIsRefusedWhileAnotherModelFallsBackToIt() {
         service.add(request("qwen3", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient", 1, false), ADMIN);
         service.add(new AdminModelService.ModelRequest("qwen-big", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient",
-                "Qwen/Big", "Big", ModelTier.PAID, 2, "qwen3", true, false, null, null, null, null), ADMIN);
+                "Qwen/Big", "Big", ModelTier.PAID, 2, "qwen3", true, false, null, null, null, null, null), ADMIN);
 
         assertThrows(IllegalArgumentException.class, () -> service.delete("qwen3", ADMIN));
         assertTrue(stored.containsKey("qwen3"));
@@ -183,7 +183,7 @@ class AdminModelServiceTest {
     private static AdminModelService.ModelRequest request(String key, AiCapability capability, String provider,
                                                           int cost, boolean selectable) {
         return new AdminModelService.ModelRequest(key, capability, provider, "Qwen/Qwen3-235B", "Qwen3",
-                ModelTier.PAID, cost, null, true, selectable, null, null, null, null);
+                ModelTier.PAID, cost, null, true, selectable, null, null, null, null, null);
     }
 
     private static ModelDefinition model(String key, AiCapability capability, String bean) {

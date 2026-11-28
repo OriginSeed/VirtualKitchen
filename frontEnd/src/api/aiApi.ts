@@ -23,14 +23,46 @@ export interface ModelDefinition {
   defaultModel: boolean
 }
 
-/** The user's own model choices; credits are charged at the chosen model's cost. */
+/** The quality a user picks per capability; admins decide which models serve each level and its price. */
+export type QualityLevel = 'LOW' | 'MEDIUM' | 'HIGH'
+
+export const QUALITY_LEVELS: QualityLevel[] = ['LOW', 'MEDIUM', 'HIGH']
+
+/** One level of one capability as users see it: its price and what one charge covers. Never names a model. */
+export interface QualityLevelView {
+  level: QualityLevel
+  creditCost: number
+  /** What one charge covers: "request", "image", or e.g. "5 steps" for narration. */
+  chargeUnit: string
+  /** False while every model of the level is disabled (requests then use a lower level). */
+  available: boolean
+}
+
+export interface CapabilityQualityTiers {
+  capability: AiCapability
+  defaultLevel: QualityLevel
+  levels: QualityLevelView[]
+}
+
+export interface QualityTiersView {
+  capabilities: CapabilityQualityTiers[]
+  speechStepsPerCharge: number
+}
+
+/** The user's own AI choices: a quality level per capability, charged at the level's price. */
 export interface AiPreferences {
-  /** The user's usable choice per capability; null means the default model. */
+  /** Admins only: their pinned model per capability (null = none). Always null for other users. */
   modelKeys: Partial<Record<AiCapability, string | null>>
-  /** The model each capability's requests run on right now. */
+  /** Admins only: the model each capability's requests run on right now. Null for other users. */
   effective: Partial<Record<AiCapability, string | null>>
-  /** A saved choice is no longer offered, so the default applies instead. */
+  /** A saved model choice is no longer offered (only before quality levels existed). */
   staleChoice: boolean
+  /** The user's saved level per capability; null means the default level. */
+  qualityLevels: Partial<Record<AiCapability, QualityLevel | null>>
+  /** The level each capability's requests are charged at now (null when an admin pinned a model). */
+  effectiveLevels: Partial<Record<AiCapability, QualityLevel | null>>
+  /** The user is an admin and may pin specific models next to the levels. */
+  canPinModels: boolean
 }
 
 export interface UserAiCredit {
@@ -53,6 +85,7 @@ export interface AiCreditTransaction {
   capability?: AiCapability
   modelKey?: string
   tier?: ModelTier
+  qualityLevel?: QualityLevel
   createdAt: string
 }
 
@@ -70,7 +103,17 @@ export const AiApi = {
     return apiGet<AiPreferences>(API.ai.myPreferences)
   },
 
-  /** A null key clears the choice (back to the default model). */
+  /** The quality levels users choose from, with each level's price. */
+  async getQualityTiers(): Promise<QualityTiersView> {
+    return apiGet<QualityTiersView>(API.ai.qualityTiers)
+  },
+
+  /** A null level clears the choice (back to the default level). */
+  async saveMyQualityLevels(qualityLevels: Partial<Record<AiCapability, QualityLevel | null>>): Promise<AiPreferences> {
+    return apiPut<AiPreferences>(API.ai.myPreferences, { qualityLevels })
+  },
+
+  /** Admins only: pins a specific model per capability; a null key removes the pin (back to the level). */
   async saveMyPreferences(modelKeys: Partial<Record<AiCapability, string | null>>): Promise<AiPreferences> {
     return apiPut<AiPreferences>(API.ai.myPreferences, { modelKeys })
   },

@@ -105,6 +105,7 @@ public class AiCreditController {
                 .capability(tx.getCapability())
                 .modelKey(tx.getModelKey())
                 .tier(tx.getTier())
+                .qualityLevel(tx.getQualityLevel())
                 .createdAt(tx.getCreatedAt())
                 .build();
     }

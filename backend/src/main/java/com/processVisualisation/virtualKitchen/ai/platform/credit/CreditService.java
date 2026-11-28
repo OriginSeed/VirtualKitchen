@@ -1,6 +1,8 @@
 package com.processVisualisation.virtualKitchen.ai.platform.credit;
 
+import com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
+import com.processVisualisation.virtualKitchen.ai.platform.registry.ModelTier;
 import com.processVisualisation.virtualKitchen.ai.platform.usage.AiUsageSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,8 +62,17 @@ public class CreditService {
      *         empty if they did not (the caller should fall back to another model)
      */
     public Optional<CreditReservation> reserve(Long userId, int cost, AiCapability capability, String modelKey) {
+        return reserve(userId, cost, capability, modelKey, null, null);
+    }
+
+    /**
+     * {@link #reserve(Long, int, AiCapability, String)}, recording the model's tier and the quality level charged
+     * on this reservation's ledger entries.
+     */
+    public Optional<CreditReservation> reserve(Long userId, int cost, AiCapability capability, String modelKey,
+                                               ModelTier tier, QualityLevel qualityLevel) {
         if (cost <= 0) {
-            return Optional.of(new CreditReservation(null, 0, capability, modelKey));
+            return Optional.of(new CreditReservation(null, 0, capability, modelKey, tier, qualityLevel));
         }
 
         ensureAccount(userId);
@@ -76,9 +87,36 @@ public class CreditService {
             return Optional.empty();
         }
 
+        CreditReservation pending = new CreditReservation(null, cost, capability, modelKey, tier, qualityLevel);
         String txId = appendLedger(userId, CreditTransactionType.RESERVE, -cost, updated.getAvailableBalance(),
-                capability, modelKey, null, null);
-        return Optional.of(new CreditReservation(txId, cost, capability, modelKey));
+                pending, null, null);
+        return Optional.of(new CreditReservation(txId, cost, capability, modelKey, tier, qualityLevel));
+    }
+
+    /**
+     * Settles a reservation that covered several requests (a credit bundle): keeps {@code consumed} credits as the
+     * charge and refunds the rest, in one atomic update.
+     *
+     * @param consumed credits to keep, clamped to {@code 0..reservation.cost()}
+     */
+    public void settle(Long userId, CreditReservation reservation, int consumed, String requestId) {
+        if (reservation == null || reservation.cost() <= 0) {
+            return;
+        }
+        int keep = Math.max(0, Math.min(reservation.cost(), consumed));
+        int refund = reservation.cost() - keep;
+        UserAiCredit updated = mongoTemplate.findAndModify(
+                Query.query(where("_id").is(userId)),
+                new Update().inc("availableBalance", refund).inc("reservedBalance", -reservation.cost()),
+                FindAndModifyOptions.options().returnNew(true),
+                UserAiCredit.class);
+        int balanceAfter = updated != null ? updated.getAvailableBalance() : currentBalance(userId);
+        if (keep > 0) {
+            appendLedger(userId, CreditTransactionType.CONSUME, 0, balanceAfter, reservation, requestId, null);
+        }
+        if (refund > 0) {
+            appendLedger(userId, CreditTransactionType.RELEASE, refund, balanceAfter, reservation, requestId, null);
+        }
     }
 
     /**
@@ -94,8 +132,7 @@ public class CreditService {
                 Query.query(where("_id").is(userId)),
                 new Update().inc("reservedBalance", -reservation.cost()),
                 UserAiCredit.class);
-        appendLedger(userId, CreditTransactionType.CONSUME, 0, currentBalance(userId),
-                reservation.capability(), reservation.modelKey(), requestId, usage);
+        appendLedger(userId, CreditTransactionType.CONSUME, 0, currentBalance(userId), reservation, requestId, usage);
     }
 
     /**
@@ -113,8 +150,7 @@ public class CreditService {
                 FindAndModifyOptions.options().returnNew(true),
                 UserAiCredit.class);
         int balanceAfter = updated != null ? updated.getAvailableBalance() : currentBalance(userId);
-        appendLedger(userId, CreditTransactionType.RELEASE, reservation.cost(), balanceAfter,
-                reservation.capability(), reservation.modelKey(), requestId, usage);
+        appendLedger(userId, CreditTransactionType.RELEASE, reservation.cost(), balanceAfter, reservation, requestId, usage);
     }
 
     /** Reads the current balance, lazily provisioning a default account if none exists yet. */
@@ -147,7 +183,7 @@ public class CreditService {
             log.warn("event=ai_credits_grant_rejected targetUserId={} amount={} reason=insufficient_balance", userId, amount);
             return Optional.empty();
         }
-        appendLedger(userId, CreditTransactionType.ADMIN_ADJUSTMENT, amount, updated.getAvailableBalance(), null, null, null, null);
+        appendLedger(userId, CreditTransactionType.ADMIN_ADJUSTMENT, amount, updated.getAvailableBalance(), null, null, null);
         log.info("event=ai_credits_granted targetUserId={} amount={} availableBalance={}",
                 userId, amount, updated.getAvailableBalance());
         return Optional.of(updated);
@@ -188,15 +224,21 @@ public class CreditService {
     }
 
     private String appendLedger(Long userId, CreditTransactionType type, int amount, int balanceAfter,
-                                 AiCapability capability, String modelKey, String requestId, AiUsageSummary usage) {
+                                 CreditReservation reservation, String requestId, AiUsageSummary usage) {
         AiCreditTransaction tx = new AiCreditTransaction();
         tx.setUserId(userId);
         tx.setRequestId(requestId);
         tx.setType(type);
         tx.setAmount(amount);
         tx.setBalanceAfter(balanceAfter);
-        tx.setCapability(capability);
-        tx.setModelKey(modelKey);
+        if (reservation != null) {
+            tx.setCapability(reservation.capability());
+            tx.setModelKey(reservation.modelKey());
+            tx.setTier(reservation.tier());
+            tx.setQualityLevel(reservation.qualityLevel());
+            // Ties CONSUME / RELEASE back to their RESERVE entry.
+            tx.setReservationId(reservation.transactionId());
+        }
         tx.setUsage(usage);
         tx.setEstimatedCostUsd(usage != null ? usage.estimatedCostUsd() : null);
         tx.setCreatedAt(LocalDateTime.now());

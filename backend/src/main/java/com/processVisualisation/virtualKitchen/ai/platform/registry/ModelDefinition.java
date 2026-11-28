@@ -55,6 +55,18 @@ public class ModelDefinition {
     /** Added from the admin panel (stored in Mongo) rather than configured in application properties. */
     private boolean adminAdded;
 
+    /**
+     * Provider request options this entry always sends, e.g. {@code quality=medium} for an OpenAI image model. Lets
+     * two registry entries share one provider model id at different quality (and price) — one per quality level.
+     */
+    private java.util.Map<String, String> options = new java.util.LinkedHashMap<>();
+
+    /** The option's value, or null when unset or blank. */
+    public String option(String name) {
+        String value = options == null ? null : options.get(name);
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     public String displayNameOrKey() {
         return displayName != null && !displayName.isBlank() ? displayName : key;
     }
@@ -76,6 +88,7 @@ public class ModelDefinition {
         copy.setDisplayName(displayName);
         copy.setUserSelectable(userSelectable);
         copy.setAdminAdded(adminAdded);
+        copy.setOptions(new java.util.LinkedHashMap<>(options == null ? java.util.Map.of() : options));
         return copy;
     }
 }

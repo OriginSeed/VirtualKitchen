@@ -44,8 +44,12 @@ public class RuntimeConfigService {
         this.auditRepository = auditRepository;
     }
 
-    /** Re-applies stored overrides at startup. A section whose overrides no longer apply keeps its baseline. */
+    /**
+     * Re-applies stored overrides at startup. A section whose overrides no longer apply keeps its baseline. Runs
+     * first among the startup listeners: the quality levels load after it, once admin-added models are registered.
+     */
     @EventListener(ApplicationReadyEvent.class)
+    @org.springframework.core.annotation.Order(0)
     public void applyStoredOverrides() {
         for (ConfigSection section : sections.values()) {
             if (!section.available()) {

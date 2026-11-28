@@ -39,11 +39,11 @@ class RecipeAiWorkflowEstimatorTest {
         RecipeAiWorkflowEstimateDTO estimate = estimator.estimate(List.of(PROCESS, VISUALS, NARRATION), estimator.assumedStepCounts());
 
         assertEquals(List.of(PROCESS, VISUALS, NARRATION), estimate.getTasks().stream().map(RecipeAiWorkflowEstimateDTO.TaskEstimate::getTask).toList());
-        assertRange(estimate, PROCESS, 1, 2);       // 1–2 text requests
+        assertRange(estimate, PROCESS, 1, 1);       // 1 text request (its retry is free)
         assertRange(estimate, VISUALS, 36, 106);    // 1 batched prompt request + 6–20 steps × 5 image + 5 scene image
         assertRange(estimate, NARRATION, 6, 20);    // 6–20 steps × 1
         assertEquals(43, estimate.getMinCredits());
-        assertEquals(128, estimate.getMaxCredits());
+        assertEquals(127, estimate.getMaxCredits());
         assertTrue(estimate.isApproximate());
         assertFalse(estimate.isStepCountKnown());
     }
@@ -54,7 +54,7 @@ class RecipeAiWorkflowEstimatorTest {
 
         assertEquals(1, estimate.getTasks().size());
         assertEquals(1, estimate.getMinCredits());
-        assertEquals(2, estimate.getMaxCredits());
+        assertEquals(1, estimate.getMaxCredits());
     }
 
     @Test

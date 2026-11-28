@@ -97,6 +97,18 @@ public class StepNarrationService {
         this.analytics = analytics;
     }
 
+    /** Null in tests without batch billing: each step's request is then charged on its own. */
+    private com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService creditBundles;
+
+    @Autowired(required = false)
+    public void setCreditBundles(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService creditBundles) {
+        this.creditBundles = creditBundles;
+    }
+
+    /** A claimed step waiting to be generated; submitted together so they share one batch charge. */
+    private record PendingGeneration(String key, String token, NarrationScript script, boolean force) {
+    }
+
     @Autowired
     public StepNarrationService(
             RecipeTemplateRepository recipeTemplateRepository,
@@ -179,7 +191,10 @@ public class StepNarrationService {
             requireViewable(recipeId, userId);
         }
         NarrationScript script = requireStep(loadScripts(recipeId, processId), stepId);
-        return ensureStep(userId, recipeId, processId, stepId, script, force);
+        List<PendingGeneration> pending = new ArrayList<>();
+        StepNarrationResponseDTO result = ensureStep(userId, recipeId, processId, stepId, script, force, pending);
+        submitAll(userId, pending);
+        return result;
     }
 
     /**
@@ -206,13 +221,14 @@ public class StepNarrationService {
         log.info("event=narration_batch_requested recipeId={} processId={} steps={}", recipeId, processId, targets.size());
 
         List<StepNarrationResponseDTO> result = new ArrayList<>();
+        List<PendingGeneration> pending = new ArrayList<>();
         for (String stepId : targets) {
             NarrationScript script = scripts.get(stepId);
             if (script == null) {
                 continue;
             }
             try {
-                result.add(ensureStep(userId, recipeId, processId, stepId, script, force));
+                result.add(ensureStep(userId, recipeId, processId, stepId, script, force, pending));
             } catch (RuntimeException e) {
                 FailureLogger.logFailure(log, "narration_batch_step_failed", e,
                         "narrationKey=" + narrationKey(recipeId, stepId));
@@ -225,7 +241,54 @@ public class StepNarrationService {
                         .build());
             }
         }
+        submitAll(userId, pending);
         return result;
+    }
+
+    /**
+     * Starts the claimed steps' generation. With batch billing, one credit bundle pays for all of them
+     * ({@code ceil(steps / speechStepsPerCharge)} charges at the user's speech level), the steps run pinned to the
+     * bundle's level, and each step reports back so unused charges are refunded.
+     */
+    private void submitAll(Long userId, List<PendingGeneration> pending) {
+        if (pending.isEmpty()) {
+            return;
+        }
+        Optional<com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle> bundle = Optional.empty();
+        if (creditBundles != null) {
+            try {
+                bundle = creditBundles.open(userId, AiCapability.TEXT_TO_SPEECH, pending.size());
+            } catch (RuntimeException e) {
+                FailureLogger.logFailure(log, "narration_bundle_open_failed", e, "steps=" + pending.size());
+            }
+        }
+        String bundleId = bundle.map(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle::getId)
+                .orElse(null);
+        Map<String, String> pinnedLevel = bundle
+                .map(b -> Map.of(AiCapability.TEXT_TO_SPEECH.name(), b.getQualityLevel().name()))
+                .orElse(Map.of());
+        try (com.processVisualisation.virtualKitchen.ai.platform.preference.AiRunModels.Scope ignoredRun =
+                     com.processVisualisation.virtualKitchen.ai.platform.preference.AiRunModels.open(pinnedLevel);
+             com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleScope.Scope ignoredBundle =
+                     com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleScope.open(
+                             AiCapability.TEXT_TO_SPEECH, bundleId)) {
+            for (PendingGeneration generation : pending) {
+                narrationTaskPool.submit(new NamedTask<>("narration:" + generation.key(), () -> {
+                    boolean charged = false;
+                    try {
+                        charged = generate(userId, generation.key(), generation.token(), generation.script(),
+                                generation.force());
+                    } finally {
+                        if (bundleId != null) {
+                            creditBundles.record(bundleId, charged);
+                        }
+                    }
+                    return null;
+                }));
+                log.debug("event=narration_generation_requested narrationKey={} chars={} force={} bundleId={}",
+                        generation.key(), generation.script().text().length(), generation.force(), bundleId);
+            }
+        }
     }
 
     /** Deletes a step's narration and its audio (owner only); the next ensure generates afresh. */
@@ -241,8 +304,10 @@ public class StepNarrationService {
         });
     }
 
+    /** @param pending collects the step's generation when it is claimed; the caller submits them together */
     private StepNarrationResponseDTO ensureStep(
-            Long userId, Long recipeId, Long processId, String stepId, NarrationScript script, boolean force) {
+            Long userId, Long recipeId, Long processId, String stepId, NarrationScript script, boolean force,
+            List<PendingGeneration> pending) {
         String key = narrationKey(recipeId, stepId);
         Instant now = now();
         if (!script.narratable()) {
@@ -283,25 +348,23 @@ public class StepNarrationService {
             return toDto(stepId, store.find(key).orElse(null), script, now);
         }
 
-        narrationTaskPool.submit(new NamedTask<>("narration:" + key, () -> {
-            generate(userId, key, token, script, force);
-            return null;
-        }));
-        log.debug("event=narration_generation_requested narrationKey={} chars={} force={}", key, script.text().length(), force);
+        pending.add(new PendingGeneration(key, token, script, force));
         return toDto(stepId, claimed.get(), script, now);
     }
 
     /**
      * Runs on the narration pool. Every failure is recorded on the claim's record (never thrown),
      * and only while this generation still owns the claim.
+     *
+     * @return whether a provider produced new audio (what a batch charge counts; reuse and failures are free)
      */
-    void generate(Long userId, String key, String token, NarrationScript script, boolean force) {
+    boolean generate(Long userId, String key, String token, NarrationScript script, boolean force) {
         // The task may have waited in the pool queue past the claim's lease, and another request may have re-claimed
         // the step meanwhile: generate (and pay) only while this claim is still ours, with a fresh lease from now.
         Instant start = now();
         if (!store.renewLease(key, token, start.plusMillis(properties.getLeaseMs()), start)) {
             log.info("event=narration_generation_skipped narrationKey={} reason=claim_lost_while_queued", key);
-            return;
+            return false;
         }
         OperationLog operation = OperationLog.start(log, "narration_generation", "narration:" + key,
                 "narrationKey=" + key + " chars=" + script.text().length() + " force=" + force);
@@ -350,9 +413,11 @@ public class StepNarrationService {
                     + " reusedArtifact=" + outcome.reused()
                     // false = the step was edited (or the lease taken over) mid-generation; newer audio won
                     + " committed=" + (url != null));
+            return !outcome.reused();
         } catch (Exception e) {
             operation.failed(e, "narrationKey=" + key);
             store.markFailed(key, token, describeFailure(e), now());
+            return false;
         } finally {
             operation.close();
         }

@@ -8,7 +8,7 @@ type AiCreditBadgeProps = {
 
 export type AiCreditSummary = {
   credit: UserAiCredit
-  /** At or below 10% of the monthly allocation — AI then falls back to a standard model. */
+  /** At or below 10% of the monthly allocation — AI then drops to a lower quality level. */
   isLow: boolean
   /** Tooltip text describing the balance. */
   description: string
@@ -48,7 +48,7 @@ export function useAiCredit(refreshSignal?: number): AiCreditSummary | null {
   return {
     credit,
     isLow,
-    description: `${credit.availableBalance} of ${credit.monthlyAllocation} AI credits remaining this cycle${isLow ? ' — running low, AI features will automatically fall back to a standard model' : ''}`,
+    description: `${credit.availableBalance} of ${credit.monthlyAllocation} AI credits remaining this cycle${isLow ? ' — running low, AI features will automatically drop to a lower quality level' : ''}`,
   }
 }
 

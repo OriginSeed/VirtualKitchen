@@ -95,6 +95,62 @@ export const AdminModelApi = {
   remove: (key: string) => apiDelete<void>(`${CATALOG}/${encodeURIComponent(key)}`),
 }
 
+export type QualityLevel = 'LOW' | 'MEDIUM' | 'HIGH'
+
+export interface QualityModelSummary {
+  key: string
+  displayName: string
+  providerModelId: string
+  tier: ModelTier
+  enabled: boolean
+  modelCreditCost: number
+  /** The level this model is in for its capability, or null when it is in none. */
+  level: QualityLevel | null
+}
+
+export interface QualityTierView {
+  capability: ModelCapability
+  level: QualityLevel
+  creditCost: number
+  modelKeys: string[]
+  activeModelKey: string | null
+  fallbackModelKeys: string[]
+  models: QualityModelSummary[]
+  updatedAt: string | null
+}
+
+export interface QualityTiersAdminView {
+  tiers: QualityTierView[]
+  /** Per capability, every model that could be put in a level (with the level it is in now, if any). */
+  candidates: Record<ModelCapability, QualityModelSummary[]>
+  defaultLevels: Record<ModelCapability, QualityLevel>
+  speechStepsPerCharge: number
+  /** Non-blocking hints (e.g. a higher level costing less than the one below it). */
+  warnings: string[]
+}
+
+export interface QualityTierRequest {
+  creditCost: number
+  modelKeys: string[]
+  activeModelKey: string
+  fallbackModelKeys: string[]
+}
+
+export interface QualitySettingsRequest {
+  defaultLevels?: Partial<Record<ModelCapability, QualityLevel>>
+  speechStepsPerCharge?: number
+}
+
+const QUALITY = `${BASE}/quality-tiers`
+
+/** Quality levels: users pick LOW / MEDIUM / HIGH per capability; admins decide what each level runs and costs. */
+export const QualityTierAdminApi = {
+  get: () => apiGet<QualityTiersAdminView>(QUALITY),
+  updateTier: (capability: ModelCapability, level: QualityLevel, body: QualityTierRequest) =>
+    apiPut<QualityTiersAdminView>(`${QUALITY}/${capability}/${level}`, body),
+  updateSettings: (body: QualitySettingsRequest) => apiPut<QualityTiersAdminView>(`${QUALITY}/settings`, body),
+}
+
 export const AdminConfigApi = {
   list: () => apiGet<ConfigSectionView[]>(BASE),
   section: (id: string) => apiGet<ConfigSectionView>(`${BASE}/${encodeURIComponent(id)}`),

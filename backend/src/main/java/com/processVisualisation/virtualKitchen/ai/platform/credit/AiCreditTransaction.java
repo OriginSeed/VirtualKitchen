@@ -42,6 +42,12 @@ public class AiCreditTransaction {
     private String modelKey;
     private ModelTier tier;
 
+    /** The quality level charged (LOW / MEDIUM / HIGH), or null for a direct model choice and admin adjustments. */
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel qualityLevel;
+
+    /** On CONSUME / RELEASE entries: the id of the RESERVE entry they settle. */
+    private String reservationId;
+
     /**
      * Provider token usage of the request this CONSUME/RELEASE settles (a released request still spent tokens with
      * the provider). Null for entries not tied to a provider call (RESERVE, grants, adjustments).
