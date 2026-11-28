@@ -414,6 +414,21 @@ export type RecipeProcessBreadcrumbEntry = {
  * (recipeApi.ts) reads via `/api/v1/process-templates` — kept as a
  * separate type since the two endpoints return different shapes.
  */
+/** One entry of a recipe's version list (`GET /api/v1/recipes/{id}/versions`). */
+export interface RecipeVersionSummary {
+  /** The version's own recipe id: open it at `/recipes/{id}`. */
+  id: number
+  versionNumber: number
+  versionLabel?: string | null
+  primaryVersion: boolean
+  createdFromVersionId?: number | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** What a new version starts from: the newest version, the version being viewed, or an empty flow. */
+export type RecipeVersionSource = 'LATEST' | 'THIS_VERSION' | 'EMPTY'
+
 export interface RecipeDetail {
   id: number
   name: string
@@ -422,6 +437,15 @@ export interface RecipeDetail {
   visibility?: 'PUBLIC' | 'PRIVATE'
   /** The public recipe this one was copied from ("Add to My Recipes"); null when it wasn't copied. */
   copiedFromRecipeId?: number | null
+  /** The id shared by every version of this recipe (each version has its own `id`). */
+  versionGroupId?: number
+  versionNumber?: number
+  /** The owner's name for this version; null when it has none. */
+  versionLabel?: string | null
+  /** Whether this is the recipe's main version: the one lists, Discover and other users see. */
+  primaryVersion?: boolean
+  /** The version this one was copied from; null when started empty or the first version. */
+  createdFromVersionId?: number | null
   ingredients: RecipeIngredient[]
   /** Author-entered nutrition only; each field overrides the same field of derivedNutrition. */
   nutrition?: NutritionInfo | null

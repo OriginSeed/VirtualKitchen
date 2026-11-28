@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { RecipeApi, RecipeDetailApi } from '../../../api'
+import { RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
 import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
 import '../editor/styles/RecipeProcessCanvas.css'
@@ -146,6 +146,10 @@ export default function RecipeToolPage({
       : current))
   }, [])
 
+  const patchRecipe = useCallback((patch: Partial<RecipeDetail>) => {
+    setRecipe((current) => (current ? { ...current, ...patch } : current))
+  }, [])
+
   const savePreparationNotes = useCallback(async (preparationNotes: string | null) => {
     const updated = await RecipeApi.updatePreparationNotes(recipeId, preparationNotes)
     setRecipe((current) => (current ? { ...current, preparationNotes: updated.preparationNotes ?? null } : current))
@@ -189,18 +193,23 @@ export default function RecipeToolPage({
 
   const deleteRecipe = async () => {
     if (!recipe) return
+    // Deleting the recipe deletes every version, so local state for each of them goes too.
+    const versionIds = await RecipeVersionApi.list(recipeId)
+      .then((versions) => versions.map((version) => version.id))
+      .catch(() => [recipeId])
+    const versionNote = versionIds.length > 1 ? `All ${versionIds.length} versions of the recipe, their` : 'The recipe, its'
     const confirmed = await confirm({
       eyebrow: 'Delete recipe',
       title: `Delete "${recipe.name}"?`,
       message:
-        'The recipe, its processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.',
+        `${versionNote} processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.`,
       confirmLabel: 'Delete recipe',
     })
     if (!confirmed) return
     try {
       await RecipeApi.deleteRecipe(recipeId)
       // Unsaved Recipe Tool changes left on this device for a deleted recipe can never be recovered.
-      forgetRecipeLocalState(recipeId)
+      for (const id of new Set([recipeId, ...versionIds])) forgetRecipeLocalState(id)
       notifySuccess('Recipe deleted.')
       onBack(true)
     } catch (error) {
@@ -262,6 +271,8 @@ export default function RecipeToolPage({
           onToggleVisibility={isOwner ? (blockers) => void toggleVisibility(blockers) : undefined}
           onCopyLink={() => void copyLink()}
           onDeleteRecipe={isOwner ? () => void deleteRecipe() : undefined}
+          view={view}
+          onRecipeChange={isOwner ? patchRecipe : undefined}
         />
 
         <EditRecipeDetailsModal

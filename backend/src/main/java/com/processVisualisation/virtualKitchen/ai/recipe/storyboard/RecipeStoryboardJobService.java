@@ -318,7 +318,7 @@ public class RecipeStoryboardJobService {
         RecipeTemplate recipe = recipeTemplateRepository.findById(recipeId)
                 .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
         boolean owner = userId != null && userId.equals(recipe.getCreatedBy());
-        if (!owner && recipe.getVisibility() != Visibility.PUBLIC) {
+        if (!recipe.isReadableBy(userId)) {
             throw new RecipeAccessDeniedException("You do not have permission to view this recipe");
         }
         return storyboardRepository.findFirstByRecipeIdAndStatusOrderByCreatedAtDesc(recipeId, StoryboardStatus.COMPLETED)

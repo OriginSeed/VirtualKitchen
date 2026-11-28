@@ -95,6 +95,7 @@ class RecipeTemplateServiceTest {
             return 1L;
         });
         doAnswer(inv -> recipeStore.remove(inv.<Long>getArgument(0))).when(repo).deleteById(anyLong());
+        RecipeRepoStubs.stubVersionQueries(repo, recipeStore);
 
         processService = mock(ProcessService.class);
         SequenceGeneratorService seq = mock(SequenceGeneratorService.class);
@@ -385,10 +386,116 @@ class RecipeTemplateServiceTest {
             List<ILoggingEvent> deleted = logs.events("recipe_deleted");
             assertEquals(1, deleted.size(), logs.allMessages());
             assertEquals(Level.INFO, deleted.get(0).getLevel());
-            assertEquals("event=recipe_deleted recipeId=" + recipeId + " userId=" + OWNER_ID,
+            assertEquals("event=recipe_deleted recipeId=" + recipeId + " userId=" + OWNER_ID + " versionCount=1",
                     deleted.get(0).getFormattedMessage());
         }
         assertFalse(recipeStore.containsKey(recipeId));
+        verify(processService).deleteAllForRecipe(recipeId);
+    }
+
+    @Test
+    void delete_removesEveryVersionAndTheirProcesses() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+        Long second = seedVersion(first, 2, false);
+        Long otherRecipe = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+
+        service.delete(second, OWNER_ID);
+
+        assertFalse(recipeStore.containsKey(first));
+        assertFalse(recipeStore.containsKey(second));
+        assertTrue(recipeStore.containsKey(otherRecipe), "other recipes are untouched");
+        verify(processService).deleteAllForRecipe(first);
+        verify(processService).deleteAllForRecipe(second);
+    }
+
+    @Test
+    void getByUser_listsOnlyMainVersions_withVersionCounts() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+        seedVersion(first, 2, false);
+        Long single = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+
+        List<RecipeTemplateResponseDTO> listed = service.getByUser(OWNER_ID);
+
+        assertEquals(2, listed.size());
+        Map<Long, Integer> counts = new HashMap<>();
+        listed.forEach(dto -> counts.put(dto.getId(), dto.getVersionCount()));
+        assertEquals(2, counts.get(first));
+        assertEquals(1, counts.get(single));
+    }
+
+    @Test
+    void getRecipeDetails_nonMainVersionOfPublicRecipe_isHiddenFromOthers() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PUBLIC);
+        Long draft = seedVersion(first, 2, false);
+
+        assertThrows(RecipeAccessDeniedException.class, () -> service.getRecipeDetails(draft, OTHER_USER_ID));
+        assertEquals(draft, service.getRecipeDetails(draft, OWNER_ID).getId());
+        assertEquals(first, service.getRecipeDetails(first, OTHER_USER_ID).getId());
+    }
+
+    @Test
+    void update_renamesEveryVersion_butKeepsDescriptionsPerVersion() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+        Long second = seedVersion(first, 2, false);
+        recipeStore.get(first).setDescription("first description");
+
+        com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateUpdateDTO dto =
+                new com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateUpdateDTO();
+        dto.setName("New name");
+        dto.setDescription("second description");
+        service.update(second, OWNER_ID, dto);
+
+        assertEquals("New name", recipeStore.get(first).getName());
+        assertEquals("New name", recipeStore.get(second).getName());
+        assertEquals("first description", recipeStore.get(first).getDescription());
+        assertEquals("second description", recipeStore.get(second).getDescription());
+    }
+
+    @Test
+    void updateVisibility_appliesToEveryVersion() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+        Long second = seedVersion(first, 2, false);
+
+        service.updateVisibility(second, OWNER_ID, Visibility.PUBLIC);
+
+        assertEquals(Visibility.PUBLIC, recipeStore.get(first).getVisibility());
+        assertEquals(Visibility.PUBLIC, recipeStore.get(second).getVisibility());
+    }
+
+    @Test
+    void copyToUser_nonMainVersion_isRejected() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PUBLIC);
+        Long draft = seedVersion(first, 2, false);
+
+        assertThrows(RecipeAccessDeniedException.class, () -> service.copyToUser(draft, OTHER_USER_ID));
+    }
+
+    @Test
+    void copyToUser_startsANewRecipeWithOneMainVersion() {
+        Long first = seedRecipe(OWNER_ID, Visibility.PUBLIC);
+        seedVersion(first, 2, false);
+        when(processService.copyAllToRecipe(anyLong(), anyLong()))
+                .thenReturn(new RecipeProcessCopyResult(Map.of(), null, Map.of()));
+
+        RecipeTemplateResponseDTO copy = service.copyToUser(first, OTHER_USER_ID);
+
+        assertEquals(copy.getId(), copy.getVersionGroupId());
+        assertEquals(1, copy.getVersionNumber());
+        assertTrue(copy.getPrimaryVersion());
+    }
+
+    @Test
+    void create_startsItsOwnVersionGroup() {
+        RecipeTemplateRequestDTO dto = new RecipeTemplateRequestDTO();
+        dto.setName("Soup");
+        dto.setCreatedBy(OWNER_ID);
+
+        RecipeTemplateResponseDTO created = service.create(dto);
+
+        RecipeTemplate stored = recipeStore.get(created.getId());
+        assertEquals(created.getId(), stored.getVersionGroupId());
+        assertEquals(1, stored.getVersionNumber());
+        assertTrue(stored.getPrimaryVersion());
     }
 
     @Test
@@ -430,6 +537,22 @@ class RecipeTemplateServiceTest {
         recipe.setCreatedBy(ownerId);
         recipe.setVisibility(visibility);
         recipeStore.put(id, recipe);
+        return id;
+    }
+
+    /** Adds a version to the (pre-versioning) recipe {@code firstId}, like RecipeVersionService would. */
+    private Long seedVersion(Long firstId, int number, boolean primary) {
+        RecipeTemplate first = recipeStore.get(firstId);
+        long id = 100 + recipeStore.size();
+        RecipeTemplate version = new RecipeTemplate();
+        version.setId(id);
+        version.setName(first.getName());
+        version.setCreatedBy(first.getCreatedBy());
+        version.setVisibility(first.getVisibility());
+        version.setVersionGroupId(firstId);
+        version.setVersionNumber(number);
+        version.setPrimaryVersion(primary);
+        recipeStore.put(id, version);
         return id;
     }
 }

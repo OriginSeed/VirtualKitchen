@@ -24,6 +24,15 @@ public class RecipeDetailResponseDTO {
     private Visibility visibility;
     /** The public recipe this one was copied from; null if it wasn't copied. */
     private Long copiedFromRecipeId;
+    /** The id shared by every version of this recipe. */
+    private Long versionGroupId;
+    private Integer versionNumber;
+    /** The owner's name for this version; null if none. */
+    private String versionLabel;
+    /** Whether this is the recipe's main version (the one lists, Discover and other users see). */
+    private Boolean primaryVersion;
+    /** The version this one was copied from; null when started empty or the first version. */
+    private Long createdFromVersionId;
     private List<RecipeIngredientDTO> ingredients;
     /** The author-entered nutrition only; each non-null field overrides the same field of {@link #derivedNutrition}. */
     private NutritionInfoDTO nutrition;

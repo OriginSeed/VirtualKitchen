@@ -83,6 +83,13 @@ export const API = {
     importAssets: (recipeId: number) => `/api/v1/recipes/${recipeId}/assets/import`,
   },
 
+  // A recipe's versions; `recipeId` is any version's own id.
+  recipeVersions: {
+    list: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions`,
+    primary: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions/primary`,
+    label: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions/label`,
+  },
+
   // Process (MAIN/SUBPROCESS) graph CRUD + copy, scoped under a recipe.
   processes: {
     list: (recipeId: number) => `/api/v1/recipes/${recipeId}/processes`,

@@ -171,6 +171,57 @@
   transform: rotate(180deg);
 }
 
+/* ---------- Version chip ---------- */
+
+.rt-version-chip {
+  display: inline-flex;
+  min-width: 0;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--flow-border);
+  border-radius: 8px;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rt-version-chip:hover,
+.rt-version-chip[aria-expanded='true'] {
+  background: var(--flow-surface-muted);
+}
+
+.rt-version-chip:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 2px;
+}
+
+.rt-version-chip:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.rt-version-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-version-main {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--flow-accent-soft, var(--flow-surface-muted));
+  color: var(--flow-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* ---------- Status: readiness + save ---------- */
 
 .rt-status {

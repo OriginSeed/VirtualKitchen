@@ -420,7 +420,7 @@ public class StepNarrationService {
 
     private RecipeTemplate requireViewable(Long recipeId, Long userId) {
         RecipeTemplate recipe = findRecipe(recipeId);
-        if (recipe.getVisibility() == Visibility.PUBLIC || (userId != null && userId.equals(recipe.getCreatedBy()))) {
+        if (recipe.isReadableBy(userId)) {
             return recipe;
         }
         throw new RecipeAccessDeniedException("You do not have permission to view this recipe");

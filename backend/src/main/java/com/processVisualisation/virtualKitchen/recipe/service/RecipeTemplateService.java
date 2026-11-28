@@ -29,8 +29,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -77,6 +79,7 @@ public class RecipeTemplateService {
     public RecipeTemplateResponseDTO create(RecipeTemplateRequestDTO dto){
         RecipeTemplate pt = mapper.toEntity(dto);
         pt.setId(seq.generateSequence(RecipeTemplate.SEQUENCE_NAME));
+        startVersionGroup(pt);
         RecipeTemplate saved = repo.save(pt);
         log.info("event=recipe_created recipeId={} userId={} visibility={} ingredientCount={}",
                 saved.getId(), saved.getCreatedBy(), saved.getVisibility(), sizeOf(saved.getIngredients()));
@@ -98,26 +101,43 @@ public class RecipeTemplateService {
     }
 
     /**
-     * Retrieves all recipe templates owned by a given user.
+     * Retrieves the recipes owned by a given user: each recipe once, as its main version, with how many
+     * versions it has.
      *
      * @param userId the id of the owning user to filter by
-     * @return the templates created by that user
+     * @return the main version of each recipe created by that user
      */
     public List<RecipeTemplateResponseDTO> getByUser(Long userId){
-        return repo.findByCreatedBy(userId)
-                .stream()
-                .map(mapper::toDTO)
+        List<RecipeTemplate> recipes = repo.findPrimaryByCreatedBy(userId);
+        Map<Long, Long> versionCounts = versionCounts(recipes);
+        return recipes.stream()
+                .map(recipe -> {
+                    RecipeTemplateResponseDTO dto = mapper.toDTO(recipe);
+                    dto.setVersionCount(versionCounts.getOrDefault(recipe.groupId(), 1L).intValue());
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
+    /** How many versions each listed recipe's group has, in one query. */
+    private Map<Long, Long> versionCounts(List<RecipeTemplate> recipes) {
+        if (recipes.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> groupIds = recipes.stream().map(RecipeTemplate::groupId).collect(Collectors.toSet());
+        return repo.findGroupIdsIn(groupIds).stream()
+                .collect(Collectors.groupingBy(RecipeTemplate::groupId, Collectors.counting()));
+    }
+
     /**
-     * Retrieves all publicly visible recipe templates that were not created by the given user.
+     * Retrieves all publicly visible recipe templates that were not created by the given user: the main version
+     * of each, since other users never see an owner's other versions.
      *
      * @param userId the id of the user to exclude as owner
      * @return the matching public templates owned by other users
      */
     public List<RecipeTemplateResponseDTO> getGlobalRecipes(Long userId){
-        return repo.findByVisibilityAndCreatedByNot(Visibility.PUBLIC, userId)
+        return repo.findPrimaryByVisibilityAndCreatedByNot(Visibility.PUBLIC, userId)
                 .stream()
                 .map(mapper::toDTO)
                 .collect(Collectors.toList());
@@ -137,10 +157,15 @@ public class RecipeTemplateService {
     public RecipeTemplateResponseDTO update(Long id, Long userId, RecipeTemplateUpdateDTO dto){
         RecipeTemplate pt = repo.findById(id).orElseThrow();
         requireOwner(pt, userId);
+        boolean renamed = !java.util.Objects.equals(pt.getName(), dto.getName());
         pt.setName(dto.getName());
         pt.setDescription(dto.getDescription());
         RecipeTemplate saved = repo.save(pt);
-        log.info("event=recipe_updated recipeId={} userId={}", saved.getId(), userId);
+        if (renamed) {
+            // The name belongs to the recipe, not to one version: every version shows it.
+            repo.setGroupName(saved.groupId(), saved.getName());
+        }
+        log.info("event=recipe_updated recipeId={} userId={} renamed={}", saved.getId(), userId, renamed);
         return mapper.toDTO(saved);
     }
 
@@ -167,9 +192,10 @@ public class RecipeTemplateService {
     }
 
     /**
-     * Deletes a recipe template, after verifying the requesting user owns it.
+     * Deletes a whole recipe — every one of its versions and their processes — after verifying the requesting
+     * user owns it. (Deleting a single version is {@code RecipeVersionService.delete}.)
      *
-     * @param id     the id of the template to delete
+     * @param id     the id of any version of the recipe to delete
      * @param userId the id of the user requesting the deletion, used for ownership verification
      * @throws java.util.NoSuchElementException if no template exists with the given id
      * @throws RecipeAccessDeniedException if userId does not own the template
@@ -177,8 +203,16 @@ public class RecipeTemplateService {
     public void delete(Long id, Long userId){
         RecipeTemplate pt = repo.findById(id).orElseThrow();
         requireOwner(pt, userId);
-        repo.deleteById(id);
-        log.info("event=recipe_deleted recipeId={} userId={}", id, userId);
+        List<RecipeTemplate> versions = repo.findGroup(pt.groupId());
+        if (versions.stream().noneMatch(version -> version.getId().equals(id))) {
+            versions = new ArrayList<>(versions);
+            versions.add(pt);
+        }
+        for (RecipeTemplate version : versions) {
+            processService.deleteAllForRecipe(version.getId());
+            repo.deleteById(version.getId());
+        }
+        log.info("event=recipe_deleted recipeId={} userId={} versionCount={}", id, userId, versions.size());
     }
 
     /**
@@ -198,6 +232,8 @@ public class RecipeTemplateService {
         Visibility previous = pt.getVisibility();
         pt.setVisibility(visibility);
         RecipeTemplate saved = repo.save(pt);
+        // Visibility belongs to the recipe, not to one version (others still only ever see the main version).
+        repo.setGroupVisibility(saved.groupId(), visibility);
         log.info("event=recipe_visibility_changed recipeId={} userId={} fromVisibility={} visibility={}",
                 saved.getId(), userId, previous, saved.getVisibility());
         return mapper.toDTO(saved);
@@ -219,12 +255,15 @@ public class RecipeTemplateService {
     public RecipeTemplateResponseDTO copyToUser(Long id, Long userId){
         RecipeTemplate original = repo.findById(id).orElseThrow();
 
-        if (original.getVisibility() != Visibility.PUBLIC) {
+        // Only the main version of a public recipe is visible to other users, so only it can be copied.
+        if (original.getVisibility() != Visibility.PUBLIC || !original.isPrimary()) {
             throw new RecipeAccessDeniedException("Only public recipes can be added to My Recipes");
         }
 
+        // The copy is a new recipe of its own (its own version group) holding just the copied version.
         RecipeTemplate copy = new RecipeTemplate();
         copy.setId(seq.generateSequence(RecipeTemplate.SEQUENCE_NAME));
+        startVersionGroup(copy);
         copy.setName(original.getName());
         copy.setDescription(original.getDescription());
         copy.setCreatedBy(userId);
@@ -401,13 +440,17 @@ public class RecipeTemplateService {
     private RecipeTemplate requireAccessible(Long recipeId, Long requestingUserId) {
         RecipeTemplate recipe = repo.findById(recipeId)
                 .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
-        if (recipe.getVisibility() == Visibility.PUBLIC) {
-            return recipe;
-        }
-        if (requestingUserId != null && requestingUserId.equals(recipe.getCreatedBy())) {
+        if (recipe.isReadableBy(requestingUserId)) {
             return recipe;
         }
         throw new RecipeAccessDeniedException("You do not have permission to view this recipe");
+    }
+
+    /** Makes a newly created recipe the first and main version of its own version group. */
+    private static void startVersionGroup(RecipeTemplate recipe) {
+        recipe.setVersionGroupId(recipe.getId());
+        recipe.setVersionNumber(1);
+        recipe.setPrimaryVersion(true);
     }
 
     /**
@@ -432,37 +475,10 @@ public class RecipeTemplateService {
     }
 
     private List<RecipeIngredient> cloneIngredients(List<RecipeIngredient> ingredients) {
-        List<RecipeIngredient> result = new ArrayList<>();
-        if (ingredients == null) {
-            return result;
-        }
-
-        for (RecipeIngredient ingredient : ingredients) {
-            RecipeIngredient copy = new RecipeIngredient();
-            copy.setIngredientId(ingredient.getIngredientId());
-            copy.setQuantity(ingredient.getQuantity());
-            copy.setUnit(ingredient.getUnit());
-            copy.setNotes(ingredient.getNotes());
-            copy.setPreparation(ingredient.getPreparation());
-            result.add(copy);
-        }
-
-        return result;
+        return RecipeContentCopies.cloneIngredients(ingredients);
     }
 
     private NutritionInfo cloneNutrition(NutritionInfo nutrition) {
-        if (nutrition == null) {
-            return null;
-        }
-
-        NutritionInfo copy = new NutritionInfo();
-        copy.setCalories(nutrition.getCalories());
-        copy.setProteinGrams(nutrition.getProteinGrams());
-        copy.setCarbohydratesGrams(nutrition.getCarbohydratesGrams());
-        copy.setFatGrams(nutrition.getFatGrams());
-        copy.setFiberGrams(nutrition.getFiberGrams());
-        copy.setSodiumMilligrams(nutrition.getSodiumMilligrams());
-        copy.setServings(nutrition.getServings());
-        return copy;
+        return RecipeContentCopies.cloneNutrition(nutrition);
     }
 }

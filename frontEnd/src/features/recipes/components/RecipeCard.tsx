@@ -49,6 +49,8 @@ export default function RecipeCard({
   const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null)
   const showThumbnail = Boolean(recipe.thumbnailUrl) && recipe.thumbnailUrl !== failedThumbnail
   const isPublic = recipe.visibility === 'PUBLIC'
+  // My Recipes shows each recipe once, as its main version.
+  const hasVersions = variant === 'mine' && (recipe.versionCount ?? 1) > 1
 
   const menuItems: ActionMenuItem[] = variant === 'mine'
     ? [
@@ -97,11 +99,14 @@ export default function RecipeCard({
             </p>
           )}
 
-          {(recipe.createdAt || recipe.copiedFromRecipeId != null) && (
+          {(recipe.createdAt || recipe.copiedFromRecipeId != null || hasVersions) && (
             <span className="recipe-card-meta">
               {recipe.createdAt && formatDate(recipe.createdAt)}
               {variant === 'mine' && recipe.copiedFromRecipeId != null && (
                 <>{recipe.createdAt ? ' · ' : ''}Added from Discover</>
+              )}
+              {hasVersions && (
+                <>{recipe.createdAt || recipe.copiedFromRecipeId != null ? ' · ' : ''}{recipe.versionCount} versions (showing v{recipe.versionNumber ?? 1})</>
               )}
             </span>
           )}

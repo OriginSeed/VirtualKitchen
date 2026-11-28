@@ -287,6 +287,19 @@ public class ProcessService {
                 recipeId, processId, userId, process.getType());
     }
 
+    /**
+     * Deletes every process of a recipe, used when the recipe (or one of its versions) is deleted. Performs no
+     * ownership checks: the caller deleting the recipe is responsible for that.
+     *
+     * @param recipeId the recipe whose processes are deleted
+     * @return how many processes were deleted
+     */
+    public long deleteAllForRecipe(Long recipeId) {
+        long deleted = processRepository.deleteByRecipeId(recipeId);
+        log.info("event=recipe_processes_deleted recipeId={} processCount={}", recipeId, deleted);
+        return deleted;
+    }
+
     /** The recipe changed when one of its processes did: keeps "recently updated" true to editing its steps. */
     private void touchRecipe(Long recipeId) {
         recipeTemplateRepository.touchUpdatedAt(recipeId, LocalDateTime.now());
@@ -433,10 +446,7 @@ public class ProcessService {
     private RecipeTemplate requireAccessibleRecipe(Long recipeId, Long requestingUserId) {
         RecipeTemplate recipe = recipeTemplateRepository.findById(recipeId)
                 .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
-        if (recipe.getVisibility() == Visibility.PUBLIC) {
-            return recipe;
-        }
-        if (requestingUserId != null && requestingUserId.equals(recipe.getCreatedBy())) {
+        if (recipe.isReadableBy(requestingUserId)) {
             return recipe;
         }
         throw new RecipeAccessDeniedException("You do not have permission to view this recipe");

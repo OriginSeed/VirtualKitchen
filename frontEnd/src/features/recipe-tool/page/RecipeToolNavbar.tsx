@@ -5,6 +5,7 @@ import './RecipeToolNavbar.css'
 import type { RecipeDetail } from '../../../types/recipe'
 import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
 import RecipeSummarySection from './RecipeSummarySection'
+import RecipeVersionSwitcher from './RecipeVersionSwitcher'
 import AddToMyRecipesButton from './AddToMyRecipesButton'
 import type { AddToMyRecipes } from './useAddToMyRecipes'
 import ActionMenu, { type ActionMenuItem } from '../../../shared/components/ActionMenu'
@@ -48,6 +49,9 @@ type RecipeToolNavbarProps = {
   /** Owners only: the ⋯ menu's other recipe actions. */
   onEditDetails?: () => void
   onDeleteRecipe?: () => void
+  /** Owners only: the tab being shown and a way to update this version's fields, for the version picker. */
+  view?: RecipeToolView
+  onRecipeChange?: (patch: Partial<RecipeDetail>) => void
 }
 
 /** The readiness badge: green / amber / red, opening the first issue in the editor. */
@@ -93,7 +97,7 @@ function SaveStatus() {
  */
 export default function RecipeToolNavbar({
   recipe, readOnly = false, addToMyRecipes, onBack, onOrderRecipe, ordering = false, onShowIssue,
-  onToggleVisibility, onCopyLink, onEditDetails, onDeleteRecipe,
+  onToggleVisibility, onCopyLink, onEditDetails, onDeleteRecipe, view, onRecipeChange,
 }: RecipeToolNavbarProps) {
   const [showDetails, setShowDetails] = useState(false)
   const readinessGate = useReadinessGate(onShowIssue)
@@ -156,6 +160,10 @@ export default function RecipeToolNavbar({
           </span>
           <span aria-hidden className="rt-chevron">▾</span>
         </button>
+
+        {!readOnly && view && onRecipeChange && (
+          <RecipeVersionSwitcher recipe={recipe} view={view} onRecipeChange={onRecipeChange} />
+        )}
 
         {!readOnly && (
           <span className="rt-status">

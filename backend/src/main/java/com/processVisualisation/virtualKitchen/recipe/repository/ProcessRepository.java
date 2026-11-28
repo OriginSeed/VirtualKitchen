@@ -56,6 +56,14 @@ public interface ProcessRepository extends MongoRepository<Process, Long> {
     List<Process> findByRecipeIdAndType(Long recipeId, ProcessType type);
 
     /**
+     * Deletes every process of a recipe (when the recipe, or one of its versions, is deleted).
+     *
+     * @param recipeId the id of the owning recipe
+     * @return the number of processes deleted
+     */
+    long deleteByRecipeId(Long recipeId);
+
+    /**
      * Atomically writes one STEP node's generated visualization fields in place (positional
      * update on the node whose {@code id} matches), without rewriting the rest of the process
      * document — so an editor save landing while a visuals job finishes is never overwritten, and
