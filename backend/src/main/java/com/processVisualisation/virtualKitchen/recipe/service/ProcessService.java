@@ -13,12 +13,14 @@ import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.ProcessType;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import com.processVisualisation.virtualKitchen.recipe.model.Visibility;
+import com.processVisualisation.virtualKitchen.recipe.nutrition.RecipeNutritionInputsChangedEvent;
 import com.processVisualisation.virtualKitchen.recipe.repository.ProcessRepository;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import com.processVisualisation.virtualKitchen.recipe.validation.ProcessValidationException;
 import com.processVisualisation.virtualKitchen.recipe.validation.ProcessValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -49,19 +51,22 @@ public class ProcessService {
     private final SequenceGeneratorService sequenceGeneratorService;
     private final ProcessValidator processValidator;
     private final ProcessMapper processMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ProcessService(
             ProcessRepository processRepository,
             RecipeTemplateRepository recipeTemplateRepository,
             SequenceGeneratorService sequenceGeneratorService,
             ProcessValidator processValidator,
-            ProcessMapper processMapper
+            ProcessMapper processMapper,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.processRepository = processRepository;
         this.recipeTemplateRepository = recipeTemplateRepository;
         this.sequenceGeneratorService = sequenceGeneratorService;
         this.processValidator = processValidator;
         this.processMapper = processMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -285,6 +290,8 @@ public class ProcessService {
     /** The recipe changed when one of its processes did: keeps "recently updated" true to editing its steps. */
     private void touchRecipe(Long recipeId) {
         recipeTemplateRepository.touchUpdatedAt(recipeId, LocalDateTime.now());
+        // Every process write goes through here, so this is the one place the recipe's derived data hears of it.
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(recipeId));
     }
 
     /**

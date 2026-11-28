@@ -150,8 +150,8 @@ public final class RecipeRequirementCalculator {
         requirement.getSources().add(source);
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<?, ?>> ingredientLines(Process.ProcessNode node) {
+    /** A STEP node's raw "Action On" ingredient lines (empty when it has none). */
+    public static List<Map<?, ?>> ingredientLines(Process.ProcessNode node) {
         if (node.getData() == null || !(node.getData().get("step") instanceof Map<?, ?> step)) return List.of();
         if (!(step.get("actionOn") instanceof Map<?, ?> actionOn)) return List.of();
         if (!(actionOn.get("ingredients") instanceof List<?> lines)) return List.of();
@@ -177,7 +177,8 @@ public final class RecipeRequirementCalculator {
         return existing.ordinal() >= next.ordinal() ? existing : next;
     }
 
-    static Long parseId(String ref) {
+    /** A line's catalog ingredient id, or null for a custom/uncatalogued reference. */
+    public static Long parseId(String ref) {
         if (ref == null || ref.isBlank() || !ref.chars().allMatch(Character::isDigit)) return null;
         try {
             return Long.parseLong(ref);
@@ -190,7 +191,8 @@ public final class RecipeRequirementCalculator {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static Double asDouble(Object value) {
+    /** A line's numeric field (a number or numeric text), or null. */
+    public static Double asDouble(Object value) {
         if (value instanceof Number number) return number.doubleValue();
         if (value instanceof String text && !text.isBlank()) {
             try {

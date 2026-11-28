@@ -46,7 +46,16 @@ public class RecipeTemplate {
 
     private List<RecipeIngredient> ingredients = new ArrayList<>();
 
+    /** Author-entered nutrition; a non-null field here overrides the same field of {@link #derivedNutrition}. */
     private NutritionInfo nutrition;
+
+    /**
+     * Nutrition calculated from the process steps' ingredient lines. Written only by
+     * {@code RecipeNutritionService} (a targeted update, never a whole-document save), so it is read-only
+     * for whole-document saves, which must never write back a stale copy.
+     */
+    @ReadOnlyProperty
+    private DerivedNutrition derivedNutrition;
 
     /**
      * The recipe's own default preparation guidance (routine washing, peeling, patting dry...) shown in the

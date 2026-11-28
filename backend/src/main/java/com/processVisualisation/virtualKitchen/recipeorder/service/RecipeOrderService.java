@@ -616,7 +616,7 @@ public class RecipeOrderService {
         snapshot.setDescription(recipe.getDescription());
         snapshot.setOwnerId(recipe.getCreatedBy());
         snapshot.setOwnerName(owner != null ? owner.getName() : null);
-        snapshot.setNutrition(recipe.getNutrition());
+        snapshot.setNutrition(com.processVisualisation.virtualKitchen.recipe.nutrition.EffectiveNutrition.of(recipe));
         snapshot.setProcesses(ProcessSnapshots.copyAll(processes));
         snapshot.setStepCount(calculator.calculate(snapshot.getProcesses(), 1, Map.of()).stepCount());
         snapshot.setCapturedAt(now());

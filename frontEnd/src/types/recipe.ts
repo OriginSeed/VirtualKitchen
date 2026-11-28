@@ -359,6 +359,44 @@ export interface NutritionInfo {
   servings?: number
 }
 
+/** Nutrition values as the backend's DerivedNutrition.Values reports them (always numbers). */
+export interface NutritionValues {
+  calories: number
+  proteinGrams: number
+  carbohydratesGrams: number
+  fatGrams: number
+  fiberGrams: number
+  sodiumMilligrams: number
+}
+
+export type NutritionSkipReason =
+  | 'CUSTOM_INGREDIENT'
+  | 'UNKNOWN_INGREDIENT'
+  | 'NO_QUANTITY'
+  | 'UNCONVERTIBLE_UNIT'
+  | 'NUTRITION_PENDING'
+  | 'NUTRITION_UNAVAILABLE'
+
+/**
+ * Nutrition calculated by the backend from the steps' ingredient lines (DerivedNutrition). Manual
+ * NutritionInfo fields override it field by field.
+ */
+export interface DerivedNutrition {
+  total: NutritionValues
+  /** Null when the recipe has no servings. */
+  perServing?: NutritionValues | null
+  servings?: number | null
+  totalLines: number
+  countedLines: number
+  /** countedLines / totalLines, 0..1. */
+  coverage: number
+  /** False while some ingredient's nutrition is still being estimated. */
+  complete: boolean
+  skipped: { name: string; reason: NutritionSkipReason }[]
+  lowConfidence: string[]
+  computedAt?: string
+}
+
 /**
  * One ancestor entry in a Process Editor's navigation trail (Recipe -> Main
  * Process -> ... -> the process currently open), carried as router state
@@ -385,7 +423,10 @@ export interface RecipeDetail {
   /** The public recipe this one was copied from ("Add to My Recipes"); null when it wasn't copied. */
   copiedFromRecipeId?: number | null
   ingredients: RecipeIngredient[]
+  /** Author-entered nutrition only; each field overrides the same field of derivedNutrition. */
   nutrition?: NutritionInfo | null
+  /** Nutrition calculated from the steps' ingredients; null until first calculated. */
+  derivedNutrition?: DerivedNutrition | null
   /** The recipe's own default preparation guidance; null/absent means the app's default text. */
   preparationNotes?: string | null
   mainProcessId?: number | null

@@ -17,6 +17,7 @@ import com.processVisualisation.virtualKitchen.recipe.model.ProcessType;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeIngredient;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import com.processVisualisation.virtualKitchen.recipe.model.Visibility;
+import com.processVisualisation.virtualKitchen.recipe.nutrition.RecipeNutritionInputsChangedEvent;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import com.processVisualisation.virtualKitchen.recipe.validation.ProcessValidationException;
 
@@ -296,6 +297,9 @@ public class RecipeTemplateService {
         RecipeTemplate saved = repo.save(recipe);
         log.info("event=recipe_nutrition_updated recipeId={} userId={} cleared={}",
                 saved.getId(), userId, saved.getNutrition() == null);
+        // Servings may have changed, which changes the derived per-serving values (recomputed synchronously).
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId()));
+        saved = repo.findById(saved.getId()).orElse(saved);
         return mapper.toDetailDTO(saved);
     }
 

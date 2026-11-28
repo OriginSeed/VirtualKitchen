@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { RecipeApi, RecipeDetailApi } from '../../../api'
-import type { NutritionInfo, RecipeDetail } from '../../../types/recipe'
+import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
 import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
@@ -139,8 +139,11 @@ export default function RecipeToolPage({
     setRecipe((current) => (current ? { ...current, mainProcessId } : current))
   }, [])
 
-  const handleNutritionSaved = useCallback((nutrition: NutritionInfo | null) => {
-    setRecipe((current) => (current ? { ...current, nutrition } : current))
+  const handleNutritionSaved = useCallback((nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => {
+    // Saving can change the servings, which the backend recalculates the per-serving estimate for.
+    setRecipe((current) => (current
+      ? { ...current, nutrition, ...(derived !== undefined ? { derivedNutrition: derived } : {}) }
+      : current))
   }, [])
 
   const savePreparationNotes = useCallback(async (preparationNotes: string | null) => {

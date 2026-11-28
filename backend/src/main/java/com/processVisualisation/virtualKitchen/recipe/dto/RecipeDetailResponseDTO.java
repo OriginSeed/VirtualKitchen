@@ -25,7 +25,10 @@ public class RecipeDetailResponseDTO {
     /** The public recipe this one was copied from; null if it wasn't copied. */
     private Long copiedFromRecipeId;
     private List<RecipeIngredientDTO> ingredients;
+    /** The author-entered nutrition only; each non-null field overrides the same field of {@link #derivedNutrition}. */
     private NutritionInfoDTO nutrition;
+    /** Nutrition calculated from the steps' ingredients; null until first calculated. */
+    private com.processVisualisation.virtualKitchen.recipe.model.DerivedNutrition derivedNutrition;
     /** The recipe's own default preparation guidance; null means the application's default text. */
     private String preparationNotes;
     private Long mainProcessId;
