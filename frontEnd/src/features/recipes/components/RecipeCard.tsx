@@ -17,7 +17,8 @@ type RecipeCardProps = {
   onEditDetails?: () => void
   onDelete?: () => void
   onToggleVisibility?: () => void
-  onCopyLink?: () => void
+  /** Public recipes: share a link anyone can open. */
+  onShare?: () => void
   onOrder?: () => void
   // Discover
   onAddToMyRecipes?: () => void
@@ -38,7 +39,7 @@ export default function RecipeCard({
   onEditDetails,
   onDelete,
   onToggleVisibility,
-  onCopyLink,
+  onShare,
   onOrder,
   onAddToMyRecipes,
   ownCopyId,
@@ -56,12 +57,12 @@ export default function RecipeCard({
     ? [
         ...(onEditInEditor ? [{ label: '🧩 Edit in editor', onSelect: onEditInEditor }] : []),
         ...(onToggleVisibility ? [{ label: isPublic ? '🔒 Make private' : '🌐 Make public', onSelect: onToggleVisibility }] : []),
-        ...(isPublic && onCopyLink ? [{ label: '🔗 Copy link', onSelect: onCopyLink }] : []),
+        ...(isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
         ...(onOrder ? [{ label: '🧾 Order', onSelect: onOrder }] : []),
         ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
         ...(onDelete ? [{ label: '🗑️ Delete recipe', onSelect: onDelete, danger: true }] : []),
       ]
-    : []
+    : onShare ? [{ label: '📤 Share', onSelect: onShare }] : []
 
   return (
     <article className={`recipe-card group${highlighted ? ' recipe-card-highlighted' : ''}`}>

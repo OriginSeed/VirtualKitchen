@@ -1,0 +1,95 @@
+/* The share dialog: the confirm dialog's frame (ConfirmDialog.css) with a link field and a grid of networks. */
+
+.share-dialog {
+  width: min(100%, 480px);
+}
+
+.share-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.share-dialog-intro,
+.share-dialog-note {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.35rem;
+}
+
+.share-dialog-note {
+  font-size: 0.75rem;
+}
+
+.share-dialog-link {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.share-dialog-link-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md, 0.6rem);
+  background: var(--flow-surface-muted);
+  color: var(--flow-text);
+  font-size: 0.8rem;
+}
+
+.share-dialog-native {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md, 0.6rem);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.share-dialog-native:hover {
+  background: var(--flow-surface-muted);
+}
+
+.share-dialog-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-dialog-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.7rem 0.4rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md, 0.6rem);
+  color: var(--flow-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.share-dialog-target:hover,
+.share-dialog-target:focus-visible {
+  border-color: var(--flow-accent);
+  background: var(--flow-surface-muted);
+}
+
+.share-dialog-target-icon {
+  font-size: 1.3rem;
+  line-height: 1;
+}

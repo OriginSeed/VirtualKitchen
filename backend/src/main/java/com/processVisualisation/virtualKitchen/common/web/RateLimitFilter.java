@@ -35,6 +35,8 @@ import java.util.function.LongSupplier;
  *   <li>{@link Tier#AUTH} — sign-in, sign-up, OTP and password reset ({@code POST /api/v1/auth/**}), per client
  *       address, to slow password guessing and email flooding;</li>
  *   <li>{@link Tier#AI_START} — requests that start paid AI work, per user;</li>
+ *   <li>{@link Tier#PUBLIC} — the signed-out shared-recipe reads ({@code GET /api/v1/public/**}, {@code GET /s/**}),
+ *       per client address, so share tokens can't be scanned quickly;</li>
  *   <li>{@link Tier#GENERAL} — everything else, per user (or address when signed out); high enough for job polling.</li>
  * </ul>
  * A request over its limit gets 429 with {@code Retry-After} (seconds) and {@link ErrorCode#RATE_LIMITED}.
@@ -56,7 +58,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int SWEEP_EVERY = 1000;
     private static final long IDLE_MS = 10 * 60_000L;
 
-    enum Tier { AUTH, AI_START, GENERAL }
+    enum Tier { AUTH, AI_START, PUBLIC, GENERAL }
 
     private static final PathPatternParser PARSER = PathPatternParser.defaultInstance;
 
@@ -73,6 +75,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             PARSER.parse("/api/v1/assistant/threads/messages"));
     private static final PathPattern AUTH_PATH = PARSER.parse("/api/v1/auth/**");
     private static final PathPattern AUTH_ME_PATH = PARSER.parse("/api/v1/auth/me");
+    private static final List<PathPattern> PUBLIC_PATHS = List.of(
+            PARSER.parse("/api/v1/public/**"),
+            PARSER.parse("/s/**"));
 
     private final boolean enabled;
     private final boolean trustForwarded;
@@ -86,16 +91,23 @@ public class RateLimitFilter extends OncePerRequestFilter {
                            @Value("${app.ratelimit.trust-forwarded:false}") boolean trustForwarded,
                            @Value("${app.ratelimit.auth-per-minute:20}") int authPerMinute,
                            @Value("${app.ratelimit.ai-start-per-minute:10}") int aiStartPerMinute,
-                           @Value("${app.ratelimit.general-per-minute:300}") int generalPerMinute) {
-        this(enabled, trustForwarded, authPerMinute, aiStartPerMinute, generalPerMinute, System::currentTimeMillis);
+                           @Value("${app.ratelimit.general-per-minute:300}") int generalPerMinute,
+                           @Value("${app.ratelimit.public-per-minute:60}") int publicPerMinute) {
+        this(enabled, trustForwarded, authPerMinute, aiStartPerMinute, generalPerMinute, publicPerMinute,
+                System::currentTimeMillis);
     }
 
     RateLimitFilter(boolean enabled, boolean trustForwarded, int authPerMinute, int aiStartPerMinute,
                     int generalPerMinute, LongSupplier clock) {
+        this(enabled, trustForwarded, authPerMinute, aiStartPerMinute, generalPerMinute, generalPerMinute, clock);
+    }
+
+    RateLimitFilter(boolean enabled, boolean trustForwarded, int authPerMinute, int aiStartPerMinute,
+                    int generalPerMinute, int publicPerMinute, LongSupplier clock) {
         this.enabled = enabled;
         this.trustForwarded = trustForwarded;
         this.perMinute = Map.of(Tier.AUTH, authPerMinute, Tier.AI_START, aiStartPerMinute,
-                Tier.GENERAL, generalPerMinute);
+                Tier.PUBLIC, publicPerMinute, Tier.GENERAL, generalPerMinute);
         this.clock = clock;
     }
 
@@ -112,7 +124,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Tier tier = tierOf(request);
-        String client = tier == Tier.AUTH ? "ip:" + clientAddress(request) : clientKey(request);
+        String client = tier == Tier.AUTH || tier == Tier.PUBLIC ? "ip:" + clientAddress(request) : clientKey(request);
         long now = clock.getAsLong();
         TokenBucket bucket = buckets.computeIfAbsent(tier + "|" + client, k -> new TokenBucket(perMinute.get(tier), now));
         long waitMs = bucket.tryConsume(now);
@@ -133,10 +145,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     static Tier tierOf(HttpServletRequest request) {
+        PathContainer path = PathContainer.parsePath(request.getRequestURI());
+        if ("GET".equals(request.getMethod())) {
+            for (PathPattern pattern : PUBLIC_PATHS) {
+                if (pattern.matches(path)) {
+                    return Tier.PUBLIC;
+                }
+            }
+            return Tier.GENERAL;
+        }
         if (!"POST".equals(request.getMethod())) {
             return Tier.GENERAL;
         }
-        PathContainer path = PathContainer.parsePath(request.getRequestURI());
         if (AUTH_PATH.matches(path) && !AUTH_ME_PATH.matches(path)) {
             return Tier.AUTH;
         }

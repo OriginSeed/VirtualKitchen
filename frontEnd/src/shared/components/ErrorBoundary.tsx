@@ -1,17 +1,29 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { FEEDBACK_PARAM, FEEDBACK_SETTINGS_PATH, PENDING_ERROR_KEY } from '../feedback/feedbackContext'
 import './page/page.css'
 
-type ErrorBoundaryState = { failed: boolean }
+type ErrorBoundaryState = { failed: boolean; message?: string }
 
 /**
  * Last line of defence for a rendering crash: instead of a blank page, users get a short apology and a way out
- * (reload, or go home). The error itself goes to the console only; nothing technical is shown.
+ * (reload, go home, or report it). The error goes to the console, and into a bug report only if the user sends one.
+ * The app's providers sit inside this boundary, so reporting goes through Settings, which opens the feedback dialog.
  */
 export default class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { failed: false }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { failed: true, message: error instanceof Error ? `${error.name}: ${error.message}` : undefined }
+  }
+
+  private report = () => {
+    try {
+      const page = window.location.pathname
+      sessionStorage.setItem(PENDING_ERROR_KEY, `${this.state.message ?? 'Page crashed'} (on ${page})`)
+    } catch {
+      // Storage can be blocked; the report just goes without the error text.
+    }
+    window.location.assign(`${FEEDBACK_SETTINGS_PATH}?${FEEDBACK_PARAM}=BUG`)
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -33,6 +45,9 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, Er
           </button>
           <button type="button" className="vk-btn vk-btn-secondary" onClick={() => window.location.assign('/')}>
             Go to home
+          </button>
+          <button type="button" className="vk-btn vk-btn-ghost" onClick={this.report}>
+            Report this problem
           </button>
         </div>
       </div>

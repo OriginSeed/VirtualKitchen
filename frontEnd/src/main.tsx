@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client'
 import App from './app/App'
 import { NotificationProvider } from './shared/components/notifications/NotificationProvider'
 import { ConfirmProvider } from './shared/components/confirm/ConfirmProvider'
+import { ShareProvider } from './shared/components/share/ShareProvider'
+import { FeedbackProvider } from './shared/feedback/FeedbackProvider'
 import { JobTrackerProvider } from './features/recipe-tool'
 import { ThemeProvider } from './shared/theme/ThemeProvider'
 import ErrorBoundary from './shared/components/ErrorBoundary'
@@ -16,10 +18,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ErrorBoundary>
         <NotificationProvider>
           <ConfirmProvider>
-            <JobTrackerProvider>
-              <App />
-              <ConsentBanner />
-            </JobTrackerProvider>
+            <ShareProvider>
+              <FeedbackProvider>
+                <JobTrackerProvider>
+                  <App />
+                  <ConsentBanner />
+                </JobTrackerProvider>
+              </FeedbackProvider>
+            </ShareProvider>
           </ConfirmProvider>
         </NotificationProvider>
       </ErrorBoundary>

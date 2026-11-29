@@ -79,6 +79,21 @@ export const API = {
     visibility: (id: number) => `/api/v1/process-templates/${id}/visibility`,
     preparationNotes: (id: number) => `/api/v1/process-templates/${id}/preparation-notes`,
     copy: (id: number) => `/api/v1/process-templates/${id}/copy`,
+    shareLink: (id: number) => `/api/v1/process-templates/${id}/share-link`,
+  },
+
+  // Feedback reports (bugs, ideas, complaints) and the admin inbox.
+  feedback: {
+    create: '/api/v1/feedback',
+    mine: '/api/v1/feedback/mine',
+    admin: '/api/v1/admin/feedback',
+    adminById: (id: string) => `/api/v1/admin/feedback/${encodeURIComponent(id)}`,
+    adminScreenshot: (id: string) => `/api/v1/admin/feedback/${encodeURIComponent(id)}/screenshot`,
+  },
+
+  // Shared public recipes, readable signed out (the token comes from a share link).
+  publicRecipes: {
+    byToken: (token: string) => `/api/v1/public/recipes/${encodeURIComponent(token)}`,
   },
 
   // Recipe detail (ingredients/nutrition/main process); `recipes` above serves the recipe list.

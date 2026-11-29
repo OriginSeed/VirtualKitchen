@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import AiAnalyticsPage from '../features/admin/ai-analytics/AiAnalyticsPage'
 import AiEvaluationPage from '../features/admin/ai-evaluation/AiEvaluationPage'
+import FeedbackInboxPage from '../features/admin/feedback/FeedbackInboxPage'
 import ConfigLayout from '../features/admin/config/ConfigLayout'
 import ConfigSectionPage from '../features/admin/config/ConfigSectionPage'
 import AddModelPage from '../features/admin/config/models/AddModelPage'
@@ -12,6 +13,7 @@ import InventoryView, { type InventoryFilter } from '../features/kitchen/invento
 import KitchenLayout from '../features/kitchen/layout/KitchenLayout'
 import KitchenWorkspaceLayout from '../features/kitchen/layout/KitchenWorkspaceLayout'
 import OrderHistoryView from '../features/kitchen/orders/OrderHistoryView'
+import PublicRecipePage from '../features/public-recipe/PublicRecipePage'
 import { AiJobIndicator } from '../features/recipe-tool'
 import AccountSettingsPage from '../features/settings/AccountSettingsPage'
 import PageViewTracker from '../shared/analytics/PageViewTracker'
@@ -107,6 +109,8 @@ function App() {
       <Routes>
         <Route path="/" element={<HomeRoute signedIn={session != null} onLoginSuccess={login} />} />
         <Route path="/auth" element={<AuthRoute signedIn={session != null} notice={notice} onLoginSuccess={login} />} />
+        {/* A shared public recipe: open to everyone, signed in or not. */}
+        <Route path="/r/:token" element={<PublicRecipePage signedIn={session != null} />} />
 
         <Route path="/kitchen" element={<SignedInArea session={session} onLogout={logout} />}>
           {/* My Kitchen's own pages, around its side navigation. */}
@@ -140,6 +144,7 @@ function App() {
             <Route path="ai-analytics/:tab?" element={<AiAnalyticsPage />} />
             <Route path="ai-evaluation/sets/:setKey" element={<AiEvaluationPage />} />
             <Route path="ai-evaluation/:tab?" element={<AiEvaluationPage />} />
+            <Route path="feedback" element={<FeedbackInboxPage />} />
             {/* Runtime config: a side nav of every section around the selected one. */}
             <Route path="config" element={<ConfigLayout />}>
               <Route index element={<Navigate to="models" replace />} />

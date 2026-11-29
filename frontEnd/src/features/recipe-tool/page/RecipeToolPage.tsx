@@ -7,14 +7,14 @@ import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
 import RecipeEditorView from '../editor/components/RecipeEditorView'
 import RecipeViewPage from '../view/components/RecipeViewPage'
-import { recipeShareUrl, recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
+import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
 import { useAddToMyRecipes } from './useAddToMyRecipes'
 import EditRecipeDetailsModal, { type RecipeDetailsDraft } from './EditRecipeDetailsModal'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { forgetRecipeLocalState } from '../session/forgetRecipeLocalState'
 import { errorMessage } from '../../../shared/errors'
-import { copyText } from '../../../shared/clipboard'
+import { useShare } from '../../../shared/components/share/shareContext'
 import { ErrorState } from '../../../shared/components/page'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
@@ -69,6 +69,7 @@ export default function RecipeToolPage({
   const [loadError, setLoadError] = useState<string | null>(null)
   const confirm = useConfirm()
   const { notifySuccess, notifyError } = useNotifications()
+  const { shareRecipe } = useShare()
   const [editingDetails, setEditingDetails] = useState(false)
   // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe
   // Process), so switching tabs never loses its canvas state — undo history, selection, the open
@@ -206,7 +207,16 @@ export default function RecipeToolPage({
     try {
       const updated = await RecipeApi.updateVisibility(recipeId, makingPublic ? 'PUBLIC' : 'PRIVATE')
       setRecipe((current) => (current ? { ...current, visibility: updated.visibility } : current))
-      notifySuccess(makingPublic ? 'Recipe published — others can now find it in Discover.' : 'Recipe is now private.')
+      if (makingPublic) {
+        void shareRecipe({
+          id: recipeId,
+          name: recipe?.name ?? updated.name,
+          source: 'published',
+          intro: 'Recipe published: others can now find it in Discover. Share it with friends too?',
+        })
+      } else {
+        notifySuccess('Recipe is now private. Its share link no longer works.')
+      }
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to update recipe visibility'))
     }
@@ -238,9 +248,8 @@ export default function RecipeToolPage({
     }
   }
 
-  const copyLink = async () => {
-    if (await copyText(recipeShareUrl(recipeId))) notifySuccess('Link copied. Anyone signed in can open this public recipe.')
-    else notifyError('Couldn’t copy the link. Copy the address from your browser instead.')
+  const share = () => {
+    if (recipe) void shareRecipe({ id: recipeId, name: recipe.name, source: 'recipe_tool' })
   }
 
   if (loading) {
@@ -290,7 +299,7 @@ export default function RecipeToolPage({
           onShowIssue={isOwner ? showIssue : undefined}
           onEditDetails={isOwner ? () => setEditingDetails(true) : undefined}
           onToggleVisibility={isOwner ? (blockers) => void toggleVisibility(blockers) : undefined}
-          onCopyLink={() => void copyLink()}
+          onShare={share}
           onDeleteRecipe={isOwner ? () => void deleteRecipe() : undefined}
           view={view}
           onRecipeChange={isOwner ? patchRecipe : undefined}

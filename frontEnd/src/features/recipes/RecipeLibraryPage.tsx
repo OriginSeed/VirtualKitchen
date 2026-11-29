@@ -309,7 +309,7 @@ export default function RecipeLibraryPage({
                 onEditDetails={() => setEditingRecipe(recipe)}
                 onDelete={() => void library.deleteRecipe(recipe)}
                 onToggleVisibility={() => setVisibilityRecipe(recipe)}
-                onCopyLink={() => void library.copyLink(recipe)}
+                onShare={() => void library.share(recipe)}
                 onOrder={onOrderRecipe ? () => onOrderRecipe(recipe) : undefined}
                 onAddToMyRecipes={() => void handleAddToMyRecipes(recipe)}
                 adding={addingRecipeId === recipe.id}

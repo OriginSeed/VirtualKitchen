@@ -7,6 +7,7 @@ import { useApiData } from '../../shared/hooks/useApiData'
 import { creditLabel, levelPriceLabel, levelsFor, QUALITY_LABELS } from '../../shared/format/modelOptions'
 import './AccountSettingsPage.css'
 import HealthProfileSection from './HealthProfileSection'
+import HelpFeedbackSection from './HelpFeedbackSection'
 import PrivacySection from './PrivacySection'
 
 const CAPABILITIES: { capability: AiCapability; label: string; help: string }[] = [
@@ -176,6 +177,8 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
       <HealthProfileSection />
 
       <PrivacySection />
+
+      <HelpFeedbackSection />
     </div>
   )
 }

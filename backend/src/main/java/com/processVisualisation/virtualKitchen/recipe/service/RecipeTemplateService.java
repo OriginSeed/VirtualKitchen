@@ -2,6 +2,7 @@ package com.processVisualisation.virtualKitchen.recipe.service;
 
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import com.processVisualisation.virtualKitchen.recipe.dto.NutritionInfoDTO;
+import com.processVisualisation.virtualKitchen.recipe.event.RecipeVisibilityChangedEvent;
 import com.processVisualisation.virtualKitchen.recipe.dto.ProcessRequestDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.ProcessResponseDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeDetailResponseDTO;
@@ -234,6 +235,7 @@ public class RecipeTemplateService {
         RecipeTemplate saved = repo.save(pt);
         // Visibility belongs to the recipe, not to one version (others still only ever see the main version).
         repo.setGroupVisibility(saved.groupId(), visibility);
+        eventPublisher.publishEvent(new RecipeVisibilityChangedEvent(saved.groupId(), visibility));
         log.info("event=recipe_visibility_changed recipeId={} userId={} fromVisibility={} visibility={}",
                 saved.getId(), userId, previous, saved.getVisibility());
         return mapper.toDTO(saved);

@@ -27,6 +27,7 @@ public final class EventNames {
             Map.entry("recipe.copy", "recipe.copied"),
             Map.entry("recipe.delete", "recipe.deleted"),
             Map.entry("recipe.getGlobalRecipes", "discover.viewed"),
+            Map.entry("recipeShare.createLink", "recipe.share_link_created"),
             Map.entry("recipeVersion.create", "recipe.version_created"),
             Map.entry("recipeVersion.setPrimary", "recipe.version_set_primary"),
             // AI assistant
@@ -47,7 +48,9 @@ public final class EventNames {
             Map.entry("recipeOrder.cancel", "order.cancelled"),
             Map.entry("order.createOrder", "pantry_order.placed"),
             // Profile
-            Map.entry("healthProfile.update", "health_profile.saved"));
+            Map.entry("healthProfile.update", "health_profile.saved"),
+            // Feedback (FeedbackController is @LogAction("feedback"))
+            Map.entry("feedback.create", "feedback.submitted"));
 
     /** Events the browser may send through {@code POST /api/v1/events}; anything else is dropped. */
     public static final Set<String> WEB_EVENTS = Set.of(
@@ -62,6 +65,8 @@ public final class EventNames {
             "recipe.create_started",
             "recipe.create_abandoned",
             "search.performed",
+            "recipe.shared",
+            "feedback.opened",
             "attribution.captured");
 
     /** Path variables copied into server event props. Ids only: never anything that could be personal data. */

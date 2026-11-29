@@ -6,7 +6,7 @@ through a `${VAR}` placeholder.
 
 | File | Holds |
 |---|---|
-| `application.properties` | Core: MongoDB, JWT / Google sign-in, admins, analytics consent, Swagger, CORS, rate limits, request size, error responses, logging, Supabase |
+| `application.properties` | Core: MongoDB, JWT / Google sign-in, admins, analytics consent, Swagger, CORS, rate limits, share links, request size, error responses, logging, Supabase |
 | `config/mail.properties` | OTP limits and email (Resend) |
 | `config/jobs.properties` | Thread pools, AI job admission and queue caps, stale-job reconciler, scheduler threads |
 | `config/ai-platform.properties` | AI request timeouts and retries, credits, artifact store, pricing version, nutrition estimates, quality levels, default model per capability |
@@ -50,6 +50,10 @@ If a required variable is missing, the app fails at startup (for example `Could 
 | `RATE_LIMIT_ENABLED` | `true` | Per-client request rate limits (see below). |
 | `RATE_LIMIT_TRUST_FORWARDED` | `false` | Set `true` only behind a reverse proxy or load balancer that sets `X-Forwarded-For`; otherwise every client looks like the proxy. |
 | `RESEND_BASE_URL`, `RESEND_TIMEOUT_MS` | `https://api.resend.com`, `10000` | Resend API endpoint and per-send timeout. |
+| `FRONTEND_BASE_URL` | `http://localhost:5173` | The app's public address; shared-recipe links open `FRONTEND_BASE_URL/r/{token}`. |
+| `SHARE_PUBLIC_BASE_URL` | `http://localhost:8080` | Public address serving `/s/**`, the recipe link people post (a page with social preview tags that redirects to the app). This API's address, or the frontend's domain if hosting proxies `/s/*` to this API. |
+| `FEEDBACK_NOTIFY_EMAILS` | empty | Comma-separated addresses emailed about each new feedback report; empty means every ADMIN account. Sent through Resend (needs `RESEND_API_KEY` and `MAIL_FROM`). |
+| `FEEDBACK_NOTIFY_ENABLED` | `true` | Set `false` to stop the feedback emails (reports still reach the admin inbox). |
 | `JWT_EXPIRATION_MS` | `86400000` (24 h) | Access token lifetime. |
 | `VK_ADMIN_EMAILS` | empty | Emails promoted to ADMIN at sign-in. |
 | `VK_ADMIN_SECRET_EDITING` | `false` | Admin panel "Keys" section; also needs `VK_CONFIG_ENC_KEY`. |
@@ -125,6 +129,7 @@ Token buckets per client, in memory (`app.ratelimit.*` in `application.propertie
 |---|---|---|
 | Auth | 20/min per address (`RATE_LIMIT_AUTH_PER_MINUTE`) | `POST /api/v1/auth/**` (sign-in, sign-up, OTP, password reset). Users behind one office network or proxy share an address; behind a reverse proxy set `RATE_LIMIT_TRUST_FORWARDED=true`. |
 | AI start | 10/min per user | POSTs that start paid AI work (generation, visualization, storyboard, step fix, narration batch, AI workflows, chat) |
+| Public | 60/min per address | Signed-out shared-recipe reads: `GET /api/v1/public/**` and the link-preview pages `GET /s/**` |
 | General | 300/min per user | Everything else, including job polling |
 
 Over the limit, the API answers 429 with `Retry-After` and error code `RATE_LIMITED`. The counters live in one JVM,

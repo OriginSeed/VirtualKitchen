@@ -19,6 +19,7 @@ import { readinessChip } from './readinessChip'
 import { useCookMode } from './useCookMode'
 import { downloadTextFile, exportRecipeFile } from '../session/recipeFile'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
+import { useFeedback } from '../../../shared/feedback/feedbackContext'
 import { errorMessage } from '../../../shared/errors'
 import { PHONE_MAX_WIDTH, useViewport } from '../../../shared/hooks/useViewport'
 
@@ -45,8 +46,8 @@ type RecipeToolNavbarProps = {
   ordering?: boolean
   /** Owners only: publish / unpublish; `blockers` lets the confirmation warn about an unfinished recipe. */
   onToggleVisibility?: (blockers: number) => void
-  /** Public recipes: copy a link others can open. */
-  onCopyLink?: () => void
+  /** Public recipes: share a link anyone can open (social networks, copy link). */
+  onShare?: () => void
   /** Owners only: the ⋯ menu's other recipe actions. */
   onEditDetails?: () => void
   onDeleteRecipe?: () => void
@@ -96,21 +97,22 @@ function SaveStatus() {
  * The Recipe Tool's header, the one place for the recipe as a whole on both tabs:
  * - left — Back, the recipe (details on click), its readiness and save status;
  * - centre — the Editor / Process tabs (owners) or a Read-only marker, and Cook mode;
- * - right — Publish / Copy link, Order (owners) or Add to My Recipes (readers), and the ⋯ menu.
+ * - right — Publish / Share, Order (owners) or Add to My Recipes (readers), and the ⋯ menu.
  * Labels collapse to icons on narrow screens (Tailwind breakpoints), keeping tooltips and accessible names.
  */
 export default function RecipeToolNavbar({
   recipe, readOnly = false, addToMyRecipes, onBack, onOrderRecipe, ordering = false, onShowIssue,
-  onToggleVisibility, onCopyLink, onEditDetails, onDeleteRecipe, view, onRecipeChange, onOpenAssistant, assistantOpen = false,
+  onToggleVisibility, onShare, onEditDetails, onDeleteRecipe, view, onRecipeChange, onOpenAssistant, assistantOpen = false,
 }: RecipeToolNavbarProps) {
   const [showDetails, setShowDetails] = useState(false)
   const readinessGate = useReadinessGate(onShowIssue)
   const readiness = useRecipeReadiness()
-  const cookMode = useCookMode(recipe.id)
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
   const isPublic = recipe.visibility === 'PUBLIC'
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
-  // Phones: Publish / Copy link move into the ⋯ menu so the bar fits.
+  const { openFeedback } = useFeedback()
+  // Phones: Publish / Share move into the ⋯ menu so the bar fits.
   const compact = useViewport().width <= PHONE_MAX_WIDTH
 
   // Owners only: the recipe as a file anyone can import from "New recipe". Saved first, so the file holds
@@ -131,12 +133,13 @@ export default function RecipeToolNavbar({
     ...(compact && onToggleVisibility && !isPublic
       ? [{ label: '🌐 Publish', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
-    ...(compact && isPublic && onCopyLink ? [{ label: '🔗 Copy link', onSelect: onCopyLink }] : []),
+    ...(compact && isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
     ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
     ...(session?.canEdit && !session.loading ? [{ label: '⤓ Export recipe', onSelect: () => void exportRecipe() }] : []),
     ...(onToggleVisibility && isPublic
       ? [{ label: '🔒 Make private', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
+    { label: '🐞 Report a problem', onSelect: () => openFeedback({ source: 'recipe_tool', type: 'BUG', recipeId: recipe.id }) },
     ...(onDeleteRecipe ? [{ label: '🗑️ Delete recipe', onSelect: onDeleteRecipe, danger: true }] : []),
   ]
 
@@ -235,9 +238,9 @@ export default function RecipeToolNavbar({
             <span aria-hidden>🌐</span><span className="hidden lg:inline"> Publish</span>
           </button>
         )}
-        {!compact && isPublic && onCopyLink && (
-          <button type="button" onClick={onCopyLink} className="rt-button" title="Copy a link to this public recipe" aria-label="Copy link">
-            <span aria-hidden>🔗</span><span className="hidden lg:inline"> Copy link</span>
+        {!compact && isPublic && onShare && (
+          <button type="button" onClick={onShare} className="rt-button" title="Share this public recipe on social media or copy its link" aria-label="Share recipe">
+            <span aria-hidden>📤</span><span className="hidden lg:inline"> Share</span>
           </button>
         )}
 

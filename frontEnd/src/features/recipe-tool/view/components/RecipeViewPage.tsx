@@ -44,7 +44,7 @@ const ANCHORS = {
  */
 export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep }: RecipeViewPageProps) {
   const session = useRecipeSession()
-  const cookMode = useCookMode(recipe.id)
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
 
   // `session` changes identity on every process edit (its `version` bumps), which is exactly
   // when this needs re-deriving.

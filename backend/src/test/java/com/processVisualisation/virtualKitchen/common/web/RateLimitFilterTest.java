@@ -108,6 +108,9 @@ class RateLimitFilterTest {
         assertThat(RateLimitFilter.tierOf(request("GET", "/api/v1/recipes/5/storyboard/jobs", "x"))).isEqualTo(RateLimitFilter.Tier.GENERAL);
         assertThat(RateLimitFilter.tierOf(request("POST", "/api/v1/assistant/threads/messages", "x"))).isEqualTo(RateLimitFilter.Tier.AI_START);
         assertThat(RateLimitFilter.tierOf(request("GET", "/api/v1/assistant/threads", "x"))).isEqualTo(RateLimitFilter.Tier.GENERAL);
+        assertThat(RateLimitFilter.tierOf(request("GET", "/api/v1/public/recipes/abc", "x"))).isEqualTo(RateLimitFilter.Tier.PUBLIC);
+        assertThat(RateLimitFilter.tierOf(request("GET", "/s/r/abc", "x"))).isEqualTo(RateLimitFilter.Tier.PUBLIC);
+        assertThat(RateLimitFilter.tierOf(request("POST", "/api/v1/process-templates/5/share-link", "x"))).isEqualTo(RateLimitFilter.Tier.GENERAL);
     }
 
     @Test
