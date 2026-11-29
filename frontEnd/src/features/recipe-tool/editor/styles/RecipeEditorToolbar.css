@@ -335,6 +335,8 @@
    stay one click away in the sidebar. */
 @container (max-width: 72rem) {
   .recipe-breadcrumb-crumb.is-recipe .recipe-breadcrumb-text { display: none; }
+  /* Icon only: nothing left to shrink (squeezed, the icon spilled over the separator). */
+  .recipe-breadcrumb-crumb.is-recipe { flex-shrink: 0; }
 }
 
 @container (max-width: 56rem) {
@@ -640,6 +642,14 @@
 .recipe-sidebar-process:hover .recipe-sidebar-process-delete,
 .recipe-sidebar-process:hover .recipe-sidebar-process-rename {
   opacity: 1;
+}
+
+/* Touch screens can't hover: rename and delete are always fully visible. */
+@media (hover: none) {
+  .recipe-sidebar-process-delete,
+  .recipe-sidebar-process-rename {
+    opacity: 1;
+  }
 }
 
 .recipe-sidebar-process-delete:hover {

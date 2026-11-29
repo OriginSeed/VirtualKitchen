@@ -224,6 +224,7 @@
 .flow-step-popup {
   width: 420px;
   height: min(540px, calc(100vh - 140px));
+  height: min(540px, calc(100dvh - 140px));
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--flow-border-strong);

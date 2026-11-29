@@ -92,7 +92,9 @@
 
 .rt-recipe-chip {
   display: flex;
-  min-width: 0;
+  /* A squeezed chip let its icon, badge and chevron spill under the version chip: it keeps its size instead, and
+     the recipe name inside is capped (.rt-recipe-name). */
+  flex-shrink: 0;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
@@ -224,11 +226,10 @@
 
 /* ---------- Status: readiness + save ---------- */
 
-.rt-status {
-  display: inline-flex;
+/* The save status is the one item in the left group that gives way (clips) when the bar is tight. */
+.rt-save-slot {
   min-width: 0;
-  align-items: center;
-  gap: 10px;
+  overflow: hidden;
 }
 
 .rt-readiness {
@@ -338,6 +339,35 @@
 
 /* ---------- Narrow screens ---------- */
 
+/* Below 1536px the three groups can't all sit around a centred middle: the centre and right groups take what
+   they need and the left group (recipe, version, readiness, save status) gets the rest, so nothing runs under
+   anything. Labels collapse to icons at the Tailwind breakpoints in RecipeToolNavbar.tsx. */
+@media (max-width: 1535px) {
+  .rt-navbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .rt-recipe-name {
+    max-width: 140px;
+  }
+}
+
+/* Below 1280px the readiness badge shows its icon only. */
+@media (max-width: 1279px) {
+  .rt-readiness-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .rt-readiness {
+    position: relative;
+  }
+}
+
 /* Phones held sideways: the readiness badge shows its icon only, like on phones held upright. */
 @media (orientation: landscape) and (max-height: 500px) {
   .rt-readiness-label {
@@ -381,6 +411,11 @@
     display: none;
   }
 
+  /* The version chip shows its name only ("Main" is in its menu). */
+  .rt-version-main {
+    display: none;
+  }
+
   .rt-readiness-label {
     position: absolute;
     width: 1px;
@@ -395,9 +430,9 @@
   }
 }
 
-/* ---------- Phone held upright, editor tab: "turn sideways to edit" (RotateToEditPrompt) ---------- */
+/* ---------- Phone, editor tab: "editing isn't available on phones" (EditorNotSupportedNotice) ---------- */
 
-.rt-rotate-prompt {
+.rt-editor-unsupported {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -412,27 +447,17 @@
   text-align: center;
 }
 
-.rt-rotate-icon {
+.rt-editor-unsupported-icon {
   font-size: 44px;
-  animation: rt-rotate-hint 2.4s ease-in-out infinite;
 }
 
-@keyframes rt-rotate-hint {
-  0%, 35% { transform: rotate(0deg); }
-  55%, 100% { transform: rotate(-90deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rt-rotate-icon { animation: none; }
-}
-
-.rt-rotate-prompt h2 {
+.rt-editor-unsupported h2 {
   margin: 0;
   font-size: 19px;
   font-weight: 800;
 }
 
-.rt-rotate-prompt p {
+.rt-editor-unsupported p {
   max-width: 340px;
   margin: 0;
   color: var(--flow-text-muted);
@@ -440,7 +465,7 @@
   line-height: 1.5;
 }
 
-.rt-rotate-actions {
+.rt-editor-unsupported-actions {
   display: flex;
   width: min(100%, 320px);
   flex-direction: column;
@@ -448,29 +473,36 @@
   margin-top: 8px;
 }
 
-.rt-rotate-actions .vk-btn {
+.rt-editor-unsupported-actions .vk-btn {
   min-height: 44px;
   text-decoration: none;
 }
 
-/* ---------- Phone held sideways, editing: every pixel of height goes to the canvas ----------
-   The kitchen navbar steps aside (Back and the recipe's menus are in the Recipe Tool's own bar) and both bars
-   get shorter. */
-@media (orientation: landscape) and (max-height: 500px) {
+/* Phones: the editor tab is still a link (it leads to the notice above), dimmed to show it isn't available. */
+.rt-tab.is-unavailable:not(.is-active) {
+  opacity: 0.5;
+}
+
+/* ---------- Tablets and short windows, editing: the height goes to the canvas ----------
+   The kitchen navbar and footer step aside (Back and the recipe's menus are in the Recipe Tool's own bar). */
+@media (max-width: 1024px), (orientation: landscape) and (max-height: 500px) {
   .kitchen-page:has(.rt-editor-active) .kitchen-navbar {
     display: none;
   }
 
+  .kitchen-page:has(.rt-editor-active) .kitchen-body > .app-footer,
+  .kitchen-page:has(.rt-editor-active) .kitchen-body > footer {
+    display: none;
+  }
+}
+
+/* Short windows: both remaining bars get shorter too. */
+@media (orientation: landscape) and (max-height: 500px) {
   .kitchen-page:has(.rt-editor-active) .rt-navbar {
     height: 44px;
   }
 
   .kitchen-page:has(.rt-editor-active) .recipe-topbar {
     height: 44px;
-  }
-
-  .kitchen-page:has(.rt-editor-active) .kitchen-body > .app-footer,
-  .kitchen-page:has(.rt-editor-active) .kitchen-body > footer {
-    display: none;
   }
 }

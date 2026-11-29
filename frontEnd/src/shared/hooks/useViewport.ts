@@ -77,7 +77,25 @@ function subscribe(onChange: () => void) {
   }
 }
 
+// Re-read on every snapshot: while nothing is subscribed, resizes aren't tracked, so the cached value can be stale
+// when a component first mounts. The cached object is kept while nothing changed, as useSyncExternalStore requires.
+function getSnapshot() {
+  if (typeof window === 'undefined') return snapshot
+  const next = read()
+  if (!sameViewport(snapshot, next)) snapshot = next
+  return snapshot
+}
+
 /** The current screen tier, updated on resize and rotation. */
 export function useViewport(): Viewport {
-  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
+  return useSyncExternalStore(subscribe, getSnapshot, () => snapshot)
+}
+
+/**
+ * True on a phone, held upright or sideways, where the Recipe Editor (a node canvas with side panels) isn't
+ * offered: it needs a tablet or computer screen. A short desktop window (precise pointer) is not a sideways phone.
+ */
+export function useRecipeEditorUnsupported(): boolean {
+  const viewport = useViewport()
+  return viewport.width <= PHONE_MAX_WIDTH || (viewport.isPhoneLandscape && viewport.coarse)
 }
