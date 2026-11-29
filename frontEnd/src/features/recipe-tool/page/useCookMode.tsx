@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { RecipeStoryboardApi } from '../../../api'
+import { track } from '../../../shared/analytics/tracker'
 import { useRecipeSession } from '../session/sessionContext'
 import { useCookModeGate } from '../session/useRecipeReadiness'
 import { buildCookModeSlides } from '../view/model/cookModeSlides'
@@ -26,7 +27,9 @@ export function useCookMode(recipeId: number) {
     const storyboard = await RecipeStoryboardApi.getLatest(recipeId).catch(() => null)
     const presentation = buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? [])
     // The gate has already saved the owner's edits, so narration can follow the saved steps right away.
-    setWalkthrough({ steps: buildCookModeSlides(presentation.sections), preview: decision === 'preview', ready: Promise.resolve(true) })
+    const steps = buildCookModeSlides(presentation.sections)
+    setWalkthrough({ steps, preview: decision === 'preview', ready: Promise.resolve(true) })
+    track('cook_mode.started', { recipeId, steps: steps.length, preview: decision === 'preview' })
   }
 
   const element = walkthrough && (
@@ -36,7 +39,10 @@ export function useCookMode(recipeId: number) {
       processId={null}
       narrationReady={walkthrough.ready}
       heading={walkthrough.preview ? '👁 Recipe preview (not finished yet)' : '👩‍🍳 Cook mode'}
-      onClose={() => setWalkthrough(null)}
+      onClose={() => {
+        track('cook_mode.exited', { recipeId })
+        setWalkthrough(null)
+      }}
     />
   )
 

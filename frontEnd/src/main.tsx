@@ -6,6 +6,7 @@ import { ConfirmProvider } from './shared/components/confirm/ConfirmProvider'
 import { JobTrackerProvider } from './features/recipe-tool'
 import { ThemeProvider } from './shared/theme/ThemeProvider'
 import ErrorBoundary from './shared/components/ErrorBoundary'
+import ConsentBanner from './shared/privacy/ConsentBanner'
 
 import './styles/global.css'
 
@@ -17,6 +18,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ConfirmProvider>
             <JobTrackerProvider>
               <App />
+              <ConsentBanner />
             </JobTrackerProvider>
           </ConfirmProvider>
         </NotificationProvider>

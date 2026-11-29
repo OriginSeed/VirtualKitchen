@@ -14,6 +14,7 @@ import KitchenWorkspaceLayout from '../features/kitchen/layout/KitchenWorkspaceL
 import OrderHistoryView from '../features/kitchen/orders/OrderHistoryView'
 import { AiJobIndicator } from '../features/recipe-tool'
 import AccountSettingsPage from '../features/settings/AccountSettingsPage'
+import PageViewTracker from '../shared/analytics/PageViewTracker'
 import IngredientCatalogGate from '../shared/catalog/IngredientCatalogGate'
 import type { Kitchen } from '../types/kitchen'
 import type { User } from '../types/User'
@@ -102,6 +103,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <PageViewTracker />
       <Routes>
         <Route path="/" element={<HomeRoute signedIn={session != null} onLoginSuccess={login} />} />
         <Route path="/auth" element={<AuthRoute signedIn={session != null} notice={notice} onLoginSuccess={login} />} />

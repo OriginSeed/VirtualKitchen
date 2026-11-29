@@ -22,6 +22,13 @@ export const API = {
     resetPassword: '/api/v1/auth/password/reset',
   },
 
+  // Privacy: consent, product events, the user's own analytics data
+  privacy: {
+    consent: '/api/v1/users/me/consent',
+    myAnalytics: '/api/v1/users/me/analytics',
+    events: '/api/v1/events',
+  },
+
   // Kitchens
   kitchen: {
     list: '/api/v1/kitchens',

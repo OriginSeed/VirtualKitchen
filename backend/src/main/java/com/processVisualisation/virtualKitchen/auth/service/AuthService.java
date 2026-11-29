@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.auth.service;
 
 import com.processVisualisation.virtualKitchen.auth.dto.*;
+import com.processVisualisation.virtualKitchen.auth.event.UserLoggedInEvent;
 import com.processVisualisation.virtualKitchen.auth.event.UserRegisteredEvent;
 import com.processVisualisation.virtualKitchen.auth.exception.AuthException;
 import com.processVisualisation.virtualKitchen.auth.mapper.UserMapper;
@@ -363,6 +364,7 @@ public class AuthService {
         }
         String token = jwtService.generateToken(user.getId(), user.getEmail(), user.getUserType());
         log.info("event=auth_login_succeeded userId={} method={} userType={}", user.getId(), method, user.getUserType());
+        eventPublisher.publishEvent(new UserLoggedInEvent(user.getId(), method));
 
         return AuthResponseDTO.builder()
                 .token(token)

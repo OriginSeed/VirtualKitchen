@@ -50,6 +50,15 @@ public class User {
 
     private UserStatus status = UserStatus.ACTIVE;
 
+    /** Last successful sign-in (any method). Set by the product analytics login listener. */
+    private LocalDateTime lastLoginAt;
+
+    /**
+     * Last time the user did something tracked, updated at most once an hour. Only kept for users who allowed
+     * analytics; used for active / at-risk / churned segments.
+     */
+    private LocalDateTime lastActiveAt;
+
     /** The address recipe orders are delivered to by default; each order keeps its own copy. */
     private DeliveryAddress deliveryAddress;
 }

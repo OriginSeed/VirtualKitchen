@@ -10,7 +10,10 @@ import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 
 import org.slf4j.Logger;
+import com.processVisualisation.virtualKitchen.auth.event.UserDeletedEvent;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +32,7 @@ public class UserService {
     private final SequenceGeneratorService sequenceGeneratorService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private ApplicationEventPublisher eventPublisher;
 
     public UserService(
             UserRepository userRepository,
@@ -40,6 +44,12 @@ public class UserService {
         this.sequenceGeneratorService = sequenceGeneratorService;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
+    }
+
+    /** Optional so unit tests can build the service directly; Spring always injects it. */
+    @Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -125,5 +135,8 @@ public class UserService {
 
         userRepository.delete(user);
         log.info("event=user_deleted userId={}", id);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new UserDeletedEvent(id));
+        }
     }
 }

@@ -1,0 +1,41 @@
+/* Consent banner: fixed to the bottom, above page content. Built on the app's --flow-* tokens. */
+.consent-banner {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1000;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1.25rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-family: var(--flow-font);
+  box-shadow: var(--flow-shadow-panel);
+}
+.consent-banner-body { flex: 1 1 22rem; min-width: 0; }
+.consent-banner h2 { margin: 0 0 0.35rem; font-size: 1rem; font-weight: 600; }
+.consent-banner p { margin: 0; font-size: 0.875rem; color: var(--flow-text-muted); line-height: 1.45; }
+.consent-banner-options { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
+.consent-banner-options label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.consent-banner-options input { accent-color: var(--flow-accent); margin-top: 0.2rem; }
+.consent-banner-options span { grid-column: 2; color: var(--flow-text-muted); font-size: 0.8rem; }
+.consent-banner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+@media (max-width: 560px) {
+  .consent-banner { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; padding: 0.9rem 1rem; }
+  .consent-banner-actions { width: 100%; }
+  .consent-banner-actions .vk-btn { flex: 1 1 auto; }
+}
