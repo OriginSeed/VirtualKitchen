@@ -118,6 +118,10 @@ async function request<T>(
     ? window.setTimeout(() => controller.abort(timedOut), timeout)
     : null
   const token = getStoredToken()
+  // Multipart bodies set their own Content-Type (with the boundary); the JSON default would break them.
+  const isForm = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData
+  const { 'Content-Type': _jsonContentType, ...headersWithoutContentType } = API_CONFIG.headers
+  void _jsonContentType
 
   let response: Response
 
@@ -126,7 +130,7 @@ async function request<T>(
       ...fetchOptions,
       signal: controller.signal,
       headers: {
-        ...API_CONFIG.headers,
+        ...(isForm ? headersWithoutContentType : API_CONFIG.headers),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(uiAction ? { 'X-UI-Action': uiAction } : {}),
         ...fetchOptions.headers,
@@ -202,6 +206,58 @@ export async function apiPost<T>(
   return request<T>(endpoint, {
     ...options,
     method: 'POST',
+    body: body == null ? undefined : JSON.stringify(body),
+  })
+}
+
+/**
+ * POST a multipart form (e.g. a file upload). The browser sets the multipart Content-Type itself.
+ */
+export async function apiPostForm<T>(
+  endpoint: string,
+  form: FormData,
+  options?: FetchOptions
+): Promise<T> {
+  return request<T>(endpoint, {
+    ...options,
+    method: 'POST',
+    body: form,
+  })
+}
+
+/**
+ * GET a binary response (e.g. an image only an authorized user may see) as a Blob.
+ */
+export async function apiGetBlob(endpoint: string): Promise<Blob> {
+  const token = getStoredToken()
+  let response: Response
+  try {
+    response = await fetch(buildUrl(endpoint), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch (error) {
+    throw new NetworkError('NETWORK', { cause: error })
+  }
+  if (response.status === 401 && token) {
+    expireSession()
+  }
+  if (!response.ok) {
+    throw new ApiError('', response.status, response.headers.get('X-Request-ID') ?? undefined)
+  }
+  return response.blob()
+}
+
+/**
+ * PATCH request
+ */
+export async function apiPatch<T>(
+  endpoint: string,
+  body?: unknown,
+  options?: FetchOptions
+): Promise<T> {
+  return request<T>(endpoint, {
+    ...options,
+    method: 'PATCH',
     body: body == null ? undefined : JSON.stringify(body),
   })
 }

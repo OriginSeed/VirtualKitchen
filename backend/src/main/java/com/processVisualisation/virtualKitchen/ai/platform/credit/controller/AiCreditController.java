@@ -87,11 +87,9 @@ public class AiCreditController {
     private UserAiCreditResponseDTO toDto(UserAiCredit account) {
         return UserAiCreditResponseDTO.builder()
                 .userId(account.getUserId())
-                .monthlyAllocation(account.getMonthlyAllocation())
                 .availableBalance(account.getAvailableBalance())
                 .reservedBalance(account.getReservedBalance())
-                .cycleStart(account.getCycleStart())
-                .cycleEnd(account.getCycleEnd())
+                .lifetimePurchasedCredits(account.getLifetimePurchasedCredits())
                 .build();
     }
 
@@ -105,6 +103,7 @@ public class AiCreditController {
                 .capability(tx.getCapability())
                 .modelKey(tx.getModelKey())
                 .tier(tx.getTier())
+                .qualityLevel(tx.getQualityLevel())
                 .createdAt(tx.getCreatedAt())
                 .build();
     }

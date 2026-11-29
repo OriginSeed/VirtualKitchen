@@ -19,8 +19,14 @@ public class UserAiPreferences {
     @Id
     private Long userId;
 
-    /** Registry model key keyed by {@code AiCapability#name()}; a missing entry means "use the default". */
+    /**
+     * The user's choice keyed by {@code AiCapability#name()}: a quality level name ({@code "HIGH"}), or — saved before
+     * quality levels existed — a registry model key, read as the level that model is in. Missing = the default level.
+     */
     private Map<String, String> modelKeys = new LinkedHashMap<>();
+
+    /** Admins only: a specific model per capability, overriding the level. Missing = use the level. */
+    private Map<String, String> adminModelKeys = new LinkedHashMap<>();
 
     private LocalDateTime updatedAt;
 }

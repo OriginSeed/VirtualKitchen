@@ -8,7 +8,7 @@ import { apiGet, apiPost, apiDelete, apiPut } from './client'
 import type { UiActionOptions } from './client'
 import { API } from './endpoints'
 import type { Process, ProcessBatchUpdateItem, ProcessBatchUpdateResult, ProcessCreateRequest, ProcessUpdateRequest } from '../types/process'
-import type { RecipeAssetImportRequest, RecipeAssetImportResponse } from '../types/recipe'
+import type { RecipeAssetImportRequest, RecipeAssetImportResponse, RecipeVersionSource, RecipeVersionSummary } from '../types/recipe'
 import type { NutritionInfo, RecipeActiveJobsResponse, RecipeProcessGenerationJobResponse, RecipeProcessGenerationRequest, RecipeProcessVisualizationJobResponse, RecipeDetail, RecipeIngredient, RecipeStoryboardResponse, StoryboardMode, StoryboardStepFixResponse } from '../types/recipe'
 import type { UnitType } from '../types/kitchen'
 
@@ -27,6 +27,10 @@ export interface Recipe {
   copiedFromRecipeId?: number | null
   /** The recipe's latest generated step visual, resolved by the backend. Only the recipe list endpoints fill it; null when there is none. */
   thumbnailUrl?: string | null
+  /** How many versions the recipe has; only "My Recipes" fills it. */
+  versionCount?: number
+  versionNumber?: number
+  primaryVersion?: boolean
 }
 
 export interface RecipeCreateRequest {
@@ -151,6 +155,37 @@ export const RecipeDetailApi = {
       .finally(() => pendingMainProcess.delete(recipeId))
     pendingMainProcess.set(recipeId, request)
     return request
+  },
+}
+
+/**
+ * A recipe's versions, backed by `/api/v1/recipes/{recipeId}/versions`. Each version is a recipe of its own (own
+ * id, processes, storyboard...), so every other API works on one version at a time; `recipeId` here is any version.
+ */
+export const RecipeVersionApi = {
+  /** The recipe's versions, oldest first (only the main one for someone else's recipe). */
+  async list(recipeId: number): Promise<RecipeVersionSummary[]> {
+    return apiGet<RecipeVersionSummary[]>(API.recipeVersions.list(recipeId))
+  },
+
+  /** Adds a version, copied from the newest version, from `recipeId`, or with an empty flow. Requires ownership. */
+  async create(recipeId: number, source: RecipeVersionSource, label?: string): Promise<RecipeDetail> {
+    return apiPost<RecipeDetail>(API.recipeVersions.list(recipeId), { source, label: label?.trim() || undefined })
+  },
+
+  /** Makes `recipeId` the recipe's main version. Requires ownership. */
+  async setPrimary(recipeId: number): Promise<RecipeVersionSummary[]> {
+    return apiPut<RecipeVersionSummary[]>(API.recipeVersions.primary(recipeId), undefined)
+  },
+
+  /** Renames a version; blank removes its name. Requires ownership. */
+  async rename(recipeId: number, label: string): Promise<RecipeDetail> {
+    return apiPut<RecipeDetail>(API.recipeVersions.label(recipeId), { label })
+  },
+
+  /** Deletes one version (not the last). Returns the remaining versions. Requires ownership. */
+  async delete(recipeId: number): Promise<RecipeVersionSummary[]> {
+    return apiDelete<RecipeVersionSummary[]>(API.recipeVersions.list(recipeId))
   },
 }
 

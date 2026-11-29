@@ -1,0 +1,106 @@
+package com.processVisualisation.virtualKitchen.ai.assistant;
+
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantScope;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThread;
+import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileController;
+import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileService;
+import com.processVisualisation.virtualKitchen.ai.assistant.profile.UserHealthProfile;
+import com.processVisualisation.virtualKitchen.ai.platform.preference.RunModelChoices;
+import com.processVisualisation.virtualKitchen.auth.security.JwtService;
+import com.processVisualisation.virtualKitchen.auth.security.SecurityConfig;
+import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** The assistant and health-profile endpoints need a signed-in user, and a recipe thread needs read access. */
+@WebMvcTest({AssistantController.class, HealthProfileController.class})
+@Import(SecurityConfig.class)
+class AssistantControllerSecurityTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private JwtService jwtService;
+    @MockitoBean
+    private AssistantService assistantService;
+    @MockitoBean
+    private RunModelChoices runModelChoices;
+    @MockitoBean
+    private HealthProfileService healthProfileService;
+
+    @Test
+    void signedOut_isRefused() throws Exception {
+        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "GLOBAL")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/assistant/threads/messages").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"scope\":\"GLOBAL\",\"text\":\"hi\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/users/me/health-profile")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(assistantService, healthProfileService);
+    }
+
+    @Test
+    void signedIn_readsOwnThread() throws Exception {
+        AssistantThread thread = new AssistantThread();
+        thread.setScope(AssistantScope.GLOBAL);
+        when(assistantService.thread(7L, AssistantScope.GLOBAL, null)).thenReturn(thread);
+
+        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "GLOBAL").with(user(7L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scope").value("GLOBAL"));
+    }
+
+    @Test
+    void someoneElsesPrivateRecipeThread_isForbidden() throws Exception {
+        when(assistantService.thread(eq(7L), eq(AssistantScope.RECIPE), eq(99L)))
+                .thenThrow(new RecipeAccessDeniedException("You can't open this recipe"));
+
+        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "RECIPE").param("recipeId", "99").with(user(7L)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void blankMessage_isRejectedBeforeAnyAiCall() throws Exception {
+        mockMvc.perform(post("/api/v1/assistant/threads/messages").with(user(7L)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"scope\":\"GLOBAL\",\"text\":\"  \"}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(runModelChoices, assistantService);
+    }
+
+    @Test
+    void healthProfile_isTheCallersOwn() throws Exception {
+        UserHealthProfile profile = new UserHealthProfile();
+        profile.setUserId(7L);
+        profile.setAllergies(List.of("peanuts"));
+        when(healthProfileService.save(eq(7L), any())).thenReturn(profile);
+
+        mockMvc.perform(put("/api/v1/users/me/health-profile").with(user(7L)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"allergies\":[\"peanuts\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allergies[0]").value("peanuts"));
+    }
+
+    private static RequestPostProcessor user(Long id) {
+        return authentication(new UsernamePasswordAuthenticationToken(id, null,
+                List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+    }
+}

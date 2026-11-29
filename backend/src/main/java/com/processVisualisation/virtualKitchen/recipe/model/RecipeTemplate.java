@@ -46,7 +46,16 @@ public class RecipeTemplate {
 
     private List<RecipeIngredient> ingredients = new ArrayList<>();
 
+    /** Author-entered nutrition; a non-null field here overrides the same field of {@link #derivedNutrition}. */
     private NutritionInfo nutrition;
+
+    /**
+     * Nutrition calculated from the process steps' ingredient lines. Written only by
+     * {@code RecipeNutritionService} (a targeted update, never a whole-document save), so it is read-only
+     * for whole-document saves, which must never write back a stale copy.
+     */
+    @ReadOnlyProperty
+    private DerivedNutrition derivedNutrition;
 
     /**
      * The recipe's own default preparation guidance (routine washing, peeling, patting dry...) shown in the
@@ -65,6 +74,29 @@ public class RecipeTemplate {
     private Long copiedFromRecipeId;
 
     /**
+     * Groups the versions of one recipe: every version is its own document (own id, processes, storyboard...)
+     * and they share this id, which is the id of the group's first version. Null on documents written before
+     * versioning, which count as a group of one (see {@link #groupId()}).
+     */
+    @Indexed
+    private Long versionGroupId;
+
+    /** 1, 2, 3... within the group, never reused. Null (pre-versioning documents) means 1. */
+    private Integer versionNumber;
+
+    /** Optional name the owner gives a version, such as "Less spicy". */
+    private String versionLabel;
+
+    /**
+     * The group's main version: the one recipe lists, Discover, share links and other users see. Exactly one
+     * per group. Null (pre-versioning documents) means true.
+     */
+    private Boolean primaryVersion;
+
+    /** The version this one was copied from; null when it was started empty (or is a group's first version). */
+    private Long createdFromVersionId;
+
+    /**
      * Optimistic-concurrency counter for the recipe-level process save ({@code PUT .../processes}):
      * bumped atomically by {@code RecipeTemplateRepository.claimProcessRevision} on every batch save,
      * so a client saving from a stale base is rejected instead of silently overwriting a newer save.
@@ -79,4 +111,32 @@ public class RecipeTemplate {
 
     @LastModifiedDate
     private LocalDateTime updatedAt;
+
+    /** The id shared by every version of this recipe; a pre-versioning document is its own group. */
+    public Long groupId() {
+        return versionGroupId != null ? versionGroupId : id;
+    }
+
+    /** This version's number, 1 for pre-versioning documents. */
+    public int effectiveVersionNumber() {
+        return versionNumber != null ? versionNumber : 1;
+    }
+
+    /** Whether this is its group's main version (pre-versioning documents are). */
+    public boolean isPrimary() {
+        return !Boolean.FALSE.equals(primaryVersion);
+    }
+
+    /** Whether {@code userId} owns this recipe. */
+    public boolean isOwnedBy(Long userId) {
+        return userId != null && userId.equals(createdBy);
+    }
+
+    /**
+     * Read access: the owner can read every version; anyone else only the main version of a public recipe, so
+     * an owner's other versions stay private drafts.
+     */
+    public boolean isReadableBy(Long userId) {
+        return isOwnedBy(userId) || (visibility == Visibility.PUBLIC && isPrimary());
+    }
 }

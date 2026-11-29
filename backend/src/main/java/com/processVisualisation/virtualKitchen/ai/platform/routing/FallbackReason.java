@@ -4,5 +4,7 @@ package com.processVisualisation.virtualKitchen.ai.platform.routing;
 public enum FallbackReason {
     NONE,
     INSUFFICIENT_CREDITS,
-    PREFERRED_MODEL_DISABLED
+    PREFERRED_MODEL_DISABLED,
+    /** The level's active model's provider failed; the next model of the same level served it at the same price. */
+    PROVIDER_FAILURE
 }

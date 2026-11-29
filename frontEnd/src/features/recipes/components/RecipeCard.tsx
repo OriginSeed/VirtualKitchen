@@ -17,7 +17,8 @@ type RecipeCardProps = {
   onEditDetails?: () => void
   onDelete?: () => void
   onToggleVisibility?: () => void
-  onCopyLink?: () => void
+  /** Public recipes: share a link anyone can open. */
+  onShare?: () => void
   onOrder?: () => void
   // Discover
   onAddToMyRecipes?: () => void
@@ -38,7 +39,7 @@ export default function RecipeCard({
   onEditDetails,
   onDelete,
   onToggleVisibility,
-  onCopyLink,
+  onShare,
   onOrder,
   onAddToMyRecipes,
   ownCopyId,
@@ -49,17 +50,19 @@ export default function RecipeCard({
   const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null)
   const showThumbnail = Boolean(recipe.thumbnailUrl) && recipe.thumbnailUrl !== failedThumbnail
   const isPublic = recipe.visibility === 'PUBLIC'
+  // My Recipes shows each recipe once, as its main version.
+  const hasVersions = variant === 'mine' && (recipe.versionCount ?? 1) > 1
 
   const menuItems: ActionMenuItem[] = variant === 'mine'
     ? [
         ...(onEditInEditor ? [{ label: '🧩 Edit in editor', onSelect: onEditInEditor }] : []),
         ...(onToggleVisibility ? [{ label: isPublic ? '🔒 Make private' : '🌐 Make public', onSelect: onToggleVisibility }] : []),
-        ...(isPublic && onCopyLink ? [{ label: '🔗 Copy link', onSelect: onCopyLink }] : []),
+        ...(isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
         ...(onOrder ? [{ label: '🧾 Order', onSelect: onOrder }] : []),
         ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
         ...(onDelete ? [{ label: '🗑️ Delete recipe', onSelect: onDelete, danger: true }] : []),
       ]
-    : []
+    : onShare ? [{ label: '📤 Share', onSelect: onShare }] : []
 
   return (
     <article className={`recipe-card group${highlighted ? ' recipe-card-highlighted' : ''}`}>
@@ -97,11 +100,14 @@ export default function RecipeCard({
             </p>
           )}
 
-          {(recipe.createdAt || recipe.copiedFromRecipeId != null) && (
+          {(recipe.createdAt || recipe.copiedFromRecipeId != null || hasVersions) && (
             <span className="recipe-card-meta">
               {recipe.createdAt && formatDate(recipe.createdAt)}
               {variant === 'mine' && recipe.copiedFromRecipeId != null && (
                 <>{recipe.createdAt ? ' · ' : ''}Added from Discover</>
+              )}
+              {hasVersions && (
+                <>{recipe.createdAt || recipe.copiedFromRecipeId != null ? ' · ' : ''}{recipe.versionCount} versions (showing v{recipe.versionNumber ?? 1})</>
               )}
             </span>
           )}

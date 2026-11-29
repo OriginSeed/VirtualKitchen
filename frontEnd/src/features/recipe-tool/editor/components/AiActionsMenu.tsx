@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { RecipeAiTaskType } from '../../../../types/recipeAiWorkflow'
 import { useAiCredit } from '../../workflow/components/AiCreditBadge'
 import { useJobsFinishedSignal } from '../../jobs/useJobTracker'
@@ -133,11 +134,13 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             <MenuDivider />
             <div className={`recipe-toolbar-menu-footer${credits.isLow ? ' is-low' : ''}`} title={credits.description}>
               <span>AI credits</span>
-              <strong>⚡ {credits.credit.availableBalance} / {credits.credit.monthlyAllocation}</strong>
+              <strong>⚡ {credits.credit.availableBalance}</strong>
             </div>
             {/* Shown, not only in the tooltip: touch screens have no hover. */}
             {credits.isLow && (
-              <p className="recipe-toolbar-menu-note">Running low: AI falls back to a standard model.</p>
+              <p className="recipe-toolbar-menu-note">
+                Running low: AI drops to a lower quality level. <Link to="/kitchen/credits">Buy credits</Link>
+              </p>
             )}
           </>
         )}

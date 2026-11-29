@@ -1,6 +1,6 @@
-# Reference only: optional settings and overrides, with notes. application.properties is committed and reads every
-# secret from an environment variable (or a git-ignored backend/.env); see backend/CONFIGURATION.md.
-# Never put a secret in application.properties or in this file.
+# Reference only: optional settings and overrides, with notes. application.properties (and the config/ files it
+# imports) is committed and reads every secret from an environment variable (or a git-ignored backend/.env); see
+# backend/CONFIGURATION.md. Never put a secret in application.properties, config/ or this file.
 
 # ====================================================================================================
 # MongoDB
@@ -116,7 +116,7 @@ ai.artifact.sweeper.max-recovery-attempts=${AI_ARTIFACT_SWEEPER_MAX_RECOVERY_ATT
 #ai.openai.chat-endpoint=/v1/chat/completions
 #ai.openai.default-model=gpt-4o-mini
 #ai.openai.timeout-ms=180000
-# Image and speech reuse the key and base URL above. See application.properties for the model registry entries.
+# Image and speech reuse the key and base URL above. See config/ai-models.yml for the model registry entries.
 #ai.openai.image.model=gpt-image-1
 #ai.openai.image.size=1024x1024
 #ai.openai.image.quality=medium
@@ -291,7 +291,7 @@ ai.deepinfra.image.count=1
 # ====================================================================================================
 # Speech models and narration (registry entries, provider settings)
 # ====================================================================================================
-# Requires the ai.models[0..4] registry entries from application.properties; indexes 5 and 6 follow them.
+# The registry entries (gemini-tts, local-tts, ...) are in config/ai-models.yml.
 # Provider selection follows the model registry: point ai.default-model.TEXT_TO_SPEECH at gemini-tts or
 # local-tts (or set AI_TTS_DEFAULT_MODEL). Adding a provider = a TtsProvider bean + one ai.models[n] entry.
 ai.models[5].key=gemini-tts

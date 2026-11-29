@@ -1,28 +1,45 @@
 /**
- * Picking the AI models for one run, shared by every editor action that starts AI work (AI Recipe Creation and its
+ * Picking the AI quality for one run, shared by every editor action that starts AI work (AI Recipe Creation and its
  * approval/retries, Edit Process with AI, Generate Step Visuals). '' keeps the user's account setting
- * (Account Settings), which each select shows as its first option with the model it currently resolves to.
+ * (Account Settings), which each select shows as its first option with the level and price it resolves to. Values
+ * are a level ("HIGH"), or for admins a specific model key; the backend accepts both as the run's `modelKeys`.
  */
-import { AiApi } from '../../../../api/aiApi'
+import { AiApi, type AiCapability, type ModelDefinition } from '../../../../api/aiApi'
 import type { RunModelCapability } from '../../../../types/recipeAiWorkflow'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import type { RunModels } from './workflowSelection'
 
 export const RUN_MODEL_LABELS: Record<RunModelCapability, string> = {
-  TEXT_TO_TEXT: 'Text model',
-  TEXT_TO_IMAGE: 'Image model',
-  TEXT_TO_SPEECH: 'Narration model',
+  TEXT_TO_TEXT: 'Text quality',
+  TEXT_TO_IMAGE: 'Image quality',
+  TEXT_TO_SPEECH: 'Narration quality',
 }
 
-/** What the run model picker offers: the models the user may choose, and what their requests run on now. */
+const NO_MODELS: Record<AiCapability, ModelDefinition[]> = { TEXT_TO_TEXT: [], TEXT_TO_IMAGE: [], TEXT_TO_SPEECH: [] }
+
+/**
+ * What the run quality picker offers: the levels with their prices, and what the user's requests use now. Admins
+ * also get every enabled model, to run on one specific model.
+ */
 export async function loadRunModelChoices() {
-  const [preferences, text, image, speech] = await Promise.all([
-    AiApi.getMyPreferences(),
-    AiApi.getSelectableModels('TEXT_TO_TEXT'),
-    AiApi.getSelectableModels('TEXT_TO_IMAGE'),
-    AiApi.getSelectableModels('TEXT_TO_SPEECH'),
-  ])
-  return { effective: preferences.effective, models: { TEXT_TO_TEXT: text, TEXT_TO_IMAGE: image, TEXT_TO_SPEECH: speech } }
+  const [preferences, tiers] = await Promise.all([AiApi.getMyPreferences(), AiApi.getQualityTiers()])
+  let models = NO_MODELS
+  if (preferences.canPinModels) {
+    const [text, image, speech] = await Promise.all([
+      AiApi.getModels('TEXT_TO_TEXT'),
+      AiApi.getModels('TEXT_TO_IMAGE'),
+      AiApi.getModels('TEXT_TO_SPEECH'),
+    ])
+    const enabled = (list: ModelDefinition[]) => list.filter(model => model.enabled)
+    models = { TEXT_TO_TEXT: enabled(text), TEXT_TO_IMAGE: enabled(image), TEXT_TO_SPEECH: enabled(speech) }
+  }
+  return {
+    tiers,
+    effective: preferences.effective ?? {},
+    effectiveLevels: preferences.effectiveLevels ?? {},
+    canPinModels: preferences.canPinModels,
+    models,
+  }
 }
 
 export type RunModelChoices = Awaited<ReturnType<typeof loadRunModelChoices>>

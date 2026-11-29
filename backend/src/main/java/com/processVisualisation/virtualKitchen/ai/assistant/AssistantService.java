@@ -1,0 +1,277 @@
+package com.processVisualisation.virtualKitchen.ai.assistant;
+
+import com.processVisualisation.virtualKitchen.ai.assistant.context.RecipeCatalogDigestService;
+import com.processVisualisation.virtualKitchen.ai.assistant.context.RecipeChatContextService;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantScope;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThread;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThreadRepository;
+import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileService;
+import com.processVisualisation.virtualKitchen.ai.platform.config.AiGenerationParamsProperties;
+import com.processVisualisation.virtualKitchen.ai.platform.dispatch.AiClientResolver;
+import com.processVisualisation.virtualKitchen.ai.platform.queue.AiRequestOutcome;
+import com.processVisualisation.virtualKitchen.ai.platform.queue.AiRequestQueueService;
+import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
+import com.processVisualisation.virtualKitchen.ai.platform.response.AiJsonResponseSupport;
+import com.processVisualisation.virtualKitchen.ai.platform.routing.ModelSelectionOutcome;
+import com.processVisualisation.virtualKitchen.ai.provider.AiClient;
+import com.processVisualisation.virtualKitchen.ai.provider.dto.AiRequest;
+import com.processVisualisation.virtualKitchen.ai.provider.dto.AiResponse;
+import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
+import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+
+/**
+ * The recipe assistant: answers a message in a user's general thread or in a recipe's thread, with the recipe (or the
+ * list of readable recipes) and the user's health profile as context, and saves both messages to the thread.
+ * <p>
+ * Runs synchronously through {@link AiRequestQueueService#executeBounded} (model choice by quality level, credits,
+ * retries, analytics), like {@code RecipeProcessEditService}: one call, validated, with one retry-with-feedback.
+ * Nothing is saved when the call fails, so the client can simply send the message again.
+ */
+@Service
+public class AssistantService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
+    static final String CONTEXT = "assistant-chat";
+    static final int MAX_FOCUS = 6;
+    static final int MAX_FOCUS_LENGTH = 40;
+
+    private final AssistantThreadRepository threads;
+    private final RecipeTemplateRepository recipes;
+    private final HealthProfileService healthProfiles;
+    private final RecipeChatContextService recipeContext;
+    private final RecipeCatalogDigestService catalog;
+    private final AssistantPromptBuilder prompts;
+    private final AiRequestQueueService queue;
+    private final AiClientResolver clientResolver;
+    private final AiJsonResponseSupport responseSupport;
+
+    private AiGenerationParamsProperties generationParams = new AiGenerationParamsProperties();
+    private Clock clock = Clock.systemUTC();
+
+    public AssistantService(AssistantThreadRepository threads, RecipeTemplateRepository recipes,
+                            HealthProfileService healthProfiles, RecipeChatContextService recipeContext,
+                            RecipeCatalogDigestService catalog, AssistantPromptBuilder prompts,
+                            AiRequestQueueService queue, AiClientResolver clientResolver,
+                            AiJsonResponseSupport responseSupport) {
+        this.threads = threads;
+        this.recipes = recipes;
+        this.healthProfiles = healthProfiles;
+        this.recipeContext = recipeContext;
+        this.catalog = catalog;
+        this.prompts = prompts;
+        this.queue = queue;
+        this.clientResolver = clientResolver;
+        this.responseSupport = responseSupport;
+    }
+
+    @Autowired
+    void setGenerationParams(AiGenerationParamsProperties generationParams) {
+        this.generationParams = generationParams;
+    }
+
+    void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    /** The user's thread, or an empty unsaved one. Recipe threads need read access to the recipe. */
+    public AssistantThread thread(Long userId, AssistantScope scope, Long recipeId) {
+        Long key = threadRecipeId(scope, recipeId);
+        if (scope == AssistantScope.RECIPE) readableRecipe(userId, key);
+        return threads.findByUserIdAndScopeAndRecipeId(userId, scope, key).orElseGet(() -> newThread(userId, scope, key));
+    }
+
+    /** "New chat": forgets the thread. */
+    public void clear(Long userId, AssistantScope scope, Long recipeId) {
+        threads.deleteByUserIdAndScopeAndRecipeId(userId, scope, threadRecipeId(scope, recipeId));
+    }
+
+    /**
+     * @param focus           one-off focus chips such as "Low sodium" (may be null)
+     * @param clientMessageId the client's id for this message, used as the AI request's idempotency key
+     * @return the saved user message and the assistant's reply
+     */
+    public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
+                         String clientMessageId) {
+        if (!StringUtils.hasText(text)) throw new IllegalArgumentException("Type a message first");
+        Long key = threadRecipeId(scope, recipeId);
+        List<String> cleanFocus = cleanFocus(focus);
+
+        String context;
+        Map<Long, RecipeCatalogDigestService.Candidate> candidates = Map.of();
+        if (scope == AssistantScope.RECIPE) {
+            context = recipeContext.describe(readableRecipe(userId, key));
+        } else {
+            RecipeCatalogDigestService.Digest digest = catalog.digest(userId, text);
+            candidates = digest.candidates();
+            context = digest.text();
+            if (digest.total() > digest.candidates().size()) {
+                context += "\n(" + (digest.total() - digest.candidates().size())
+                        + " more recipes are not listed; these matched the question best)";
+            }
+        }
+        String profile = healthProfiles.forAi(userId).map(HealthProfileService::promptSummary).orElse(null);
+
+        AssistantThread thread = threads.findByUserIdAndScopeAndRecipeId(userId, scope, key)
+                .orElseGet(() -> newThread(userId, scope, key));
+        String userPrompt = prompts.userPrompt(scope, profile, cleanFocus, context, thread.getMessages(), text);
+
+        Map<Long, RecipeCatalogDigestService.Candidate> refs = candidates;
+        AiRequestOutcome<AssistantThread.Message> outcome = queue.executeBounded(
+                userId, AiCapability.TEXT_TO_TEXT, null, clientMessageId, CONTEXT,
+                scope == AssistantScope.RECIPE ? String.valueOf(key) : null,
+                selection -> runAttempts(selection, scope, userPrompt, text, refs));
+
+        Instant now = clock.instant();
+        AssistantThread.Message userMessage = new AssistantThread.Message();
+        userMessage.setId(UUID.randomUUID().toString());
+        userMessage.setRole(AssistantThread.Role.USER);
+        userMessage.setText(text.trim());
+        userMessage.setContext(cleanFocus);
+        userMessage.setCreatedAt(now);
+        AssistantThread.Message reply = outcome.value();
+        reply.setId(UUID.randomUUID().toString());
+        reply.setCreatedAt(now.plusMillis(1));
+
+        thread.append(userMessage, reply);
+        thread.setUpdatedAt(now);
+        threads.save(thread);
+        return new Exchange(userMessage, reply);
+    }
+
+    /** Records that the user applied some of a reply's suggestions, and to which recipe version. */
+    public AssistantThread.Message markApplied(Long userId, Long recipeId, String messageId, List<String> suggestionIds,
+                                               Long versionId) {
+        AssistantThread thread = threads.findByUserIdAndScopeAndRecipeId(userId, AssistantScope.RECIPE, recipeId)
+                .orElseThrow(() -> new NoSuchElementException("No assistant thread for recipe " + recipeId));
+        AssistantThread.Message message = thread.getMessages().stream()
+                .filter(m -> m.getId().equals(messageId) && m.getRole() == AssistantThread.Role.ASSISTANT)
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("No assistant message " + messageId));
+        List<String> known = message.getSuggestions().stream().map(AssistantThread.Suggestion::id).toList();
+        List<String> applied = suggestionIds == null ? List.of()
+                : suggestionIds.stream().filter(known::contains).distinct().toList();
+        if (applied.isEmpty()) throw new IllegalArgumentException("Pick at least one suggestion");
+        Integer versionNumber = null;
+        if (versionId != null) {
+            RecipeTemplate version = recipes.findById(versionId)
+                    .filter(r -> r.isOwnedBy(userId))
+                    .orElseThrow(() -> new IllegalArgumentException("Unknown recipe version"));
+            versionNumber = version.effectiveVersionNumber();
+        }
+        message.setApplied(new AssistantThread.Applied(applied, versionId, versionNumber, clock.instant()));
+        thread.setUpdatedAt(clock.instant());
+        threads.save(thread);
+        return message;
+    }
+
+    private AssistantThread.Message runAttempts(ModelSelectionOutcome selection, AssistantScope scope, String userPrompt,
+                                                String text, Map<Long, RecipeCatalogDigestService.Candidate> candidates) {
+        AiClient client = clientResolver.resolveTextClient(selection.model());
+        String modelId = selection.model().getProviderModelId();
+
+        Attempt first = attempt(client, modelId, scope, userPrompt, text, candidates, false);
+        if (first.result() != null) return first.result();
+
+        log.warn("event=assistant_validation_failed attempt=1 willRetry=true promptVersion={} errorCount={}",
+                AssistantPromptBuilder.PROMPT_VERSION, first.errors().size());
+        String retryPrompt = prompts.retryPrompt(userPrompt, first.raw(), first.errors());
+        Attempt second = attempt(client, modelId, scope, retryPrompt, text, candidates, true);
+        if (second.result() != null) return second.result();
+
+        log.warn("event=assistant_validation_failed attempt=2 willRetry=false promptVersion={} errorCount={}",
+                AssistantPromptBuilder.PROMPT_VERSION, second.errors().size());
+        throw new AssistantReplyException("The assistant could not answer that. Please try again.");
+    }
+
+    private Attempt attempt(AiClient client, String modelId, AssistantScope scope, String userPrompt, String text,
+                            Map<Long, RecipeCatalogDigestService.Candidate> candidates, boolean retry) {
+        AiRequest request = AiRequest.builder()
+                .model(modelId)
+                .systemPrompt(prompts.systemPrompt())
+                .cacheSystemPrompt(true)
+                .userPrompt(userPrompt)
+                .temperature(generationParams.getAssistant().getTemperature())
+                .maxTokens(generationParams.getAssistant().getMaxTokens())
+                .responseFormat("json_object")
+                .responseSchema(AssistantReplyOutput.jsonSchema())
+                .responseSchemaName(AssistantReplyOutput.SCHEMA_NAME)
+                .operation(retry ? "RECIPE_ASSISTANT_CHAT_RETRY" : "RECIPE_ASSISTANT_CHAT")
+                .build();
+        long start = System.nanoTime();
+        AiResponse response = client.chat(request);
+        long durationMs = (System.nanoTime() - start) / 1_000_000L;
+        String content = response == null ? null : response.getContent();
+        if (!StringUtils.hasText(content)) {
+            List<String> errors = List.of("AI response content is empty");
+            responseSupport.persistAIResponse(CONTEXT, text, response, false, durationMs, errors);
+            return new Attempt(null, content, errors);
+        }
+        try {
+            AssistantReplyOutput output = responseSupport.readValue(content, AssistantReplyOutput.class);
+            AssistantReplyValidator.Result result = AssistantReplyValidator.validate(output, scope, candidates);
+            responseSupport.persistAIResponse(CONTEXT, text, response, result.valid(), durationMs, result.errors());
+            return new Attempt(result.message(), content, result.errors());
+        } catch (Exception e) {
+            List<String> errors = List.of("Invalid JSON: " + e.getMessage());
+            responseSupport.persistAIResponse(CONTEXT, text, response, false, durationMs, errors);
+            return new Attempt(null, content, errors);
+        }
+    }
+
+    private RecipeTemplate readableRecipe(Long userId, Long recipeId) {
+        RecipeTemplate recipe = recipes.findById(recipeId)
+                .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
+        if (!recipe.isReadableBy(userId)) {
+            throw new RecipeAccessDeniedException("You can't open this recipe");
+        }
+        return recipe;
+    }
+
+    private static Long threadRecipeId(AssistantScope scope, Long recipeId) {
+        if (scope == null) throw new IllegalArgumentException("scope is required");
+        if (scope == AssistantScope.RECIPE && recipeId == null) throw new IllegalArgumentException("recipeId is required");
+        return scope == AssistantScope.RECIPE ? recipeId : null;
+    }
+
+    private AssistantThread newThread(Long userId, AssistantScope scope, Long recipeId) {
+        AssistantThread thread = new AssistantThread();
+        thread.setUserId(userId);
+        thread.setScope(scope);
+        thread.setRecipeId(recipeId);
+        thread.setCreatedAt(clock.instant());
+        return thread;
+    }
+
+    static List<String> cleanFocus(List<String> focus) {
+        List<String> out = new ArrayList<>();
+        if (focus == null) return out;
+        for (String f : focus) {
+            if (!StringUtils.hasText(f)) continue;
+            String item = f.trim();
+            if (item.length() > MAX_FOCUS_LENGTH) throw new IllegalArgumentException("Focus labels are at most " + MAX_FOCUS_LENGTH + " characters");
+            if (!out.contains(item)) out.add(item);
+        }
+        if (out.size() > MAX_FOCUS) throw new IllegalArgumentException("Pick at most " + MAX_FOCUS + " focus options");
+        return out;
+    }
+
+    public record Exchange(AssistantThread.Message userMessage, AssistantThread.Message reply) {
+    }
+
+    private record Attempt(AssistantThread.Message result, String raw, List<String> errors) {
+    }
+}

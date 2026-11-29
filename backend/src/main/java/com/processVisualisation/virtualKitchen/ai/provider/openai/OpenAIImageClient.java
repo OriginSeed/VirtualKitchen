@@ -89,7 +89,7 @@ public class OpenAIImageClient implements ImageGenerationClient {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
                             .contentType(MediaType.MULTIPART_FORM_DATA)
                             .accept(MediaType.APPLICATION_JSON)
-                            .body(buildEditPayload(prompt, model, size, usable))
+                            .body(buildEditPayload(prompt, model, size, usable, requested.quality()))
                             .retrieve()
                             .body(String.class)
                     : restClient.post()
@@ -97,7 +97,7 @@ public class OpenAIImageClient implements ImageGenerationClient {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
                             .contentType(MediaType.APPLICATION_JSON)
                             .accept(MediaType.APPLICATION_JSON)
-                            .body(buildRequestPayload(prompt, model, size))
+                            .body(buildRequestPayload(prompt, model, size, requested.quality()))
                             .retrieve()
                             .body(String.class);
             return parseImage(response, size);
@@ -125,6 +125,11 @@ public class OpenAIImageClient implements ImageGenerationClient {
     }
 
     Map<String, Object> buildRequestPayload(String prompt, String model, String size) {
+        return buildRequestPayload(prompt, model, size, null);
+    }
+
+    /** @param quality the registry model's quality ({@code options.quality}); null uses the configured quality */
+    Map<String, Object> buildRequestPayload(String prompt, String model, String size, String quality) {
         OpenAIProperties.Image image = properties.getImage();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", model);
@@ -133,8 +138,9 @@ public class OpenAIImageClient implements ImageGenerationClient {
         if (StringUtils.hasText(size)) {
             payload.put("size", size);
         }
-        if (StringUtils.hasText(image.getQuality())) {
-            payload.put("quality", image.getQuality());
+        String effectiveQuality = StringUtils.hasText(quality) ? quality : image.getQuality();
+        if (StringUtils.hasText(effectiveQuality)) {
+            payload.put("quality", effectiveQuality);
         }
         if (isGptImage(model)) {
             // Always base64; png keeps the grid slicer (ImageIO) working.
@@ -165,8 +171,13 @@ public class OpenAIImageClient implements ImageGenerationClient {
 
     /** The multipart body of an edit: the generation fields plus one {@code image[]} part per reference. */
     MultiValueMap<String, Object> buildEditPayload(String prompt, String model, String size, List<ReferenceImage> references) {
+        return buildEditPayload(prompt, model, size, references, null);
+    }
+
+    MultiValueMap<String, Object> buildEditPayload(String prompt, String model, String size, List<ReferenceImage> references,
+                                                   String quality) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        buildRequestPayload(prompt, model, size).forEach((key, value) -> body.add(key, String.valueOf(value)));
+        buildRequestPayload(prompt, model, size, quality).forEach((key, value) -> body.add(key, String.valueOf(value)));
         for (int i = 0; i < references.size(); i++) {
             ReferenceImage reference = references.get(i);
             String mimeType = StringUtils.hasText(reference.mimeType()) ? reference.mimeType() : MediaType.IMAGE_PNG_VALUE;

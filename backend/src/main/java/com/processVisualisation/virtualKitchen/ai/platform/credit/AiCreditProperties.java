@@ -9,6 +9,6 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "ai.credits")
 public class AiCreditProperties {
 
-    /** Credits granted to a user's account at the start of each monthly cycle. */
-    private int defaultMonthlyAllocation = 100;
+    /** Credits a new account is opened with, once. Credits never reset or expire after that. */
+    private int signupGrant = 50;
 }

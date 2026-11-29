@@ -141,6 +141,8 @@ type RecipeVisualizationSlideshowProps = {
   /** Header title — defaults to "🎬 Recipe Visualization". */
   heading?: string
   onClose: () => void
+  /** Called once, when the last step is first shown. */
+  onReachEnd?: () => void
 }
 
 /**
@@ -155,6 +157,7 @@ export default function RecipeVisualizationSlideshow({
   narrationReady,
   heading = '🎬 Recipe Visualization',
   onClose,
+  onReachEnd,
 }: RecipeVisualizationSlideshowProps) {
   const playerSteps = useMemo(
     () => steps.map((step) => ({
@@ -190,6 +193,13 @@ export default function RecipeVisualizationSlideshow({
   const hasSteps = steps.length > 0
   const index = Math.min(state.index, Math.max(0, steps.length - 1))
   const currentStep = hasSteps ? steps[index] : undefined
+
+  const reachedEnd = useRef(false)
+  useEffect(() => {
+    if (!hasSteps || index !== steps.length - 1 || reachedEnd.current) return
+    reachedEnd.current = true
+    onReachEnd?.()
+  }, [hasSteps, index, steps.length, onReachEnd])
 
   // Slide direction follows the index change, whoever caused it (buttons or auto-advance).
   const [view, setView] = useState({ index, direction: 'next' as 'next' | 'prev' })

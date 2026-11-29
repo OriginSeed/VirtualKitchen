@@ -1,8 +1,8 @@
 import { RecipeApi, type Recipe } from '../../api'
-import { forgetRecipeLocalState, recipeShareUrl, type RecipeDetailsDraft } from '../recipe-tool'
-import { copyText } from '../../shared/clipboard'
+import { forgetRecipeLocalState, type RecipeDetailsDraft } from '../recipe-tool'
 import { useConfirm } from '../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
+import { useShare } from '../../shared/components/share/shareContext'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
 
@@ -19,6 +19,7 @@ const NO_RECIPES: Recipe[] = []
 export function useRecipeLibrary(userId: number, scope: RecipeScope) {
   const { notifySuccess, notifyError } = useNotifications()
   const confirm = useConfirm()
+  const { shareRecipe } = useShare()
 
   const mine = useApiData(`mine-${userId}`, async () => (await RecipeApi.getRecipesByUserId(userId)) ?? [])
   const global = useApiData(scope === 'discover' ? `global-${userId}` : null,
@@ -65,9 +66,18 @@ export function useRecipeLibrary(userId: number, scope: RecipeScope) {
     const nextVisibility = recipe.visibility === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC'
     try {
       replaceRecipe(await RecipeApi.updateVisibility(recipe.id, nextVisibility))
-      notifySuccess(nextVisibility === 'PUBLIC'
-        ? 'Recipe is now public — others can find it in Discover.'
-        : 'Recipe is now private.')
+      if (nextVisibility === 'PUBLIC') {
+        // Just published: the natural moment to tell people about it.
+        void shareRecipe({
+          id: recipe.id,
+          name: recipe.name,
+          imageUrl: recipe.thumbnailUrl,
+          source: 'published',
+          intro: 'Your recipe is public: others can find it in Discover. Share it with friends too?',
+        })
+      } else {
+        notifySuccess('Recipe is now private. Its share link no longer works.')
+      }
       return true
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to update recipe visibility'))
@@ -88,10 +98,9 @@ export function useRecipeLibrary(userId: number, scope: RecipeScope) {
     }
   }
 
-  const copyLink = async (recipe: Recipe) => {
-    if (await copyText(recipeShareUrl(recipe.id))) notifySuccess('Link copied. Anyone signed in can open this public recipe.')
-    else notifyError('Couldn’t copy the link. Open the recipe and copy the address from your browser instead.')
-  }
+  /** Opens the share options for a public recipe (social networks, copy link). */
+  const share = (recipe: Recipe) =>
+    shareRecipe({ id: recipe.id, name: recipe.name, imageUrl: recipe.thumbnailUrl, source: 'recipe_card' })
 
   return {
     recipes: mine.data ?? NO_RECIPES,
@@ -107,6 +116,6 @@ export function useRecipeLibrary(userId: number, scope: RecipeScope) {
     saveDetails,
     toggleVisibility,
     addToMyRecipes,
-    copyLink,
+    share,
   }
 }

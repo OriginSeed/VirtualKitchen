@@ -1036,6 +1036,51 @@ button.rp-continuation:hover {
   color: var(--rp-accent-strong);
 }
 
+.rp-nutrient.is-estimated {
+  border-style: dashed;
+}
+
+.rp-estimated-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--flow-text-muted);
+}
+
+.rp-nutrition-basis {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--flow-text-muted);
+}
+
+.rp-nutrition-details {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--flow-text-muted);
+}
+
+.rp-nutrition-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--flow-text);
+}
+
+.rp-nutrition-details p,
+.rp-nutrition-details ul {
+  margin: 8px 0 0;
+}
+
+.rp-nutrition-details ul {
+  padding-left: 18px;
+}
+
 .rp-dot {
   width: 9px;
   height: 9px;

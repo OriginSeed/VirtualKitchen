@@ -90,6 +90,7 @@ public class StaleJobReconciler {
             failStaleStoryboards(now);
             failStaleStepFixes(now);
             failStaleAiRequests(now);
+            settleStaleCreditBundles(now);
         } catch (Exception e) {
             // Never let one bad sweep kill the schedule; the next run retries.
             log.warn("event=stale_job_sweep_failed error={}", e.toString());
@@ -136,6 +137,29 @@ public class StaleJobReconciler {
         return failed;
     }
 
+    /** Null in tests that don't wire batch billing. */
+    private com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService creditBundles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCreditBundles(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService creditBundles) {
+        this.creditBundles = creditBundles;
+    }
+
+    /**
+     * Settles batch charges whose requests never all reported back (a restart mid-run): what was generated is kept,
+     * the rest refunded.
+     */
+    int settleStaleCreditBundles(Instant now) {
+        if (creditBundles == null) {
+            return 0;
+        }
+        int settled = creditBundles.settleStale(now.minus(aiRequestStaleAfter));
+        if (settled > 0) {
+            log.warn("event=stale_credit_bundles_settled count={}", settled);
+        }
+        return settled;
+    }
+
     /**
      * Claims stale requests one at a time so each one's credit reservation is released exactly
      * once, by whichever instance's {@code findAndModify} flipped it out of its active status.
@@ -158,7 +182,8 @@ public class StaleJobReconciler {
             if (claimed.getStatus() == AiRequestStatus.PROCESSING && claimed.getCreditCost() > 0) {
                 creditService.release(claimed.getUserId(),
                         new CreditReservation(claimed.getCreditTransactionId(), claimed.getCreditCost(),
-                                claimed.getCapability(), claimed.getResolvedModelKey()),
+                                claimed.getCapability(), claimed.getResolvedModelKey(), claimed.getResolvedTier(),
+                                claimed.getServedLevel()),
                         claimed.getId(), claimed.getUsage());
             }
             log.warn("event=stale_ai_request_failed aiRequestId={} previousStatus={} creditsReleased={}",

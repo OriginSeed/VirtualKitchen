@@ -65,6 +65,13 @@ public class AdminModelService {
     private final RuntimeConfigService configService;
     private final MongoTemplate mongoTemplate;
     private final PricingRegistry pricing;
+    /** Null in tests that don't wire quality levels: deleting then skips the "used by a level" check. */
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierRegistry qualityTiers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setQualityTiers(com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierRegistry qualityTiers) {
+        this.qualityTiers = qualityTiers;
+    }
 
     public AdminModelService(AdminModelRepository repository, AiModelRegistry registry, AiClientResolver clients,
                              RuntimeConfigService configService, MongoTemplate mongoTemplate, PricingRegistry pricing) {
@@ -186,7 +193,15 @@ public class AdminModelService {
             throw new IllegalArgumentException("'" + dependent.get().getKey() + "' falls back to '" + key
                     + "'; change its fallback first");
         }
-        long savedBy = mongoTemplate.count(query(where("modelKeys." + model.getCapability().name()).is(key)),
+        if (qualityTiers != null) {
+            qualityTiers.usedBy(key).ifPresent(tier -> {
+                throw new IllegalArgumentException("'" + key + "' is in quality level " + tier.getId()
+                        + "; remove it from that level first");
+            });
+        }
+        String capability = model.getCapability().name();
+        long savedBy = mongoTemplate.count(query(new org.springframework.data.mongodb.core.query.Criteria().orOperator(
+                        where("modelKeys." + capability).is(key), where("adminModelKeys." + capability).is(key))),
                 UserAiPreferences.class);
         if (savedBy > 0) {
             throw new IllegalArgumentException(savedBy + " user(s) chose '" + key
@@ -221,6 +236,29 @@ public class AdminModelService {
         model.setOutputUsdPerMillion(price(request.outputUsdPerMillion(), "Output price"));
         model.setCachedInputUsdPerMillion(price(request.cachedInputUsdPerMillion(), "Cached input price"));
         model.setPerImageUsd(price(request.perImageUsd(), "Price per image"));
+        model.setOptions(options(request.options()));
+    }
+
+    /** Only known provider options are kept; today that is the image {@code quality} (low / medium / high / auto). */
+    private static Map<String, String> options(Map<String, String> requested) {
+        Map<String, String> options = new LinkedHashMap<>();
+        if (requested == null) {
+            return options;
+        }
+        requested.forEach((name, value) -> {
+            String trimmed = trim(value);
+            if (trimmed == null) {
+                return;
+            }
+            if (!"quality".equals(name)) {
+                throw new IllegalArgumentException("Unknown model option '" + name + "'");
+            }
+            if (!Set.of("low", "medium", "high", "auto", "standard", "hd").contains(trimmed)) {
+                throw new IllegalArgumentException("Image quality must be low, medium, high, auto, standard or hd");
+            }
+            options.put(name, trimmed);
+        });
+        return options;
     }
 
     /** Open-source models never cost credits; a paid one costs at least one. */
@@ -284,6 +322,7 @@ public class AdminModelService {
         copy.setOutputUsdPerMillion(model.getOutputUsdPerMillion());
         copy.setCachedInputUsdPerMillion(model.getCachedInputUsdPerMillion());
         copy.setPerImageUsd(model.getPerImageUsd());
+        copy.setOptions(new LinkedHashMap<>(model.getOptions() == null ? Map.of() : model.getOptions()));
         copy.setCreatedBy(model.getCreatedBy());
         copy.setCreatedAt(model.getCreatedAt());
         copy.setUpdatedAt(model.getUpdatedAt());
@@ -294,7 +333,8 @@ public class AdminModelService {
     public record ModelRequest(String key, AiCapability capability, String providerBean, String providerModelId,
                                String displayName, ModelTier tier, Integer creditCost, String fallbackModelKey,
                                Boolean enabled, Boolean userSelectable, Double inputUsdPerMillion,
-                               Double outputUsdPerMillion, Double cachedInputUsdPerMillion, Double perImageUsd) {
+                               Double outputUsdPerMillion, Double cachedInputUsdPerMillion, Double perImageUsd,
+                               Map<String, String> options) {
     }
 
     public record Choice(String value, String label) {

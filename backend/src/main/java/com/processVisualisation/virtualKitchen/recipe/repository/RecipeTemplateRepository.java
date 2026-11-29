@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.repository.Query;
 import org.springframework.data.mongodb.repository.Update;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -33,6 +34,49 @@ public interface RecipeTemplateRepository extends MongoRepository<RecipeTemplate
      * @return the matching templates owned by other users
      */
     List<RecipeTemplate> findByVisibilityAndCreatedByNot(Visibility visibility, Long createdBy);
+
+    /**
+     * {@link #findByCreatedBy}, main versions only: a recipe list shows each recipe once, not every version.
+     * Pre-versioning documents (no {@code primaryVersion}) count as main.
+     */
+    @Query("{ 'createdBy': ?0, 'primaryVersion': { '$ne': false } }")
+    List<RecipeTemplate> findPrimaryByCreatedBy(Long createdBy);
+
+    /** {@link #findByVisibilityAndCreatedByNot}, main versions only. */
+    @Query("{ 'visibility': ?0, 'createdBy': { '$ne': ?1 }, 'primaryVersion': { '$ne': false } }")
+    List<RecipeTemplate> findPrimaryByVisibilityAndCreatedByNot(Visibility visibility, Long createdBy);
+
+    /**
+     * Every version of a recipe: the documents carrying {@code groupId}, plus the group's first version when it
+     * was written before versioning (so it has no {@code versionGroupId} yet and its own id is the group id).
+     */
+    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0, 'versionGroupId': null } ] }")
+    List<RecipeTemplate> findGroup(Long groupId);
+
+    /** Every version of every given group, in one query (to count each listed recipe's versions). */
+    @Query(value = "{ '$or': [ { 'versionGroupId': { '$in': ?0 } }, { '_id': { '$in': ?0 }, 'versionGroupId': null } ] }",
+            fields = "{ '_id': 1, 'versionGroupId': 1 }")
+    List<RecipeTemplate> findGroupIdsIn(Collection<Long> groupIds);
+
+    /** Renames every version of a recipe at once: the name is shared by the whole group. */
+    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0, 'versionGroupId': null } ] }")
+    @Update("{ '$set': { 'name': ?1 } }")
+    long setGroupName(Long groupId, String name);
+
+    /** Sets every version's visibility at once: visibility is shared by the whole group. */
+    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0, 'versionGroupId': null } ] }")
+    @Update("{ '$set': { 'visibility': ?1 } }")
+    long setGroupVisibility(Long groupId, Visibility visibility);
+
+    /** Marks every version of a group as not main; followed by {@link #markPrimary}. */
+    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0 } ] }")
+    @Update("{ '$set': { 'primaryVersion': false } }")
+    long clearPrimary(Long groupId);
+
+    /** Marks one version as its group's main version. */
+    @Query("{ '_id': ?0 }")
+    @Update("{ '$set': { 'primaryVersion': true } }")
+    long markPrimary(Long recipeId);
 
     /**
      * Atomically sets a recipe's {@code mainProcessId}, but only if it has none yet, so two

@@ -144,4 +144,17 @@ public class TaskPoolConfig {
             @Value("${app.taskpool.global-asset.n-threads:2}") int nThreads) {
         return taskPoolFactory.getOrCreate("global-asset", nThreads);
     }
+
+    /**
+     * Registers the {@link TaskPool} that runs ingredient nutrition estimates and the recipe recomputes they
+     * trigger, sized via {@code app.taskpool.nutrition.n-threads} (defaults to 1 thread: it is a slow background
+     * backfill). Its tasks call {@code AiRequestQueueService#executeBounded}, which blocks on the "ai-text" pool, so
+     * like {@link #flowGenerationOrchestratorTaskPool} it must stay a separate pool.
+     */
+    @Bean
+    public TaskPool nutritionTaskPool(
+            TaskPoolFactory taskPoolFactory,
+            @Value("${app.taskpool.nutrition.n-threads:1}") int nThreads) {
+        return taskPoolFactory.getOrCreate("nutrition", nThreads);
+    }
 }

@@ -71,17 +71,22 @@ public interface ImageGenerationClient {
      * @param seed a fixed generation seed, or null; only providers whose API takes one send it. A seed alone does not
      *             make two different prompts look alike: it is a small aid next to a shared scene and references.
      */
-    record ImageGenerationSettings(Integer width, Integer height, Integer steps, String modelId, Long seed) {
+    record ImageGenerationSettings(Integer width, Integer height, Integer steps, String modelId, Long seed,
+                                   String quality) {
 
         /** No overrides: every provider uses its own configured settings, exactly as before settings existed. */
         public static final ImageGenerationSettings NONE = new ImageGenerationSettings(null, null, null);
 
         public ImageGenerationSettings(Integer width, Integer height, Integer steps) {
-            this(width, height, steps, null, null);
+            this(width, height, steps, null, null, null);
         }
 
         public ImageGenerationSettings(Integer width, Integer height, Integer steps, String modelId) {
-            this(width, height, steps, modelId, null);
+            this(width, height, steps, modelId, null, null);
+        }
+
+        public ImageGenerationSettings(Integer width, Integer height, Integer steps, String modelId, Long seed) {
+            this(width, height, steps, modelId, seed, null);
         }
 
         /**
@@ -89,12 +94,20 @@ public interface ImageGenerationClient {
          * that was selected (and charged for), not only the provider's configured one.
          */
         public ImageGenerationSettings withModel(String providerModelId) {
-            return new ImageGenerationSettings(width, height, steps, providerModelId, seed);
+            return new ImageGenerationSettings(width, height, steps, providerModelId, seed, quality);
         }
 
         /** The same settings with a fixed seed, for providers that take one. */
         public ImageGenerationSettings withSeed(Long seed) {
-            return new ImageGenerationSettings(width, height, steps, modelId, seed);
+            return new ImageGenerationSettings(width, height, steps, modelId, seed, quality);
+        }
+
+        /**
+         * The same settings at a provider quality (e.g. OpenAI {@code low} / {@code medium}), set from the registry
+         * model's {@code options.quality}; providers without a quality setting ignore it.
+         */
+        public ImageGenerationSettings withQuality(String quality) {
+            return new ImageGenerationSettings(width, height, steps, modelId, seed, quality);
         }
 
         /**
@@ -102,7 +115,7 @@ public interface ImageGenerationClient {
          * {@code generate(prompt)}, and the provider runs its configured model.
          */
         public boolean isNone() {
-            return width == null && height == null && steps == null && seed == null;
+            return width == null && height == null && steps == null && seed == null && quality == null;
         }
     }
 

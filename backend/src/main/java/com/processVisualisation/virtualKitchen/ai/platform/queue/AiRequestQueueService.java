@@ -170,7 +170,7 @@ public class AiRequestQueueService {
                 ModelSelectionOutcome selection = beginProcessing(job, capability, preferredModelKey, depth);
                 AiUsage usage = trackedUsage(job, correlationType, selection);
 
-                AiRequestOutcome<R> outcome = runWithRetries(job, selection, usage, () -> {
+                AiRequestOutcome<R> outcome = runWithRetries(job, selection, usage, current -> {
                 // Bound on the pool thread, where the provider calls actually happen.
                 StartGate gate = new StartGate();
                 CompletableFuture<TaskResult<R>> future = aiTextTaskPool.submit(new NamedTask<>(job.getId(), () -> {
@@ -180,7 +180,7 @@ public class AiRequestQueueService {
                     }
                     return AiUsageMeter.measure(usage, () -> {
                         markWorkStarted(usage);
-                        return work.run(selection);
+                        return work.run(current);
                     });
                 }));
                 return awaitBounded(future, gate, timeoutMs, ticket);
@@ -231,9 +231,9 @@ public class AiRequestQueueService {
 
                 AiUsage usage = trackedUsage(job, correlationType, selection);
                 AiRequestOutcome<R> outcome = runWithRetries(job, selection, usage,
-                        () -> AiUsageMeter.measure(usage, () -> {
+                        current -> AiUsageMeter.measure(usage, () -> {
                             markWorkStarted(usage);
-                            return work.run(selection);
+                            return work.run(current);
                         }));
                 return withStagedArtifact(userId, capability, correlationType, correlationId, artifactSpec, outcome);
             });
@@ -520,12 +520,22 @@ public class AiRequestQueueService {
         job.setResolvedTier(selection.model().getTier());
         job.setUsedFallback(selection.usedFallback());
         job.setFallbackReason(selection.fallbackReason().name());
+        job.setRequestedLevel(selection.requestedLevel());
+        job.setServedLevel(selection.servedLevel());
         job.setCreditCost(selection.reservation() != null ? selection.reservation().cost() : 0);
         job.setCreditTransactionId(selection.reservation() != null ? selection.reservation().transactionId() : null);
         job.setStatus(AiRequestStatus.PROCESSING);
         job.setStartedAt(Instant.now());
         job.setAttempt(1);
-        jobRepository.save(job);
+        try {
+            jobRepository.save(job);
+        } catch (RuntimeException ex) {
+            // Nothing will ever finalize a reservation the job row doesn't record: hand the credits back now.
+            if (selection.reservation() != null) {
+                creditService.release(job.getUserId(), selection.reservation(), job.getId(), null);
+            }
+            throw ex;
+        }
         analytics.modelResolved(job.getId(), selection.model(), selection.usedFallback(), job.getFallbackReason(),
                 job.getCreditCost(), job.getCreditTransactionId(), job.getId(), queueDepth);
         return selection;
@@ -536,8 +546,9 @@ public class AiRequestQueueService {
      *              logged, and attached to the CONSUME (success) or RELEASE (failure) ledger entry
      */
     private <R> AiRequestOutcome<R> runWithRetries(
-            AiRequestJob job, ModelSelectionOutcome selection, AiUsage usage, Attempt<R> attempt
+            AiRequestJob job, ModelSelectionOutcome initialSelection, AiUsage usage, Attempt<R> attempt
     ) {
+        ModelSelectionOutcome selection = initialSelection;
         int transientRetriesLeft = job.getMaxAttempts() - 1;
         int rateLimitRetriesLeft = Math.max(0, requestProperties.getRateLimitMaxRetries());
         int rateLimitRetries = 0;
@@ -550,7 +561,7 @@ public class AiRequestQueueService {
                 tracker.transportAttempt(i);
             }
             try {
-                R value = attempt.run();
+                R value = attempt.run(selection);
                 AiUsageSummary summary = recordUsage(job, selection, usage);
                 if (selection.reservation() != null) {
                     creditService.consume(job.getUserId(), selection.reservation(), job.getId(), summary);
@@ -576,6 +587,27 @@ public class AiRequestQueueService {
             } else if (isRetryable(lastError) && !(lastError instanceof AiRateLimitedException) && transientRetriesLeft > 0) {
                 transientRetriesLeft--;
                 backoffMs = requestProperties.getRetryBackoffMs();
+            } else if (isProviderFailure(lastError) && selection.nextFailover().isPresent()) {
+                // The model's provider is failing: the level's next model serves it, under the same reservation.
+                ModelSelectionOutcome next = selection.nextFailover().get();
+                log.warn("event=ai_model_failover aiRequestId={} capability={} level={} fromModelKey={} toModelKey={} "
+                                + "errorType={} error=\"{}\"",
+                        job.getId(), job.getCapability(), selection.servedLevel(), selection.model().getKey(),
+                        next.model().getKey(), lastError.getClass().getSimpleName(),
+                        FailureLogger.oneLine(lastError.getMessage()));
+                selection = next;
+                job.setResolvedModelKey(next.model().getKey());
+                job.setResolvedTier(next.model().getTier());
+                job.setUsedFallback(true);
+                job.setFallbackReason(next.fallbackReason().name());
+                if (tracker != null) {
+                    tracker.model(next.model());
+                }
+                transientRetriesLeft = Math.max(0, requestProperties.getMaxRetries());
+                rateLimitRetriesLeft = Math.max(0, requestProperties.getRateLimitMaxRetries());
+                rateLimitRetries = 0;
+                job.setMaxAttempts(Math.max(job.getMaxAttempts(), i + 1));
+                continue;
             } else {
                 break;
             }
@@ -665,6 +697,15 @@ public class AiRequestQueueService {
     }
 
     /**
+     * The provider itself failed (unreachable, timing out, throttling, erroring, or rejecting our key), as opposed to
+     * the work rejecting the model's output: another model of the same level may well succeed.
+     */
+    private boolean isProviderFailure(Throwable error) {
+        return isRetryable(error) || error instanceof AiRateLimitedException || error instanceof TimeoutException
+                || error instanceof com.processVisualisation.virtualKitchen.ai.provider.exception.AiAuthenticationException;
+    }
+
+    /**
      * The wait before retry {@code retryIndex} (0-based) of a throttled request: the provider's
      * Retry-After when it gave one, else exponential from {@code rateLimitBackoffMs}; either way
      * capped and spread by up to +20% jitter so parallel workers don't hit the limit again together.
@@ -698,7 +739,8 @@ public class AiRequestQueueService {
     }
 
     @FunctionalInterface
+    /** One try of the request's work on {@code selection}'s model (which changes after a same-level failover). */
     private interface Attempt<R> {
-        R run() throws Exception;
+        R run(ModelSelectionOutcome selection) throws Exception;
     }
 }

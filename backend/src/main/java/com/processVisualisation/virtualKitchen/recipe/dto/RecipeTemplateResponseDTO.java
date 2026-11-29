@@ -21,6 +21,14 @@ public class RecipeTemplateResponseDTO {
     private Visibility visibility;
     /** The public recipe this one was copied from; null if it wasn't copied. */
     private Long copiedFromRecipeId;
+    /** The id shared by every version of this recipe. */
+    private Long versionGroupId;
+    private Integer versionNumber;
+    private String versionLabel;
+    /** Whether this is the recipe's main version. */
+    private Boolean primaryVersion;
+    /** How many versions the recipe has. Populated by the recipe list endpoints only. */
+    private Integer versionCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

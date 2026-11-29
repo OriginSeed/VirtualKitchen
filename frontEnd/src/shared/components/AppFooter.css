@@ -25,13 +25,20 @@
   flex-wrap: wrap;
 }
 
-.app-footer-links a {
+.app-footer-links a,
+.app-footer-links button {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--flow-text-subtle);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
   transition: color 0.2s ease;
 }
 
-.app-footer-links a:hover {
+.app-footer-links a:hover,
+.app-footer-links button:hover {
   color: var(--flow-text);
   text-decoration: underline;
 }

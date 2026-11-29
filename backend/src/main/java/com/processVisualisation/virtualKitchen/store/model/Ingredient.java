@@ -69,6 +69,9 @@ public class Ingredient {
     /** Grams per recipe unit (e.g. {@code {"clove": 5}}), overriding the unit-conversions.json defaults. */
     private Map<String, Double> unitWeightsG;
 
+    /** Average nutrition per 100 g raw edible portion; null until the enrichment job has estimated it. */
+    private IngredientNutrition nutrition;
+
     @CreatedDate
     private LocalDateTime createdAt;
 

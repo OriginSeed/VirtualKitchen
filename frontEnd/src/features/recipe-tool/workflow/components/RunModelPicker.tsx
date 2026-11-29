@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { RunModelCapability } from '../../../../types/recipeAiWorkflow'
-import { runModelOptions } from '../../../../shared/format/modelOptions'
+import { runQualityOptions } from '../../../../shared/format/modelOptions'
 import { RUN_MODEL_LABELS, runModelsFor, useRunModelChoices, type RunModelChoices } from '../model/runModels'
 import type { RunModels } from '../model/workflowSelection'
 import type { ExistingAssetCounts } from '../model/existingAssets'
@@ -19,7 +19,7 @@ export function RunModelSelects({ choices, capabilities, value, onChange, disabl
 }) {
   if (!choices || capabilities.length === 0) return null
   return (
-    <div className="recipe-ai-run-models" role="group" aria-label="AI models for this run">
+    <div className="recipe-ai-run-models" role="group" aria-label="AI quality for this run">
       {capabilities.map((capability) => (
         <label key={capability} className="recipe-ai-run-model">
           <span>{RUN_MODEL_LABELS[capability]}</span>
@@ -28,7 +28,8 @@ export function RunModelSelects({ choices, capabilities, value, onChange, disabl
             disabled={disabled}
             onChange={(event) => onChange({ ...value, [capability]: event.target.value })}
           >
-            {runModelOptions(choices.models[capability], choices.effective[capability]).map((option) => (
+            {runQualityOptions(choices.tiers, capability, choices.effectiveLevels[capability],
+              choices.models[capability], choices.effective[capability]).map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
@@ -136,10 +137,10 @@ export function ModelChoiceDialog({ title, description, capabilities, initial = 
         <div className="flow-modal-scroll-body" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {choices.error ? (
             <div className="recipe-builder-status recipe-builder-status-error" role="alert">
-              Couldn&apos;t load the available models. Your account setting will be used.
+              Couldn&apos;t load the quality levels. Your account setting will be used.
             </div>
           ) : !choices.data ? (
-            <div style={{ fontSize: 12, color: 'var(--flow-text-subtle)' }}>Loading models…</div>
+            <div style={{ fontSize: 12, color: 'var(--flow-text-subtle)' }}>Loading quality levels…</div>
           ) : (
             <RunModelSelects choices={choices.data} capabilities={capabilities} value={models} onChange={setModels} />
           )}

@@ -359,6 +359,44 @@ export interface NutritionInfo {
   servings?: number
 }
 
+/** Nutrition values as the backend's DerivedNutrition.Values reports them (always numbers). */
+export interface NutritionValues {
+  calories: number
+  proteinGrams: number
+  carbohydratesGrams: number
+  fatGrams: number
+  fiberGrams: number
+  sodiumMilligrams: number
+}
+
+export type NutritionSkipReason =
+  | 'CUSTOM_INGREDIENT'
+  | 'UNKNOWN_INGREDIENT'
+  | 'NO_QUANTITY'
+  | 'UNCONVERTIBLE_UNIT'
+  | 'NUTRITION_PENDING'
+  | 'NUTRITION_UNAVAILABLE'
+
+/**
+ * Nutrition calculated by the backend from the steps' ingredient lines (DerivedNutrition). Manual
+ * NutritionInfo fields override it field by field.
+ */
+export interface DerivedNutrition {
+  total: NutritionValues
+  /** Null when the recipe has no servings. */
+  perServing?: NutritionValues | null
+  servings?: number | null
+  totalLines: number
+  countedLines: number
+  /** countedLines / totalLines, 0..1. */
+  coverage: number
+  /** False while some ingredient's nutrition is still being estimated. */
+  complete: boolean
+  skipped: { name: string; reason: NutritionSkipReason }[]
+  lowConfidence: string[]
+  computedAt?: string
+}
+
 /**
  * One ancestor entry in a Process Editor's navigation trail (Recipe -> Main
  * Process -> ... -> the process currently open), carried as router state
@@ -376,6 +414,21 @@ export type RecipeProcessBreadcrumbEntry = {
  * (recipeApi.ts) reads via `/api/v1/process-templates` — kept as a
  * separate type since the two endpoints return different shapes.
  */
+/** One entry of a recipe's version list (`GET /api/v1/recipes/{id}/versions`). */
+export interface RecipeVersionSummary {
+  /** The version's own recipe id: open it at `/recipes/{id}`. */
+  id: number
+  versionNumber: number
+  versionLabel?: string | null
+  primaryVersion: boolean
+  createdFromVersionId?: number | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** What a new version starts from: the newest version, the version being viewed, or an empty flow. */
+export type RecipeVersionSource = 'LATEST' | 'THIS_VERSION' | 'EMPTY'
+
 export interface RecipeDetail {
   id: number
   name: string
@@ -384,8 +437,20 @@ export interface RecipeDetail {
   visibility?: 'PUBLIC' | 'PRIVATE'
   /** The public recipe this one was copied from ("Add to My Recipes"); null when it wasn't copied. */
   copiedFromRecipeId?: number | null
+  /** The id shared by every version of this recipe (each version has its own `id`). */
+  versionGroupId?: number
+  versionNumber?: number
+  /** The owner's name for this version; null when it has none. */
+  versionLabel?: string | null
+  /** Whether this is the recipe's main version: the one lists, Discover and other users see. */
+  primaryVersion?: boolean
+  /** The version this one was copied from; null when started empty or the first version. */
+  createdFromVersionId?: number | null
   ingredients: RecipeIngredient[]
+  /** Author-entered nutrition only; each field overrides the same field of derivedNutrition. */
   nutrition?: NutritionInfo | null
+  /** Nutrition calculated from the steps' ingredients; null until first calculated. */
+  derivedNutrition?: DerivedNutrition | null
   /** The recipe's own default preparation guidance; null/absent means the app's default text. */
   preparationNotes?: string | null
   mainProcessId?: number | null

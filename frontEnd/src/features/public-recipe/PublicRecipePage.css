@@ -1,0 +1,224 @@
+/* The signed-out shared recipe page (/r/:token). */
+
+.public-recipe-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--flow-bg);
+  color: var(--flow-text);
+}
+
+.public-recipe-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+}
+
+.public-recipe-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--flow-text);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.public-recipe-main {
+  flex: 1;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.public-recipe-status {
+  color: var(--flow-text-muted);
+  text-align: center;
+}
+
+.public-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.public-recipe-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.public-recipe-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--flow-radius-xl, 1rem);
+  border: 1px solid var(--flow-border);
+}
+
+.public-recipe-image-empty {
+  display: grid;
+  place-items: center;
+  background: var(--flow-surface-muted);
+  font-size: 4rem;
+}
+
+.public-recipe-eyebrow {
+  color: var(--flow-accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.public-recipe-heading h1 {
+  margin: 0.25rem 0;
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+  line-height: 1.15;
+}
+
+.public-recipe-author,
+.public-recipe-muted {
+  color: var(--flow-text-muted);
+}
+
+.public-recipe-author {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.public-recipe-description {
+  margin: 0.75rem 0 0;
+  line-height: 1.5;
+}
+
+.public-recipe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.public-recipe-card {
+  padding: 1.25rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-xl, 1rem);
+  background: var(--flow-surface);
+}
+
+.public-recipe-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.public-recipe-nutrition {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.public-recipe-nutrition dt {
+  color: var(--flow-text-muted);
+  font-size: 0.75rem;
+}
+
+.public-recipe-nutrition dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.public-recipe-ingredients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.4rem 1.5rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.public-recipe-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-recipe-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+  padding-top: 1rem;
+  border-top: 1px solid var(--flow-border);
+}
+
+.public-recipe-step:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.public-recipe-step h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.3rem;
+  font-size: 0.95rem;
+}
+
+.public-recipe-step p {
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+}
+
+.public-recipe-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--flow-accent);
+  color: #fff;
+  font-size: 0.75rem;
+}
+
+.public-recipe-step-image {
+  width: 9rem;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--flow-radius-md, 0.6rem);
+}
+
+.public-recipe-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.public-recipe-cta h2,
+.public-recipe-cta p {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .public-recipe-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .public-recipe-step {
+    grid-template-columns: 1fr;
+  }
+
+  .public-recipe-step-image {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+  }
+}

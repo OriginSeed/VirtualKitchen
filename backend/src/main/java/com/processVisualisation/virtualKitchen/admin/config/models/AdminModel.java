@@ -40,6 +40,9 @@ public class AdminModel {
     /** Price per generated image (image models). */
     private Double perImageUsd;
 
+    /** Provider request options, e.g. {@code quality=medium}; see {@link ModelDefinition#getOptions()}. */
+    private java.util.Map<String, String> options = new java.util.LinkedHashMap<>();
+
     private Long createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -60,6 +63,7 @@ public class AdminModel {
         model.setOutputUsdPerMillion(outputUsdPerMillion);
         model.setCachedInputUsdPerMillion(cachedInputUsdPerMillion);
         model.setAdminAdded(true);
+        model.setOptions(new java.util.LinkedHashMap<>(options == null ? java.util.Map.of() : options));
         return model;
     }
 }

@@ -3,16 +3,15 @@ package com.processVisualisation.virtualKitchen.ai.platform.credit.dto;
 import lombok.Builder;
 import lombok.Data;
 
-import java.time.LocalDate;
-
 /** Response payload for a user's current AI credit balance. */
 @Data
 @Builder
 public class UserAiCreditResponseDTO {
     private Long userId;
-    private int monthlyAllocation;
+    /** Spendable credits; negative only while a refunded or disputed purchase is being paid off. */
     private int availableBalance;
+    /** Credits held by requests still running. */
     private int reservedBalance;
-    private LocalDate cycleStart;
-    private LocalDate cycleEnd;
+    /** Total credits ever bought. */
+    private int lifetimePurchasedCredits;
 }

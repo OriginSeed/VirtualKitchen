@@ -1,25 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { RecipeApi, RecipeDetailApi } from '../../../api'
-import type { NutritionInfo, RecipeDetail } from '../../../types/recipe'
+import { AssistantApi, RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
+import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
 import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
 import RecipeEditorView from '../editor/components/RecipeEditorView'
 import RecipeViewPage from '../view/components/RecipeViewPage'
-import { recipeShareUrl, recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
+import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
 import { useAddToMyRecipes } from './useAddToMyRecipes'
 import EditRecipeDetailsModal, { type RecipeDetailsDraft } from './EditRecipeDetailsModal'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { forgetRecipeLocalState } from '../session/forgetRecipeLocalState'
 import { errorMessage } from '../../../shared/errors'
-import { copyText } from '../../../shared/clipboard'
+import { useShare } from '../../../shared/components/share/shareContext'
 import { ErrorState } from '../../../shared/components/page'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
 import { useViewport } from '../../../shared/hooks/useViewport'
 import RotateToEditPrompt from './RotateToEditPrompt'
+import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
+import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
 export type OrderRecipeRequest = {
   recipeId: number
@@ -67,6 +69,7 @@ export default function RecipeToolPage({
   const [loadError, setLoadError] = useState<string | null>(null)
   const confirm = useConfirm()
   const { notifySuccess, notifyError } = useNotifications()
+  const { shareRecipe } = useShare()
   const [editingDetails, setEditingDetails] = useState(false)
   // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe
   // Process), so switching tabs never loses its canvas state — undo history, selection, the open
@@ -88,6 +91,25 @@ export default function RecipeToolPage({
     setStepFocusRequest({ processId, nodeId, token: Date.now() })
     navigate(recipeToolPath(recipeId, 'editor'))
   }, [navigate, recipeId])
+
+  // The recipe assistant, and improvements it asked the editor to make: either here (this version) or handed over
+  // from the version they came from (a new version or a copy), which then opens straight in the editor.
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [aiEditRequest, setAiEditRequest] = useState<(PendingAiEdit & { token: number }) | null>(() => {
+    const handedOver = peekPendingAiEdit(recipeId)
+    return handedOver ? { ...handedOver, token: Date.now() } : null
+  })
+  useEffect(() => { clearPendingAiEdit(recipeId) }, [recipeId])
+  const editThisVersion = useCallback((edit: PendingAiEdit) => {
+    setAiEditRequest({ ...edit, token: Date.now() })
+    navigate(recipeToolPath(recipeId, 'editor'))
+  }, [navigate, recipeId])
+  const handleAiEditApplied = useCallback(() => {
+    const source = aiEditRequest?.source
+    if (!source) return
+    AssistantApi.markApplied(source.recipeId, source.messageId, source.suggestionIds, recipeId)
+      .catch((error) => console.error('Unable to record the applied improvements:', error))
+  }, [aiEditRequest, recipeId])
 
   useEffect(() => {
     let cancelled = false
@@ -139,8 +161,15 @@ export default function RecipeToolPage({
     setRecipe((current) => (current ? { ...current, mainProcessId } : current))
   }, [])
 
-  const handleNutritionSaved = useCallback((nutrition: NutritionInfo | null) => {
-    setRecipe((current) => (current ? { ...current, nutrition } : current))
+  const handleNutritionSaved = useCallback((nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => {
+    // Saving can change the servings, which the backend recalculates the per-serving estimate for.
+    setRecipe((current) => (current
+      ? { ...current, nutrition, ...(derived !== undefined ? { derivedNutrition: derived } : {}) }
+      : current))
+  }, [])
+
+  const patchRecipe = useCallback((patch: Partial<RecipeDetail>) => {
+    setRecipe((current) => (current ? { ...current, ...patch } : current))
   }, [])
 
   const savePreparationNotes = useCallback(async (preparationNotes: string | null) => {
@@ -178,7 +207,16 @@ export default function RecipeToolPage({
     try {
       const updated = await RecipeApi.updateVisibility(recipeId, makingPublic ? 'PUBLIC' : 'PRIVATE')
       setRecipe((current) => (current ? { ...current, visibility: updated.visibility } : current))
-      notifySuccess(makingPublic ? 'Recipe published — others can now find it in Discover.' : 'Recipe is now private.')
+      if (makingPublic) {
+        void shareRecipe({
+          id: recipeId,
+          name: recipe?.name ?? updated.name,
+          source: 'published',
+          intro: 'Recipe published: others can now find it in Discover. Share it with friends too?',
+        })
+      } else {
+        notifySuccess('Recipe is now private. Its share link no longer works.')
+      }
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to update recipe visibility'))
     }
@@ -186,18 +224,23 @@ export default function RecipeToolPage({
 
   const deleteRecipe = async () => {
     if (!recipe) return
+    // Deleting the recipe deletes every version, so local state for each of them goes too.
+    const versionIds = await RecipeVersionApi.list(recipeId)
+      .then((versions) => versions.map((version) => version.id))
+      .catch(() => [recipeId])
+    const versionNote = versionIds.length > 1 ? `All ${versionIds.length} versions of the recipe, their` : 'The recipe, its'
     const confirmed = await confirm({
       eyebrow: 'Delete recipe',
       title: `Delete "${recipe.name}"?`,
       message:
-        'The recipe, its processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.',
+        `${versionNote} processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.`,
       confirmLabel: 'Delete recipe',
     })
     if (!confirmed) return
     try {
       await RecipeApi.deleteRecipe(recipeId)
       // Unsaved Recipe Tool changes left on this device for a deleted recipe can never be recovered.
-      forgetRecipeLocalState(recipeId)
+      for (const id of new Set([recipeId, ...versionIds])) forgetRecipeLocalState(id)
       notifySuccess('Recipe deleted.')
       onBack(true)
     } catch (error) {
@@ -205,9 +248,8 @@ export default function RecipeToolPage({
     }
   }
 
-  const copyLink = async () => {
-    if (await copyText(recipeShareUrl(recipeId))) notifySuccess('Link copied. Anyone signed in can open this public recipe.')
-    else notifyError('Couldn’t copy the link. Copy the address from your browser instead.')
+  const share = () => {
+    if (recipe) void shareRecipe({ id: recipeId, name: recipe.name, source: 'recipe_tool' })
   }
 
   if (loading) {
@@ -257,9 +299,22 @@ export default function RecipeToolPage({
           onShowIssue={isOwner ? showIssue : undefined}
           onEditDetails={isOwner ? () => setEditingDetails(true) : undefined}
           onToggleVisibility={isOwner ? (blockers) => void toggleVisibility(blockers) : undefined}
-          onCopyLink={() => void copyLink()}
+          onShare={share}
           onDeleteRecipe={isOwner ? () => void deleteRecipe() : undefined}
+          view={view}
+          onRecipeChange={isOwner ? patchRecipe : undefined}
+          onOpenAssistant={() => setAssistantOpen((open) => !open)}
+          assistantOpen={assistantOpen}
         />
+
+        {assistantOpen && (
+          <RecipeAssistantPanel
+            recipe={recipe}
+            isOwner={isOwner}
+            onClose={() => setAssistantOpen(false)}
+            onEditThisVersion={editThisVersion}
+          />
+        )}
 
         <EditRecipeDetailsModal
           recipe={editingDetails ? recipe : null}
@@ -288,6 +343,8 @@ export default function RecipeToolPage({
               issueFocusRequest={issueFocusRequest}
               stepFocusRequest={stepFocusRequest}
               openAiCreationOnStart={openAiCreationOnStart}
+              aiEditRequest={aiEditRequest}
+              onAiEditApplied={handleAiEditApplied}
             />
           </div>
         )}

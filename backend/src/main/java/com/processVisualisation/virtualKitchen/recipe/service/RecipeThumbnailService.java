@@ -96,6 +96,24 @@ public class RecipeThumbnailService {
         return thumbnails;
     }
 
+    /**
+     * The usable image of each illustrated step of one process, by node id, read the same way as thumbnails.
+     * No access check: callers pass a process they have already checked.
+     */
+    public Map<String, String> stepImageUrls(Process process) {
+        Map<String, String> urls = new LinkedHashMap<>();
+        if (process == null || process.getNodes() == null) {
+            return urls;
+        }
+        Map<Long, StepImage> assetsById = loadAssets(List.of(process));
+        for (Process.ProcessNode node : process.getNodes()) {
+            if (node != null && node.getId() != null) {
+                visualOf(node, assetsById).ifPresent(visual -> urls.put(node.getId(), visual.imageUrl()));
+            }
+        }
+        return urls;
+    }
+
     private Map<Long, StepImage> loadAssets(List<Process> processes) {
         List<Long> assetIds = processes.stream()
                 .filter(process -> process.getNodes() != null)

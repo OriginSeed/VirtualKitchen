@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.recipe.workflow;
 
+import com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle;
 import com.processVisualisation.virtualKitchen.ai.platform.preference.PreferredModelResolver;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiModelRegistry;
@@ -21,18 +22,18 @@ import java.util.List;
  * models, which never reserve credits). Fallbacks to a model with a different price, and validation
  * retries, are why every figure is a range.
  * <ul>
- *   <li>Recipe Process — one text call, plus one corrective retry if validation fails.</li>
+ *   <li>Recipe Process — one text call; its corrective retry runs under the same reservation, so it costs nothing
+ *       extra.</li>
  *   <li>Step Visuals — one text call writing the image prompts of the whole recipe (one per
  *       {@link VisualizationPromptBatchService#MAX_TARGETS_PER_REQUEST} images), one image call per image, and
  *       one scene anchor image the first time a recipe is visualized.</li>
- *   <li>Voice Narration — per step, one TTS call (the script itself is built without AI).</li>
+ *   <li>Voice Narration — one TTS call per step (the script itself is built without AI), billed per batch of
+ *       {@code speechStepsPerCharge} steps at the user's speech level.</li>
  * </ul>
  */
 @Component
 public class RecipeAiWorkflowEstimator {
 
-    /** First attempt plus the one corrective retry {@code RecipeProcessGenerationService} may make. */
-    static final int MAX_PROCESS_ATTEMPTS = 2;
 
     private final AiModelRegistry modelRegistry;
     private final RecipeAiWorkflowProperties properties;
@@ -101,8 +102,8 @@ public class RecipeAiWorkflowEstimator {
                 case PROCESS -> TaskEstimate.builder()
                         .task(task)
                         .minCredits(textCost)
-                        .maxCredits(textCost * MAX_PROCESS_ATTEMPTS)
-                        .basis("1–" + MAX_PROCESS_ATTEMPTS + " text requests × " + credits(textCost))
+                        .maxCredits(textCost)
+                        .basis("1 text request × " + credits(textCost) + " (a corrective retry costs nothing extra)")
                         .build();
                 case VISUALS -> {
                     int imageCost = creditCost(userId, AiCapability.TEXT_TO_IMAGE);
@@ -133,12 +134,17 @@ public class RecipeAiWorkflowEstimator {
                             .build();
                 }
                 case NARRATION -> {
-                    int perStep = creditCost(userId, AiCapability.TEXT_TO_SPEECH);
+                    int unitCost = creditCost(userId, AiCapability.TEXT_TO_SPEECH);
+                    int perCharge = speechStepsPerCharge(userId);
+                    String basis = perCharge == 1
+                            ? range(steps.minNarrationSteps(), steps.maxNarrationSteps()) + " × " + credits(unitCost)
+                            : range(steps.minNarrationSteps(), steps.maxNarrationSteps()) + ", " + credits(unitCost)
+                                    + " per " + perCharge + " steps";
                     yield TaskEstimate.builder()
                             .task(task)
-                            .minCredits(steps.minNarrationSteps() * perStep)
-                            .maxCredits(steps.maxNarrationSteps() * perStep)
-                            .basis(range(steps.minNarrationSteps(), steps.maxNarrationSteps()) + " × " + credits(perStep))
+                            .minCredits(CreditBundle.creditsFor(steps.minNarrationSteps(), perCharge, unitCost))
+                            .maxCredits(CreditBundle.creditsFor(steps.maxNarrationSteps(), perCharge, unitCost))
+                            .basis(basis)
                             .build();
                 }
             });
@@ -163,13 +169,32 @@ public class RecipeAiWorkflowEstimator {
      * capability's default); 0 for open-source or unconfigured models.
      */
     int creditCost(Long userId, AiCapability capability) {
-        ModelDefinition model;
         try {
-            model = preferences != null ? preferences.resolve(userId, capability) : modelRegistry.defaultFor(capability);
+            if (preferences != null) {
+                // A quality level's price, or a specific model's own price (0 for open-source).
+                return Math.max(0, preferences.resolveChoice(userId, capability).creditCost());
+            }
+            ModelDefinition model = modelRegistry.defaultFor(capability);
+            return model.getTier() == ModelTier.OPEN_SOURCE ? 0 : Math.max(0, model.getCreditCost());
         } catch (IllegalStateException e) {
             return 0; // no default configured: the request itself will fail, so there is nothing to price
         }
-        return model.getTier() == ModelTier.OPEN_SOURCE ? 0 : Math.max(0, model.getCreditCost());
+    }
+
+    /**
+     * Narration steps one speech charge covers: the admin's setting on a quality level, 1 (a charge per step) for a
+     * specific model or without quality levels.
+     */
+    int speechStepsPerCharge(Long userId) {
+        if (preferences == null || preferences.tiers() == null) {
+            return 1;
+        }
+        try {
+            return preferences.resolveChoice(userId, AiCapability.TEXT_TO_SPEECH).level() == null
+                    ? 1 : preferences.tiers().speechStepsPerCharge();
+        } catch (IllegalStateException e) {
+            return 1;
+        }
     }
 
     private static String range(int min, int max) {

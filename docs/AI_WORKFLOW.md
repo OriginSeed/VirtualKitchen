@@ -30,7 +30,7 @@ credits, fallback, retries, artifacts and analytics are all skipped.
 
 ## 2. Models and the REST APIs we call
 
-### 2.1 Registered models (`application.properties`, `ai.models[n]`)
+### 2.1 Registered models (`backend/src/main/resources/config/ai-models.yml`, `ai.models`)
 
 | Key | Capability | Tier / credits | Provider model id | Bean | Fallback |
 |---|---|---|---|---|---|
@@ -219,8 +219,8 @@ All provider errors extend `provider/exception/AiClientException`; each client m
 - One log line per request: `event=ai_request_completed|ai_request_failed` with `aiRequestId`, model, attempts,
   tokens, `costUsd`, `costInr`. Cost = tokens × `ai.models[n].*-usd-per-million`.
 
-Credit ledger (`AiCreditTransaction`): `RESERVE`, `CONSUME`, `RELEASE`, `MONTHLY_GRANT`, …
-Balance lives in `UserAiCredit`; monthly reset by `CreditCycleResetJob`.
+Credit ledger (`AiCreditTransaction`): `RESERVE`, `CONSUME`, `RELEASE`, `SIGNUP_GRANT`, `PURCHASE`, `PURCHASE_REVERSAL`, …
+Balance lives in `UserAiCredit`: a one-time welcome grant, then credit packs bought through Razorpay (`billing` package). Credits never reset or expire.
 
 ### 5.8 Stage the artifact
 If an `artifactSpec` was passed, the result is encoded by its codec (`GeneratedImageCodec`, `GeneratedAudioCodec`)

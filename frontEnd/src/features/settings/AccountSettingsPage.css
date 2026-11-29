@@ -39,3 +39,50 @@
   display: grid; width: 2.6rem; height: 2.6rem; flex-shrink: 0; place-items: center; border-radius: 50%;
   background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary)); color: #fff; font-weight: 800;
 }
+
+/* Quality level picker: one segment per level, with its price. */
+.account-settings-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.account-settings-level {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
+  padding: 0.55rem 0.7rem; border: 1px solid var(--flow-border); border-radius: var(--flow-radius-sm);
+  background: var(--flow-surface); color: var(--flow-text); font: inherit; text-align: left; cursor: pointer;
+}
+.account-settings-level span { font-size: 0.8rem; color: var(--flow-text-muted); }
+.account-settings-level em { font-size: 0.7rem; font-style: normal; color: var(--flow-text-subtle); }
+.account-settings-level:hover:not(:disabled) { border-color: var(--flow-accent); }
+.account-settings-level.is-active { border-color: var(--flow-accent); box-shadow: inset 0 0 0 1px var(--flow-accent); }
+.account-settings-level:disabled { opacity: 0.55; cursor: not-allowed; }
+.account-settings-field.is-saving { opacity: 0.6; pointer-events: none; }
+.account-settings-pin { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.5rem; }
+
+/* Diet & health profile */
+.account-settings-field select,
+.account-settings-field input[type='number'],
+.account-settings-field textarea,
+.health-add input {
+  padding: 0.45rem 0.6rem; border: 1px solid var(--flow-border-strong); border-radius: var(--flow-radius-sm);
+  background: var(--flow-surface); color: var(--flow-text); font: inherit; font-size: 0.875rem;
+}
+.health-toggle { display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 0.85rem; font-size: 0.875rem; font-weight: 600; }
+.health-toggle input { accent-color: var(--flow-accent); }
+.health-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.health-chip {
+  padding: 0.3rem 0.7rem; border: 1px solid var(--flow-border); border-radius: 999px; background: var(--flow-surface);
+  color: var(--flow-text); font: inherit; font-size: 0.8rem; cursor: pointer;
+}
+.health-chip:hover:not(:disabled) { border-color: var(--flow-accent); }
+.health-chip.is-on { border-color: var(--flow-accent); background: var(--flow-accent-soft); color: var(--flow-accent-strong); font-weight: 600; }
+.health-add { display: flex; gap: 0.4rem; max-width: 22rem; }
+.health-add input { flex: 1; min-width: 0; }
+.health-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+
+/* Help & feedback: the user's own reports. */
+.feedback-mine-title { margin: 1.25rem 0 0.5rem; font-size: 0.9rem; }
+.feedback-mine { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.feedback-mine-item { padding: 0.75rem; border: 1px solid var(--flow-border); border-radius: var(--flow-radius-md, 0.6rem); }
+.feedback-mine-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.feedback-mine-head strong { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.feedback-mine-date { font-size: 0.75rem; }
+.feedback-mine-reply { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--flow-accent); background: var(--flow-surface-muted); font-size: 0.82rem; white-space: pre-line; }
+.feedback-status-resolved { color: var(--flow-success, #16a34a); }
+.feedback-status-closed { color: var(--flow-text-muted); }

@@ -30,6 +30,7 @@ export default function RecipeSummarySection({ recipe }: RecipeSummarySectionPro
     [session, recipe.ingredients.length],
   )
   const hasNutrition = recipe.nutrition != null
+  const hasEstimate = (recipe.derivedNutrition?.countedLines ?? 0) > 0
 
   return (
     <section
@@ -70,7 +71,7 @@ export default function RecipeSummarySection({ recipe }: RecipeSummarySectionPro
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: 'var(--flow-text-muted)', fontWeight: 600 }}>
         <span>{ingredientCount} ingredient{ingredientCount === 1 ? '' : 's'}</span>
-        <span>{hasNutrition ? 'Nutrition added' : 'No nutrition info yet'}</span>
+        <span>{hasNutrition ? 'Nutrition added' : hasEstimate ? 'Nutrition estimated' : 'No nutrition info yet'}</span>
         <span>{recipe.mainProcessId != null ? 'Main process ready' : 'No main process yet'}</span>
       </div>
     </section>

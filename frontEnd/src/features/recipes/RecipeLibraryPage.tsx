@@ -18,6 +18,7 @@ import RecipeToolbar from './components/RecipeToolbar'
 import { searchRecipes, sortRecipes, type RecipeSort } from './recipeListing'
 import { useRecipeLibrary, type RecipeScope } from './useRecipeLibrary'
 import { INPUT_LIMITS } from '../../shared/inputLimits'
+import AssistantDrawer from '../assistant/components/AssistantDrawer'
 
 export type CreatedRecipe = {
   recipeId: number
@@ -92,6 +93,7 @@ export default function RecipeLibraryPage({
   const [visibilityRecipe, setVisibilityRecipe] = useState<Recipe | null>(null)
   const [visibilityLoading, setVisibilityLoading] = useState(false)
   const [addingRecipeId, setAddingRecipeId] = useState<number | null>(null)
+  const [assistantOpen, setAssistantOpen] = useState(false)
 
   const openCreateModal = () => {
     setCreateError(null)
@@ -224,17 +226,30 @@ export default function RecipeLibraryPage({
         eyebrow={copy.eyebrow}
         title={copy.title}
         subtitle={copy.subtitle}
-        actions={scope === 'mine' ? (
+        actions={(
           <>
-            <Link className="vk-btn vk-btn-secondary" to="/kitchen/discover">🌍 Discover</Link>
-            <button type="button" onClick={openCreateModal} className="vk-btn vk-btn-primary">
-              <span aria-hidden="true">+</span> New recipe
+            <button type="button" className="vk-btn vk-btn-secondary assistant-launch" onClick={() => setAssistantOpen((open) => !open)}
+              aria-pressed={assistantOpen}
+              title="Ask AI about your recipes and the public ones: healthy picks, high-protein ideas, meal plans">
+              ✨ Ask AI
             </button>
+            {scope === 'mine' ? (
+              <>
+                <Link className="vk-btn vk-btn-secondary" to="/kitchen/discover">🌍 Discover</Link>
+                <button type="button" onClick={openCreateModal} className="vk-btn vk-btn-primary">
+                  <span aria-hidden="true">+</span> New recipe
+                </button>
+              </>
+            ) : (
+              <Link className="vk-btn vk-btn-secondary" to="/kitchen/recipes">📖 My Recipes</Link>
+            )}
           </>
-        ) : (
-          <Link className="vk-btn vk-btn-secondary" to="/kitchen/recipes">📖 My Recipes</Link>
         )}
       />
+
+      {assistantOpen && (
+        <AssistantDrawer scope="GLOBAL" onClose={() => setAssistantOpen(false)} onOpenRecipe={onOpenRecipe} />
+      )}
 
       <RecipeToolbar
         search={search}
@@ -294,7 +309,7 @@ export default function RecipeLibraryPage({
                 onEditDetails={() => setEditingRecipe(recipe)}
                 onDelete={() => void library.deleteRecipe(recipe)}
                 onToggleVisibility={() => setVisibilityRecipe(recipe)}
-                onCopyLink={() => void library.copyLink(recipe)}
+                onShare={() => void library.share(recipe)}
                 onOrder={onOrderRecipe ? () => onOrderRecipe(recipe) : undefined}
                 onAddToMyRecipes={() => void handleAddToMyRecipes(recipe)}
                 adding={addingRecipeId === recipe.id}

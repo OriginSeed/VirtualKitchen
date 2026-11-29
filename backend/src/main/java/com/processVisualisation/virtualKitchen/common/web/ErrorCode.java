@@ -33,6 +33,12 @@ public enum ErrorCode {
     AI_BUSY,
     /** An AI provider failed or timed out; the provider's own error text is logged, never sent. */
     AI_UNAVAILABLE,
+    /** Buying credits is switched off on this server (no payment gateway keys configured). */
+    BILLING_DISABLED,
+    /** The payment gateway failed or timed out; nothing was charged by this request. Try again shortly. */
+    PAYMENT_UNAVAILABLE,
+    /** The payment could not be verified (bad signature, wrong order, not captured, amount mismatch). */
+    PAYMENT_NOT_VERIFIED,
     /** Anything unexpected on the server. */
     INTERNAL;
 

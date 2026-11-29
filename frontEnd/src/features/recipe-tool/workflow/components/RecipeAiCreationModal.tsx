@@ -414,7 +414,7 @@ function WorkflowStatusStep({ recipeId, workflow, ai, onClose, onStartOver }: {
       {retryTask && (
         <ModelChoiceDialog
           title={`Retry ${WORKFLOW_TASK_LABELS[retryTask].toLowerCase()}`}
-          description="Choose the AI models for this retry. Only the failed part runs again."
+          description="Choose the AI quality for this retry. Only the failed part runs again."
           capabilities={taskRunModelCapabilities(retryTask)}
           initial={workflow.modelKeys ?? {}}
           confirmLabel="Retry"

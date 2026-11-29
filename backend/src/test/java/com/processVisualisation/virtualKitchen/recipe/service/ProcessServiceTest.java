@@ -132,7 +132,8 @@ class ProcessServiceTest {
 
         ProcessValidator validator = new ProcessValidator(processRepository, recipeTemplateRepository);
         ProcessMapper mapper = new ProcessMapper();
-        service = new ProcessService(processRepository, recipeTemplateRepository, sequenceGeneratorService, validator, mapper);
+        service = new ProcessService(processRepository, recipeTemplateRepository, sequenceGeneratorService, validator, mapper,
+                event -> { });
 
         recipeId = seedRecipe(OWNER_ID, Visibility.PRIVATE);
         otherRecipeId = seedRecipe(OTHER_USER_ID, Visibility.PRIVATE);

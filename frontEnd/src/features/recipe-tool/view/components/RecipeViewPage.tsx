@@ -6,7 +6,7 @@ import { useTrackedJob } from '../../jobs/useJobTracker'
 import { Link } from 'react-router-dom'
 import '../../../../styles/flow-ui.css'
 import '../styles/recipe-view.css'
-import type { NutritionInfo, RecipeDetail } from '../../../../types/recipe'
+import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../../types/recipe'
 import { useRecipeSession } from '../../session/sessionContext'
 import { recipeToolPath } from '../../recipeToolRoutes'
 import { buildRecipePresentation } from '../model/recipeView'
@@ -24,7 +24,7 @@ type RecipeViewPageProps = {
   isOwner: boolean
   /** Readers of someone else's public recipe: adding it to their kitchen (or opening the copy they have). */
   addToMyRecipes?: AddToMyRecipes | null
-  onNutritionSaved: (nutrition: NutritionInfo | null) => void
+  onNutritionSaved: (nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => void
   /** Opens one step in the editor (owners only). */
   onOpenStep?: (processId: number, nodeId: string) => void
 }
@@ -44,7 +44,7 @@ const ANCHORS = {
  */
 export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep }: RecipeViewPageProps) {
   const session = useRecipeSession()
-  const cookMode = useCookMode(recipe.id)
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
 
   // `session` changes identity on every process edit (its `version` bumps), which is exactly
   // when this needs re-deriving.
@@ -161,6 +161,7 @@ export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutr
           <RecipeNutritionPanel
             recipeId={recipe.id}
             nutrition={recipe.nutrition}
+            derived={recipe.derivedNutrition}
             isOwner={isOwner}
             onSaved={onNutritionSaved}
           />

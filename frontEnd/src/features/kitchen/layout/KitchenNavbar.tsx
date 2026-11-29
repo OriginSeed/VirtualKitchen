@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from '../../../types/User'
 import logoIcon from '../../../assets/kitchen/blackShadowChef.png'
 import { useCartCount } from '../../../shared/cart/useCartCount'
+import { useFeedback } from '../../../shared/feedback/feedbackContext'
 import { useTheme } from '../../../shared/theme/themeContext'
 import { kitchenAreaOf, type KitchenArea } from './kitchenSections'
 import './KitchenNavbar.css'
@@ -36,11 +37,12 @@ function getInitials(name?: string) {
 const visibleMenuItems = (menu: HTMLElement | null) =>
   Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []).filter((item) => item.offsetParent !== null)
 
-function ProfileMenu({ user, links, activeArea, onNavigate, onLogout }: {
+function ProfileMenu({ user, links, activeArea, onNavigate, onFeedback, onLogout }: {
   user: User
   links: AreaLink[]
   activeArea: KitchenArea
   onNavigate: (to: string) => void
+  onFeedback: () => void
   onLogout: () => void
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -99,6 +101,13 @@ function ProfileMenu({ user, links, activeArea, onNavigate, onLogout }: {
             <small>AI models, narration voice and credits</small>
           </span>
         </button>
+        <button type="button" role="menuitem" className="profile-menu-item" onClick={onFeedback}>
+          <span className="profile-menu-item-icon" aria-hidden="true">💬</span>
+          <span>
+            <strong>Send feedback</strong>
+            <small>Report a bug or suggest an idea</small>
+          </span>
+        </button>
       </div>
 
       <div className="profile-menu-divider" />
@@ -120,6 +129,7 @@ function ProfileMenu({ user, links, activeArea, onNavigate, onLogout }: {
  */
 export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarProps) {
   const [profileOpen, setProfileOpen] = useState(false)
+  const { openFeedback } = useFeedback()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { theme, toggleTheme } = useTheme()
@@ -228,6 +238,10 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
             links={links}
             activeArea={activeArea}
             onNavigate={go}
+            onFeedback={() => {
+              setProfileOpen(false)
+              openFeedback({ source: 'profile_menu' })
+            }}
             onLogout={() => {
               setProfileOpen(false)
               onLogout()

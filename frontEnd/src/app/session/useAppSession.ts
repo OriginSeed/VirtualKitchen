@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AuthenticationApi, KitchenApi } from '../../api'
 import { clearStoredToken, isAuthenticated, onSessionExpired } from '../../api/authToken'
+import { flushEvents } from '../../shared/analytics/tracker'
 import { clearAllDrafts } from '../../shared/drafts/draftStore'
+import { syncConsentOnSignIn } from '../../shared/privacy/consentSync'
 import type { Kitchen } from '../../types/kitchen'
 import type { User } from '../../types/User'
 import type { SignedInSession } from './signedIn'
@@ -33,6 +35,7 @@ export function useAppSession() {
     loadSession()
       .then((restored) => {
         if (!cancelled) setSession(restored)
+        void syncConsentOnSignIn()
       })
       .catch((error) => {
         console.error('Session restore failed:', error)
@@ -48,6 +51,8 @@ export function useAppSession() {
   }, [])
 
   const logout = useCallback(() => {
+    // Starts sending queued usage events while the token is still there.
+    void flushEvents()
     clearStoredToken()
     // Unsent drafts may hold recipe content; the next person on this browser shouldn't see them.
     clearAllDrafts()
@@ -62,6 +67,7 @@ export function useAppSession() {
   const login = useCallback((user: User, kitchen: Kitchen) => {
     setNotice(null)
     setSession({ user, kitchen })
+    void syncConsentOnSignIn()
   }, [])
 
   return { session, restoring, notice, login, logout }

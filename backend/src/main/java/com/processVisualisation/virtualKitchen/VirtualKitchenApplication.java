@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Bootstraps the Spring application context, auto-configuration, and component
  * scanning for all feature packages (ai, auth, common, kitchen, recipe, restclient, store).
  * {@code @EnableScheduling} activates {@code @Scheduled} jobs such as
- * {@code ai.credit.CreditCycleResetJob}.
+ * {@code ai.recipe.StaleJobReconciler} and {@code billing.CreditPurchaseReconciler}.
  */
 @SpringBootApplication
 @EnableScheduling

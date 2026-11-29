@@ -69,7 +69,8 @@ public class AiClientResolver {
                     "No ImageGenerationClient bean named '" + model.getProviderBean() + "' for model '" + model.getKey() + "'");
         }
         return new LoggingImageGenerationClient(
-                client, LoggingAiClient.providerOf(model.getProviderBean()), model.getProviderModelId());
+                client, LoggingAiClient.providerOf(model.getProviderBean()), model.getProviderModelId(),
+                model.option("quality"));
     }
 
     public TtsProvider resolveTtsProvider(ModelDefinition model) {

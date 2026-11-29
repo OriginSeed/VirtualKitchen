@@ -1,0 +1,267 @@
+# AI model registry. Imported from application.properties (spring.config.import).
+#
+# PAID vs OPEN_SOURCE classification, provider bean/model mapping, credit cost, prices, and which OPEN_SOURCE model
+# each PAID model automatically falls back to when credits run out. provider-bean must match one of the
+# @Component("...") bean names of the provider clients. Provider settings are in config/ai-providers.properties.
+#
+# Keep the WHOLE list in this one file: Spring replaces (does not merge) a list that is set in more than one
+# property source, so entries defined elsewhere would silently disappear. List order is the registry order.
+#
+# Prices are USD per 1M tokens and only used to estimate request cost. Bump vk.ai.pricing.version
+# (config/ai-platform.properties) whenever one changes. Per-image / per-audio-second prices are under vk.ai.pricing
+# at the end of this file.
+
+ai:
+  models:
+    # ---------------------------------------------------------------------------------------------------
+    # Text
+    # ---------------------------------------------------------------------------------------------------
+    - key: gemini-flash
+      capability: TEXT_TO_TEXT
+      tier: PAID
+      provider-bean: geminiAiClient
+      provider-model-id: "${ai.gemini.default-model}"
+      credit-cost: 1
+      # USD per 1M tokens for ${ai.gemini.default-model} (gemini-3.1-flash-lite) — only used to estimate request cost.
+      # Update together with ai.gemini.default-model. Output price covers thinking tokens too.
+      input-usd-per-million: 0.25
+      output-usd-per-million: 1.50
+      cached-input-usd-per-million: 0.025
+      fallback-model-key: ollama-qwen
+      enabled: true
+      display-name: Gemini Flash
+      user-selectable: true
+
+    - key: ollama-qwen
+      capability: TEXT_TO_TEXT
+      tier: OPEN_SOURCE
+      provider-bean: ollamaAiClient
+      provider-model-id: "${ai.ollama.defaultModel}"
+      credit-cost: 0
+      # Local model: no provider bill.
+      input-usd-per-million: 0
+      output-usd-per-million: 0
+      enabled: true
+      display-name: Qwen (local Ollama)
+      user-selectable: false
+
+    - key: openai-gpt4o-mini
+      capability: TEXT_TO_TEXT
+      tier: PAID
+      provider-bean: openAiAiClient
+      provider-model-id: gpt-4o-mini
+      credit-cost: 2
+      fallback-model-key: ollama-qwen
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: GPT-4o mini
+      user-selectable: true
+      # USD per 1M tokens (OpenAI pricing page, 2026-11): check it and bump vk.ai.pricing.version when changing these.
+      input-usd-per-million: 0.15
+      cached-input-usd-per-million: 0.075
+      output-usd-per-million: 0.60
+
+    # ---------------------------------------------------------------------------------------------------
+    # Image
+    # ---------------------------------------------------------------------------------------------------
+    - key: gemini-image
+      capability: TEXT_TO_IMAGE
+      tier: PAID
+      provider-bean: geminiImageClient
+      provider-model-id: "${ai.gemini.imageModel}"
+      credit-cost: 5
+      # USD per 1M tokens for gemini-2.5-flash-image (Google AI pricing page, checked 2026-10-04): input $0.30,
+      # output $30 (an image is 1290 output tokens = $0.039). Update together with ai.gemini.imageModel.
+      input-usd-per-million: 0.3
+      output-usd-per-million: 30.0
+      fallback-model-key: drawthings-sdxl
+      enabled: true
+      display-name: Gemini Image
+      user-selectable: true
+
+    - key: drawthings-sdxl
+      capability: TEXT_TO_IMAGE
+      tier: OPEN_SOURCE
+      provider-bean: drawThingsImageClient
+      provider-model-id: sdxl
+      credit-cost: 0
+      # Local Draw Things: no per-request cost.
+      input-usd-per-million: 0
+      output-usd-per-million: 0
+      enabled: true
+      display-name: SDXL (local Draw Things)
+      user-selectable: false
+
+    # ---------------------------------------------------------------------------------------------------
+    # Speech. Adding a provider = a TtsProvider bean + one entry here.
+    # ---------------------------------------------------------------------------------------------------
+    - key: gemini-tts
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: geminiTtsProvider
+      provider-model-id: "${ai.gemini.tts.model}"
+      credit-cost: 1
+      # USD per 1M tokens for gemini-2.5-flash-preview-tts (Google AI pricing page, checked 2026-10-04): input $0.50
+      # (text), output $10.00 (audio tokens). Update together with ai.gemini.tts.model.
+      input-usd-per-million: 0.5
+      output-usd-per-million: 10.0
+      # Used only when the user has no credits left for the paid model.
+      fallback-model-key: local-tts
+      enabled: true
+      display-name: Gemini TTS
+      user-selectable: false
+
+    - key: local-tts
+      capability: TEXT_TO_SPEECH
+      tier: OPEN_SOURCE
+      provider-bean: localTtsProvider
+      provider-model-id: "${ai.local-tts.model}"
+      credit-cost: 0
+      # Local TTS engine: no per-request cost.
+      input-usd-per-million: 0
+      output-usd-per-million: 0
+      enabled: true
+      display-name: Local TTS
+      user-selectable: false
+
+    # ---------------------------------------------------------------------------------------------------
+    # DeepInfra (text, image, speech). Toggle with DEEPINFRA_ENABLED / DEEPINFRA_IMAGE_ENABLED /
+    # DEEPINFRA_TTS_ENABLED; select with AI_TEXT_DEFAULT_MODEL / AI_IMAGE_DEFAULT_MODEL.
+    # ---------------------------------------------------------------------------------------------------
+    - key: deepinfra-deepseek-v4-flash
+      capability: TEXT_TO_TEXT
+      tier: PAID
+      provider-bean: deepInfraAiClient
+      provider-model-id: "${ai.deepinfra.defaultModel}"
+      credit-cost: 1
+      # USD per 1M tokens for DeepSeek V4 Flash, as supplied for this integration (2026-11-01). DeepInfra's catalogue
+      # page may list different rates: check it and bump vk.ai.pricing.version when changing these.
+      input-usd-per-million: 0.20
+      cached-input-usd-per-million: 0.006
+      output-usd-per-million: 0.60
+      fallback-model-key: ollama-qwen
+      enabled: "${DEEPINFRA_ENABLED:true}"
+      display-name: DeepSeek V4 Flash
+      user-selectable: true
+
+    # FLUX.2 Klein 4B: priced per image (vk.ai.pricing.per-image-usd below).
+    - key: deepinfra-flux2-klein
+      capability: TEXT_TO_IMAGE
+      tier: PAID
+      provider-bean: deepInfraImageClient
+      provider-model-id: "${ai.deepinfra.image.model}"
+      credit-cost: 2
+      fallback-model-key: drawthings-sdxl
+      enabled: "${DEEPINFRA_IMAGE_ENABLED:true}"
+      display-name: FLUX.2 Klein 4B
+      user-selectable: true
+
+    # MiMo V2.5 TTS: users can choose it for narration; Gemini TTS stays the default.
+    - key: deepinfra-mimo-tts
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: deepInfraTtsProvider
+      provider-model-id: "${ai.deepinfra.tts.model}"
+      credit-cost: 1
+      fallback-model-key: local-tts
+      enabled: "${DEEPINFRA_TTS_ENABLED:true}"
+      display-name: MiMo V2.5 TTS
+      user-selectable: true
+
+    # ---------------------------------------------------------------------------------------------------
+    # OpenAI (text, image, speech). Set OPENAI_ENABLED=false to hide these models. More models = more entries on
+    # the same provider bean with a different provider-model-id. Prices: OpenAI's pricing page (2026-11).
+    # ---------------------------------------------------------------------------------------------------
+    - key: openai-gpt41
+      capability: TEXT_TO_TEXT
+      tier: PAID
+      provider-bean: openAiAiClient
+      provider-model-id: gpt-4.1
+      credit-cost: 3
+      input-usd-per-million: 2.00
+      cached-input-usd-per-million: 0.50
+      output-usd-per-million: 8.00
+      fallback-model-key: ollama-qwen
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: GPT-4.1
+      user-selectable: true
+
+    # gpt-image-1 reports token usage, so it is priced per token (text in, image out).
+    - key: openai-gpt-image-1
+      capability: TEXT_TO_IMAGE
+      tier: PAID
+      provider-bean: openAiImageClient
+      provider-model-id: gpt-image-1
+      credit-cost: 4
+      input-usd-per-million: 5.00
+      output-usd-per-million: 40.00
+      fallback-model-key: drawthings-sdxl
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: GPT Image 1
+      user-selectable: true
+
+    # DALL-E 3 reports no token usage, so it is priced per image ($0.04 standard 1024x1024).
+    - key: openai-dalle3
+      capability: TEXT_TO_IMAGE
+      tier: PAID
+      provider-bean: openAiImageClient
+      provider-model-id: dall-e-3
+      credit-cost: 4
+      fallback-model-key: drawthings-sdxl
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: DALL-E 3
+      user-selectable: true
+
+    # MP3 narration, so the duration is unknown and per-second pricing cannot be applied; cost shows as 0.
+    - key: openai-gpt4o-mini-tts
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: openAiTtsProvider
+      provider-model-id: gpt-4o-mini-tts
+      credit-cost: 1
+      fallback-model-key: local-tts
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: GPT-4o mini TTS
+      user-selectable: true
+
+    - key: openai-tts-1
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: openAiTtsProvider
+      provider-model-id: tts-1
+      credit-cost: 1
+      fallback-model-key: local-tts
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: OpenAI TTS-1
+      user-selectable: true
+
+    # GPT Image 1 at medium quality: the same provider model as openai-gpt-image-1 (which runs at
+    # ai.openai.image.quality=low), as its own entry so it can sit in a higher quality level at a higher price.
+    - key: openai-gpt-image-1-medium
+      capability: TEXT_TO_IMAGE
+      tier: PAID
+      provider-bean: openAiImageClient
+      provider-model-id: gpt-image-1
+      options:
+        quality: medium
+      credit-cost: 6
+      input-usd-per-million: 5.00
+      output-usd-per-million: 40.00
+      fallback-model-key: drawthings-sdxl
+      enabled: "${OPENAI_ENABLED:true}"
+      display-name: GPT Image 1 (medium quality)
+      user-selectable: false
+
+# Prices for models that are not billed per token.
+vk:
+  ai:
+    pricing:
+      per-image-usd:
+        # $0.014 at 1024x1024, scaled by (width/1024) x (height/1024) (DeepInfra model page, 2026-11-01).
+        # Update together with ai.deepinfra.image.width/height and bump vk.ai.pricing.version.
+        deepinfra-flux2-klein: 0.014
+        openai-dalle3: 0.04
+      per-audio-second-usd:
+        # Free on DeepInfra for a limited time; set the real per-second price and bump vk.ai.pricing.version.
+        deepinfra-mimo-tts: 0
+        openai-gpt4o-mini-tts: 0.00025
+        openai-tts-1: 0.00022

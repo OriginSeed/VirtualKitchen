@@ -21,7 +21,7 @@ import java.util.stream.IntStream;
 
 /**
  * Models &amp; credits: per model enabled / user-selectable / credit cost / fallback, the default model per
- * capability, and the monthly credit allocation. Applied to {@link AiModelRegistry} and {@link AiCreditProperties}.
+ * capability, and the one-time welcome credits. Applied to {@link AiModelRegistry} and {@link AiCreditProperties}.
  * <p>
  * Covers the configured models and the ones added from the admin panel ({@link AdminModel}); an added model's stored
  * values are its baseline here, so "reset" brings it back to how it was added.
@@ -32,22 +32,27 @@ public class ModelsConfigSection implements ConfigSection {
 
     static final String DEFAULT_PREFIX = "default.";
     static final String MODEL_PREFIX = "model.";
-    static final String ALLOCATION = "credits.monthlyAllocation";
+    static final String SIGNUP_GRANT = "credits.signupGrant";
+    /**
+     * The monthly allocation this setting replaced. A value stored under it before credits became a one-time grant
+     * is still accepted (as the welcome grant) so stored overrides keep applying; the admin page shows the new key.
+     */
+    static final String LEGACY_ALLOCATION = "credits.monthlyAllocation";
 
     private static final List<String> CREDIT_COSTS = IntStream.rangeClosed(0, 10).mapToObj(String::valueOf).toList();
-    private static final List<String> ALLOCATIONS = List.of("0", "50", "100", "200", "300", "500", "1000");
+    private static final List<String> GRANTS = List.of("0", "10", "25", "50", "100", "200", "500");
 
     private final AiModelRegistry registry;
     private final AiCreditProperties creditProperties;
     private final AdminModelRepository adminModels;
-    private final int baselineAllocation;
+    private final int baselineGrant;
 
     public ModelsConfigSection(AiModelRegistry registry, AiCreditProperties creditProperties,
                                AdminModelRepository adminModels) {
         this.registry = registry;
         this.creditProperties = creditProperties;
         this.adminModels = adminModels;
-        this.baselineAllocation = creditProperties.getDefaultMonthlyAllocation();
+        this.baselineGrant = creditProperties.getSignupGrant();
     }
 
     /** Configured models, then admin-added ones (in the order they were added). */
@@ -105,10 +110,10 @@ public class ModelsConfigSection implements ConfigSection {
                     keys, base, overrides.getOrDefault(key, base), overrides.containsKey(key),
                     "Used when the user has no preference of their own."));
         }
-        String allocation = String.valueOf(baselineAllocation);
-        fields.add(ConfigField.select(ALLOCATION, "Monthly credit allocation", "Defaults", ALLOCATIONS,
-                allocation, overrides.getOrDefault(ALLOCATION, allocation), overrides.containsKey(ALLOCATION),
-                "Credits each user gets per monthly cycle (new accounts and the next renewal)."));
+        String grant = String.valueOf(baselineGrant);
+        fields.add(ConfigField.select(SIGNUP_GRANT, "Welcome credits", "Defaults", GRANTS,
+                grant, overrides.getOrDefault(SIGNUP_GRANT, grant), overrides.containsKey(SIGNUP_GRANT),
+                "Credits a new account gets once. They never reset; users buy more as credit packs."));
 
         for (ModelDefinition model : baseline) {
             String group = model.displayNameOrKey() + " · " + capabilityLabel(model.getCapability())
@@ -136,13 +141,16 @@ public class ModelsConfigSection implements ConfigSection {
     public void apply(Map<String, String> overrides) {
         Map<String, Consumer<ModelDefinition>> edits = new LinkedHashMap<>();
         Map<String, String> defaults = new LinkedHashMap<>();
-        Integer allocation = null;
+        Integer grant = null;
+        Integer legacyGrant = null;
 
         for (Map.Entry<String, String> entry : overrides.entrySet()) {
             String key = entry.getKey();
             String value = entry.getValue();
-            if (key.equals(ALLOCATION)) {
-                allocation = Integer.parseInt(value);
+            if (key.equals(SIGNUP_GRANT)) {
+                grant = Integer.parseInt(value);
+            } else if (key.equals(LEGACY_ALLOCATION)) {
+                legacyGrant = Integer.parseInt(value);
             } else if (key.startsWith(DEFAULT_PREFIX)) {
                 defaults.put(key.substring(DEFAULT_PREFIX.length()), value);
             } else if (key.startsWith(MODEL_PREFIX)) {
@@ -156,7 +164,7 @@ public class ModelsConfigSection implements ConfigSection {
         }
 
         registry.apply(addedModels(), edits, defaults);
-        creditProperties.setDefaultMonthlyAllocation(allocation != null ? allocation : baselineAllocation);
+        creditProperties.setSignupGrant(grant != null ? grant : legacyGrant != null ? legacyGrant : baselineGrant);
     }
 
     private static Consumer<ModelDefinition> modelEdit(String property, String value) {

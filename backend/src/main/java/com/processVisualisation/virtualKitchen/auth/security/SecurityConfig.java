@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.auth.security;
 
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.storage.FileSystemNarrationAudioStorage;
+import com.processVisualisation.virtualKitchen.billing.RazorpayWebhookController;
 import com.processVisualisation.virtualKitchen.common.web.RateLimitFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -103,7 +104,8 @@ public class SecurityConfig {
      * <ul>
      *   <li>public — sign-up / log-in / OTP / password-reset ({@code POST /api/v1/auth/**}, but not
      *       {@code /me}), narration audio files (played by {@code <audio>}, which can't send a token; their
-     *       names are unguessable UUIDs), CORS preflights, the error page, and — only when
+     *       names are unguessable UUIDs), shared public recipes ({@code GET /api/v1/public/**} and the link-preview
+     *       pages {@code GET /s/**}, both keyed by unguessable share tokens), CORS preflights, the error page, and — only when
      *       {@code app.swagger.enabled} is true (never in production) — Swagger / OpenAPI docs;</li>
      *   <li>ADMIN — {@code /api/v1/admin/**}, plus back-office endpoints the product UI never calls: catalog,
      *       kitchen and inventory writes, item costs, raw kitchen-inventory links, user management and the
@@ -134,7 +136,11 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                             .requestMatchers("/api/v1/auth/me").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
-                            .requestMatchers(HttpMethod.GET, FileSystemNarrationAudioStorage.URL_PATH + "**").permitAll();
+                            .requestMatchers(HttpMethod.GET, FileSystemNarrationAudioStorage.URL_PATH + "**").permitAll()
+                            // Shared public recipes: the read-only view and the link-preview page (unguessable tokens)
+                            .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/s/**").permitAll()
+                            // Razorpay's server calls this; its HMAC signature over the raw body authenticates it
+                            .requestMatchers(HttpMethod.POST, RazorpayWebhookController.PATH).permitAll();
                     if (swaggerEnabled) {
                         auth.requestMatchers("/ui", "/ui/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
                     }

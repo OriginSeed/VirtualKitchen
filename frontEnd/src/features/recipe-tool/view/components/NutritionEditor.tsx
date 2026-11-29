@@ -2,7 +2,7 @@ import { useState } from 'react'
 import '../../../../styles/flow-ui.css'
 import '../../styles/RecipePropertiesPanel.css'
 import { RecipeDetailApi } from '../../../../api'
-import type { NutritionInfo } from '../../../../types/recipe'
+import type { DerivedNutrition, NutritionInfo, NutritionValues } from '../../../../types/recipe'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
 import { draftKeys } from '../../../../shared/drafts/draftStore'
 import { useDraft } from '../../../../shared/drafts/useDraft'
@@ -13,7 +13,9 @@ import { errorMessage } from '../../../../shared/errors'
 type NutritionEditorProps = {
   recipeId: number
   nutrition: NutritionInfo | null | undefined
-  onSaved: (nutrition: NutritionInfo | null) => void
+  /** The values calculated from the ingredients, shown as each empty field's placeholder. */
+  derived?: NutritionValues | null
+  onSaved: (nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => void
   onCancel: () => void
 }
 
@@ -58,11 +60,11 @@ const toNutritionPayload = (form: NutritionFormState): NutritionInfo => ({
 })
 
 /**
- * The recipe owner's nutrition form, opened from the Recipe Process's Nutrition section. Nutrition
- * is its own recipe-level model (not derived from the process), saved independently of the
- * Recipe Editor's process save.
+ * The recipe owner's nutrition form, opened from the Recipe Process's Nutrition section. Each value
+ * entered here overrides the one calculated from the ingredients (shown as the placeholder); a field
+ * left empty keeps using the calculated value. Saved independently of the Recipe Editor's process save.
  */
-export default function NutritionEditor({ recipeId, nutrition, onSaved, onCancel }: NutritionEditorProps) {
+export default function NutritionEditor({ recipeId, nutrition, derived, onSaved, onCancel }: NutritionEditorProps) {
   const { notifySuccess, notifyError } = useNotifications()
   // Unsaved edits are kept as a draft until they're saved (or the user cancels), so leaving the
   // panel or the page doesn't lose them. No draft = the saved values, untouched.
@@ -94,7 +96,7 @@ export default function NutritionEditor({ recipeId, nutrition, onSaved, onCancel
     try {
       const updated = await RecipeDetailApi.updateNutrition(recipeId, toNutritionPayload(form))
       draft.clear()
-      onSaved(updated.nutrition ?? null)
+      onSaved(updated.nutrition ?? null, updated.derivedNutrition ?? null)
       notifySuccess('Nutrition saved')
     } catch (error) {
       const message = errorMessage(error, 'Unable to save nutrition')
@@ -117,7 +119,7 @@ export default function NutritionEditor({ recipeId, nutrition, onSaved, onCancel
               className="flow-properties-input"
               value={form[key]}
               onChange={(e) => handleChange(key, e.target.value)}
-              placeholder="—"
+              placeholder={key !== 'servings' && derived ? `≈ ${Math.round(derived[key] * 10) / 10}` : '—'}
               inputMode="decimal"
             />
           </div>

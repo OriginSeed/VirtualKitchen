@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -133,6 +135,21 @@ public class GlobalExceptionHandler {
         logClientError(ex);
         return respond(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type",
                 "This kind of request isn't supported.", ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    /** An uploaded file over {@code spring.servlet.multipart.max-file-size}. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        logClientError(ex);
+        return respond(HttpStatus.CONTENT_TOO_LARGE, "Payload Too Large", "That file is too large.",
+                ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+
+    /** A multipart request without a part the endpoint needs. */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ErrorResponse> handleMissingPart(MissingServletRequestPartException ex) {
+        logClientError(ex);
+        return respond(HttpStatus.BAD_REQUEST, "Bad Request", UNREADABLE_BODY, ErrorCode.BAD_REQUEST);
     }
 
     /** A request body over the size limit, detected while it was being read (see {@link RequestSizeLimitFilter}). */

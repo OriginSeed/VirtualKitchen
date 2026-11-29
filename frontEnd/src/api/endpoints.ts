@@ -22,6 +22,13 @@ export const API = {
     resetPassword: '/api/v1/auth/password/reset',
   },
 
+  // Privacy: consent, product events, the user's own analytics data
+  privacy: {
+    consent: '/api/v1/users/me/consent',
+    myAnalytics: '/api/v1/users/me/analytics',
+    events: '/api/v1/events',
+  },
+
   // Kitchens
   kitchen: {
     list: '/api/v1/kitchens',
@@ -72,6 +79,21 @@ export const API = {
     visibility: (id: number) => `/api/v1/process-templates/${id}/visibility`,
     preparationNotes: (id: number) => `/api/v1/process-templates/${id}/preparation-notes`,
     copy: (id: number) => `/api/v1/process-templates/${id}/copy`,
+    shareLink: (id: number) => `/api/v1/process-templates/${id}/share-link`,
+  },
+
+  // Feedback reports (bugs, ideas, complaints) and the admin inbox.
+  feedback: {
+    create: '/api/v1/feedback',
+    mine: '/api/v1/feedback/mine',
+    admin: '/api/v1/admin/feedback',
+    adminById: (id: string) => `/api/v1/admin/feedback/${encodeURIComponent(id)}`,
+    adminScreenshot: (id: string) => `/api/v1/admin/feedback/${encodeURIComponent(id)}/screenshot`,
+  },
+
+  // Shared public recipes, readable signed out (the token comes from a share link).
+  publicRecipes: {
+    byToken: (token: string) => `/api/v1/public/recipes/${encodeURIComponent(token)}`,
   },
 
   // Recipe detail (ingredients/nutrition/main process); `recipes` above serves the recipe list.
@@ -81,6 +103,13 @@ export const API = {
     nutrition: (recipeId: number) => `/api/v1/recipes/${recipeId}/nutrition`,
     mainProcess: (recipeId: number) => `/api/v1/recipes/${recipeId}/main-process`,
     importAssets: (recipeId: number) => `/api/v1/recipes/${recipeId}/assets/import`,
+  },
+
+  // A recipe's versions; `recipeId` is any version's own id.
+  recipeVersions: {
+    list: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions`,
+    primary: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions/primary`,
+    label: (recipeId: number) => `/api/v1/recipes/${recipeId}/versions/label`,
   },
 
   // Process (MAIN/SUBPROCESS) graph CRUD + copy, scoped under a recipe.
@@ -141,12 +170,34 @@ export const API = {
       `/api/v1/recipes/${recipeId}/processes/${processId}/steps/${encodeURIComponent(stepId)}/narration`,
   },
 
+  // Recipe assistant chat: one general thread and one per recipe version.
+  assistant: {
+    threads: '/api/v1/assistant/threads',
+    messages: '/api/v1/assistant/threads/messages',
+    applied: (messageId: string) => `/api/v1/assistant/threads/messages/${encodeURIComponent(messageId)}/applied`,
+  },
+
+  // The signed-in user's diet & health profile, used by the recipe assistant.
+  healthProfile: {
+    mine: '/api/v1/users/me/health-profile',
+  },
+
   // AI model management / credits
   ai: {
     models: '/api/v1/ai/models',
     selectableModels: '/api/v1/ai/models/selectable',
+    qualityTiers: '/api/v1/ai/quality-tiers',
     myPreferences: '/api/v1/users/me/ai-preferences',
     myCredits: '/api/v1/users/me/ai-credits',
     myCreditHistory: '/api/v1/users/me/ai-credits/history',
+  },
+
+  // Buying credit packs (Razorpay)
+  billing: {
+    packs: '/api/v1/billing/packs',
+    orders: '/api/v1/billing/orders',
+    verify: (purchaseId: string) => `/api/v1/billing/orders/${encodeURIComponent(purchaseId)}/verify`,
+    purchases: '/api/v1/billing/purchases',
+    purchase: (purchaseId: string) => `/api/v1/billing/purchases/${encodeURIComponent(purchaseId)}`,
   },
 }

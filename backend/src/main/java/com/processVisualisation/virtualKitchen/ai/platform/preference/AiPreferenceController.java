@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.platform.preference;
 
+import com.processVisualisation.virtualKitchen.ai.platform.quality.QualityLevel;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
 import com.processVisualisation.virtualKitchen.auth.security.CurrentUser;
 import com.processVisualisation.virtualKitchen.common.web.ApiResponse;
@@ -16,8 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The current user's own AI model choices (Account Settings): text, image and narration (speech) models. Credits are
- * charged at the chosen model's cost.
+ * The current user's own AI choices (Account Settings): a quality level (LOW / MEDIUM / HIGH) for text, images and
+ * narration. Credits are charged at the level's price. Admins may also pin a specific model per capability.
  */
 @RestController
 @RequestMapping("/api/v1/users/me/ai-preferences")
@@ -34,56 +35,93 @@ public class AiPreferenceController {
 
     @GetMapping
     public ApiResponse<PreferencesView> get() {
-        return ok("AI model preferences", view(CurrentUser.requireUserId()));
-    }
-
-    /** Body: {@code {"modelKeys": {"TEXT_TO_TEXT": "<model key or null>", "TEXT_TO_IMAGE": ...}}}. */
-    @PutMapping
-    public ApiResponse<PreferencesView> update(@RequestBody UpdateRequest request) {
-        Long userId = CurrentUser.requireUserId();
-        Map<AiCapability, String> choices = new EnumMap<>(AiCapability.class);
-        if (request.modelKeys() != null) {
-            request.modelKeys().forEach((capability, key) -> {
-                AiCapability parsed = AiCapability.valueOf(capability);
-                if (!CHOOSABLE.contains(parsed)) {
-                    throw new IllegalArgumentException(capability + " models can't be chosen");
-                }
-                choices.put(parsed, key);
-            });
-        }
-        resolver.save(userId, choices);
-        return ok("AI model preferences saved", view(userId));
-    }
-
-    private PreferencesView view(Long userId) {
-        Map<String, String> saved = resolver.saved(userId);
-        Map<String, String> selected = new LinkedHashMap<>();
-        Map<String, String> effective = new LinkedHashMap<>();
-        for (AiCapability capability : CHOOSABLE) {
-            // A stale saved choice reads as "no choice": that is what requests will do.
-            selected.put(capability.name(), resolver.preferred(userId, capability).map(m -> m.getKey()).orElse(null));
-            String effectiveKey;
-            try {
-                effectiveKey = resolver.resolve(userId, capability).getKey();
-            } catch (IllegalStateException e) {
-                effectiveKey = null;
-            }
-            effective.put(capability.name(), effectiveKey);
-        }
-        boolean staleChoice = CHOOSABLE.stream()
-                .anyMatch(c -> saved.get(c.name()) != null && selected.get(c.name()) == null);
-        return new PreferencesView(selected, effective, staleChoice);
-    }
-
-    public record UpdateRequest(Map<String, String> modelKeys) {
+        return ok("AI preferences", view(CurrentUser.requireUserId()));
     }
 
     /**
-     * @param modelKeys  the user's usable choice per capability (null = default)
-     * @param effective  the model each capability's requests run on now
-     * @param staleChoice a saved choice is no longer offered, so the default applies instead
+     * Body: {@code {"qualityLevels": {"TEXT_TO_TEXT": "HIGH" | null, ...}}}; admins may add
+     * {@code "modelKeys": {"TEXT_TO_IMAGE": "<model key>" | null}} to pin a model (null clears the pin).
      */
-    public record PreferencesView(Map<String, String> modelKeys, Map<String, String> effective, boolean staleChoice) {
+    @PutMapping
+    public ApiResponse<PreferencesView> update(@RequestBody UpdateRequest request) {
+        Long userId = CurrentUser.requireUserId();
+        if (request.qualityLevels() != null) {
+            Map<AiCapability, QualityLevel> levels = new EnumMap<>(AiCapability.class);
+            request.qualityLevels().forEach((capability, level) -> levels.put(choosable(capability), level));
+            resolver.saveLevels(userId, levels);
+        }
+        if (request.modelKeys() != null && !request.modelKeys().isEmpty()) {
+            Map<AiCapability, String> choices = new EnumMap<>(AiCapability.class);
+            request.modelKeys().forEach((capability, key) -> choices.put(choosable(capability), key));
+            if (resolver.tiers() == null) {
+                resolver.save(userId, choices);
+            } else {
+                CurrentUser.requireAdmin();
+                resolver.saveAdminModels(userId, choices);
+            }
+        }
+        return ok("AI preferences saved", view(userId));
+    }
+
+    private static AiCapability choosable(String capability) {
+        AiCapability parsed = AiCapability.valueOf(capability);
+        if (!CHOOSABLE.contains(parsed)) {
+            throw new IllegalArgumentException(capability + " can't be chosen");
+        }
+        return parsed;
+    }
+
+    private PreferencesView view(Long userId) {
+        boolean admin = CurrentUser.isAdmin();
+        Map<String, String> saved = resolver.saved(userId);
+        Map<String, String> selected = new LinkedHashMap<>();
+        Map<String, String> effective = new LinkedHashMap<>();
+        Map<String, QualityLevel> levels = new LinkedHashMap<>();
+        Map<String, QualityLevel> effectiveLevels = new LinkedHashMap<>();
+        for (AiCapability capability : CHOOSABLE) {
+            String name = capability.name();
+            ResolvedChoice choice;
+            try {
+                choice = resolver.resolveChoice(userId, capability);
+            } catch (IllegalStateException e) {
+                choice = null;
+            }
+            effectiveLevels.put(name, choice == null ? null : choice.level());
+            if (resolver.tiers() == null) {
+                // A stale saved choice reads as "no choice": that is what requests will do.
+                selected.put(name, resolver.preferred(userId, capability).map(m -> m.getKey()).orElse(null));
+                effective.put(name, choice == null ? null : choice.model().getKey());
+            } else {
+                levels.put(name, resolver.savedLevel(userId, capability).orElse(null));
+                // Model names are the admins' business: users only see levels.
+                selected.put(name, admin ? resolver.savedAdminModel(userId, capability).map(m -> m.getKey()).orElse(null) : null);
+                effective.put(name, admin && choice != null ? choice.model().getKey() : null);
+            }
+        }
+        boolean staleChoice = resolver.tiers() == null && CHOOSABLE.stream()
+                .anyMatch(c -> saved.get(c.name()) != null && selected.get(c.name()) == null);
+        return new PreferencesView(selected, effective, staleChoice, levels, effectiveLevels,
+                admin && resolver.tiers() != null);
+    }
+
+    /**
+     * @param qualityLevels per capability, a level (null = keep / use the default when the key is present with null)
+     * @param modelKeys     admins only: a specific model per capability (null or blank clears it)
+     */
+    public record UpdateRequest(Map<String, QualityLevel> qualityLevels, Map<String, String> modelKeys) {
+    }
+
+    /**
+     * @param modelKeys       admins: their pinned model per capability (null = none); always null for other users
+     * @param effective       admins: the model each capability's requests run on now; null for other users
+     * @param staleChoice     a saved model choice is no longer offered (only without quality levels)
+     * @param qualityLevels   the user's saved level per capability (null = the default level)
+     * @param effectiveLevels the level each capability's requests are charged at now (null = a pinned model)
+     * @param canPinModels    the caller is an admin, so the UI may offer specific models next to the levels
+     */
+    public record PreferencesView(Map<String, String> modelKeys, Map<String, String> effective, boolean staleChoice,
+                                  Map<String, QualityLevel> qualityLevels, Map<String, QualityLevel> effectiveLevels,
+                                  boolean canPinModels) {
     }
 
     private static <T> ApiResponse<T> ok(String message, T data) {
