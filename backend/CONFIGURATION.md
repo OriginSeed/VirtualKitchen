@@ -1,7 +1,17 @@
 # Backend configuration
 
-`src/main/resources/application.properties` is committed and holds **no secrets**. Every secret and
-environment-specific value is read from an environment variable through a `${VAR}` placeholder.
+`src/main/resources/application.properties` and the files it imports from `src/main/resources/config/` are
+committed and hold **no secrets**. Every secret and environment-specific value is read from an environment variable
+through a `${VAR}` placeholder.
+
+| File | Holds |
+|---|---|
+| `application.properties` | Core: MongoDB, JWT / Google sign-in, admins, analytics consent, Swagger, CORS, rate limits, request size, error responses, logging, Supabase |
+| `config/mail.properties` | OTP limits and email (Resend) |
+| `config/jobs.properties` | Thread pools, AI job admission and queue caps, stale-job reconciler, scheduler threads |
+| `config/ai-platform.properties` | AI request timeouts and retries, credits, artifact store, pricing version, nutrition estimates, quality levels, default model per capability |
+| `config/ai-providers.properties` | Gemini, Ollama, DeepInfra, OpenAI and local TTS settings, narration, step-image profiles |
+| `config/ai-models.yml` | The AI model registry (`ai.models`) and per-image / per-second prices. Keep the whole list in this one file: Spring replaces a list set in more than one place instead of merging it. |
 
 - **Production:** set real environment variables on the server or in the container, or use your platform's secret
   manager.
@@ -46,7 +56,7 @@ If a required variable is missing, the app fails at startup (for example `Could 
 | `VK_CONFIG_ENC_KEY` | empty | Passphrase that encrypts provider keys stored from the admin panel. |
 
 Other tuning variables (thread pools, model defaults, narration storage, ...) are listed next to their
-properties in `application.properties`.
+properties in the `config/` files above.
 
 ## Email (Resend)
 
@@ -136,7 +146,7 @@ your AI providers' rate limits: more threads means more simultaneous provider ca
 | `AI_JOBS_MAX_ACTIVE_PER_USER` | 10 | AI jobs one user may have queued or running |
 | `AI_JOBS_MAX_QUEUED` | 60 | AI jobs waiting system-wide; beyond it new jobs get 429 `AI_BUSY` |
 
-A job still queued after `app.jobs.queued-stale-after-ms` (60 min), or a running job not updated for
+These live in `config/jobs.properties`. A job still queued after `app.jobs.queued-stale-after-ms` (60 min), or a running job not updated for
 `app.jobs.stale-after-ms` (15 min), is marked failed. A failed job never starts or writes again, so no AI work is
 paid for twice.
 

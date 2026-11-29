@@ -30,7 +30,7 @@ credits, fallback, retries, artifacts and analytics are all skipped.
 
 ## 2. Models and the REST APIs we call
 
-### 2.1 Registered models (`application.properties`, `ai.models[n]`)
+### 2.1 Registered models (`backend/src/main/resources/config/ai-models.yml`, `ai.models`)
 
 | Key | Capability | Tier / credits | Provider model id | Bean | Fallback |
 |---|---|---|---|---|---|
