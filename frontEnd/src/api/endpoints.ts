@@ -148,6 +148,18 @@ export const API = {
       `/api/v1/recipes/${recipeId}/processes/${processId}/steps/${encodeURIComponent(stepId)}/narration`,
   },
 
+  // Recipe assistant chat: one general thread and one per recipe version.
+  assistant: {
+    threads: '/api/v1/assistant/threads',
+    messages: '/api/v1/assistant/threads/messages',
+    applied: (messageId: string) => `/api/v1/assistant/threads/messages/${encodeURIComponent(messageId)}/applied`,
+  },
+
+  // The signed-in user's diet & health profile, used by the recipe assistant.
+  healthProfile: {
+    mine: '/api/v1/users/me/health-profile',
+  },
+
   // AI model management / credits
   ai: {
     models: '/api/v1/ai/models',

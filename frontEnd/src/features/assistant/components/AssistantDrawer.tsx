@@ -1,0 +1,321 @@
+import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AssistantApi, HealthProfileApi,
+  type AssistantMessage, type AssistantScope, type AssistantSuggestion, type HealthProfile,
+} from '../../../api'
+import { errorMessage } from '../../../shared/errors'
+import { useDraft } from '../../../shared/drafts/useDraft'
+import { INPUT_LIMITS, charCount, nearLimit } from '../../../shared/inputLimits'
+import { useApiData } from '../../../shared/hooks/useApiData'
+import { useConfirm } from '../../../shared/components/confirm/confirmContext'
+import AiCreditBadge from '../../recipe-tool/workflow/components/AiCreditBadge'
+import { useRunModelChoices } from '../../recipe-tool/workflow/model/runModels'
+import { runQualityOptions } from '../../../shared/format/modelOptions'
+import {
+  initialThreadState, isAwaitingReply, latestReply, newClientMessageId, threadReducer,
+} from '../model/threadState'
+import { FOCUS_OPTIONS, STARTER_PROMPTS, profileSummary } from '../model/prompts'
+import ReplyText from './ReplyText'
+import SuggestionPicker, { type ApplyTarget } from './SuggestionPicker'
+import './assistant.css'
+
+export type AssistantRecipe = {
+  id: number
+  name: string
+  /** 'owner' can apply into a version; 'reader' (someone else's public recipe) can copy & apply. */
+  access: 'owner' | 'reader'
+}
+
+type AssistantDrawerProps = {
+  scope: AssistantScope
+  /** The open recipe version (RECIPE scope). */
+  recipe?: AssistantRecipe
+  onClose: () => void
+  /** Runs before each message, e.g. saving the editor so the AI reads the latest steps. */
+  beforeSend?: () => Promise<void>
+  /** Applies picked suggestions (RECIPE scope); resolves once handed to the editor. */
+  onApply?: (args: {
+    message: AssistantMessage; picked: AssistantSuggestion[]; note: string; target: ApplyTarget; profile: HealthProfile | null
+  }) => Promise<void>
+  /** Another AI edit is already running, so applying waits. */
+  applyBusy?: boolean
+  /** Opens a recipe the general assistant mentioned. */
+  onOpenRecipe?: (recipeId: number) => void
+}
+
+/**
+ * The recipe assistant chat. In a recipe it answers questions about that recipe and proposes improvements the user
+ * can pick and apply; from the recipe lists it answers over every recipe the user can open and links the ones it
+ * recommends. The thread is saved on the server (latest 30 messages); "New chat" clears it.
+ */
+export default function AssistantDrawer({
+  scope, recipe, onClose, beforeSend, onApply, applyBusy = false, onOpenRecipe,
+}: AssistantDrawerProps) {
+  const recipeId = scope === 'RECIPE' ? recipe?.id ?? null : null
+  const [state, dispatch] = useReducer(threadReducer, initialThreadState)
+  const draftKey = recipeId != null ? `recipe.${recipeId}.assistant` : 'assistant.global'
+  const { value: text, setValue: setText, clear: clearText } = useDraft(draftKey, '')
+  const [focus, setFocus] = useState<string[]>([])
+  const [quality, setQuality] = useState('')
+  const [applying, setApplying] = useState(false)
+  const profile = useApiData('health-profile', () => HealthProfileApi.get())
+  const choices = useRunModelChoices().data
+  const confirm = useConfirm()
+  const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const awaiting = isAwaitingReply(state)
+
+  const load = useCallback(() => {
+    dispatch({ type: 'loading' })
+    AssistantApi.getThread(scope, recipeId)
+      .then((thread) => dispatch({ type: 'loaded', thread }))
+      .catch((error) => dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to load the conversation') }))
+  }, [scope, recipeId])
+
+  useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    const list = listRef.current
+    if (list) list.scrollTop = list.scrollHeight
+  }, [state.messages.length, state.outgoing])
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  useEffect(() => { inputRef.current?.focus() }, [])
+
+  const send = useCallback(async (messageText: string, messageFocus: string[]) => {
+    const trimmed = messageText.trim()
+    if (!trimmed || awaiting) return
+    const clientId = newClientMessageId()
+    dispatch({ type: 'sending', message: { clientId, text: trimmed, focus: messageFocus } })
+    try {
+      if (beforeSend) await beforeSend().catch(() => undefined)
+      const exchange = await AssistantApi.send({
+        scope, recipeId, text: trimmed, focus: messageFocus, clientMessageId: clientId,
+        modelKeys: quality ? { TEXT_TO_TEXT: quality } : undefined,
+      })
+      dispatch({ type: 'replied', exchange })
+    } catch (error) {
+      dispatch({ type: 'sendFailed', error: errorMessage(error, 'The assistant could not answer right now') })
+    }
+  }, [awaiting, beforeSend, scope, recipeId, quality])
+
+  const submit = () => {
+    if (!text.trim() || awaiting) return
+    const sending = text
+    clearText()
+    setFocus([])
+    void send(sending, focus)
+  }
+
+  const onInputKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      submit()
+    }
+  }
+
+  const newChat = async () => {
+    if (state.messages.length > 0) {
+      const ok = await confirm({
+        eyebrow: 'New chat',
+        title: 'Start a new chat?',
+        message: 'This conversation will be cleared. Recipe versions you created from it stay as they are.',
+        confirmLabel: 'Clear and start over',
+        tone: 'default',
+      })
+      if (!ok) return
+    }
+    try {
+      await AssistantApi.clearThread(scope, recipeId)
+      dispatch({ type: 'cleared' })
+    } catch (error) {
+      dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to clear the conversation') })
+    }
+  }
+
+  const apply = async (message: AssistantMessage, picked: AssistantSuggestion[], note: string, target: ApplyTarget) => {
+    if (!onApply) return
+    setApplying(true)
+    try {
+      await onApply({ message, picked, note, target, profile: profile.data })
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  const summary = profileSummary(profile.data)
+  const reply = latestReply(state)
+  const title = scope === 'RECIPE' ? recipe?.name ?? 'This recipe' : 'All recipes'
+  const qualityOptions = choices
+    ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT, choices.models.TEXT_TO_TEXT,
+      choices.effective.TEXT_TO_TEXT)
+    : null
+
+  return (
+    <aside className="assistant-drawer" role="dialog" aria-modal="false" aria-label="Recipe assistant">
+      <div className="assistant-header">
+        <div style={{ minWidth: 0 }}>
+          <div className="assistant-eyebrow">✨ Recipe assistant</div>
+          <h2 className="assistant-title" title={title}>{title}</h2>
+        </div>
+        <div className="assistant-header-actions">
+          <AiCreditBadge refreshSignal={state.messages.length} />
+          <button type="button" className="assistant-icon-button" onClick={() => void newChat()}
+            disabled={awaiting || state.status === 'loading'} title="Start a new chat">
+            ＋ New
+          </button>
+          <button type="button" className="assistant-icon-button" onClick={onClose} aria-label="Close the assistant" title="Close (Esc)">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div className="assistant-profile">
+        <span aria-hidden>🩺</span>
+        <span className="assistant-profile-text" title={summary ?? undefined}>
+          {summary ? `Using your profile: ${summary}` : profile.data?.useInAi === false
+            ? 'Your health profile is switched off for AI.'
+            : 'Add diet & health details for answers that fit you.'}
+        </span>
+        <Link to="/kitchen/settings#diet-health" onClick={onClose}>{summary ? 'Edit' : 'Set up'}</Link>
+      </div>
+
+      <div className="assistant-messages" ref={listRef} aria-live="polite">
+        {state.status === 'loading' && <div className="assistant-empty" role="status">Loading the conversation…</div>}
+        {state.status === 'error' && (
+          <div className="assistant-empty" role="alert">
+            <div>{state.loadError}</div>
+            <button type="button" className="vk-btn vk-btn-secondary" style={{ marginTop: 10 }} onClick={load}>Try again</button>
+          </div>
+        )}
+        {state.status === 'ready' && state.messages.length === 0 && !state.outgoing && (
+          <div className="assistant-empty">
+            <div className="assistant-empty-icon" aria-hidden>🥗</div>
+            <div>
+              {scope === 'RECIPE'
+                ? 'Ask anything about this recipe, or how to make it healthier for you.'
+                : 'Ask about your recipes and the public ones: healthy picks, high-protein ideas, meal plans…'}
+            </div>
+            <div className="assistant-starters">
+              {STARTER_PROMPTS[scope].map((prompt) => (
+                <button key={prompt} type="button" className="assistant-chip" onClick={() => void send(prompt, [])}>{prompt}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {state.messages.map((message) => (message.role === 'USER' ? (
+          <div key={message.id} className="assistant-bubble is-user">
+            {message.text}
+            {message.context.length > 0 && (
+              <div className="assistant-focus-tags">{message.context.map((f) => <span key={f} className="assistant-focus-tag">{f}</span>)}</div>
+            )}
+          </div>
+        ) : (
+          <div key={message.id} className="assistant-bubble is-assistant">
+            <ReplyText text={message.text} />
+            {message.recipeRefs.length > 0 && (
+              <div className="assistant-refs">
+                {message.recipeRefs.map((ref) => (
+                  <button key={ref.recipeId} type="button" className="assistant-ref" onClick={() => onOpenRecipe?.(ref.recipeId)}>
+                    <span aria-hidden>🍽️</span>
+                    <span style={{ minWidth: 0 }}>
+                      <span className="assistant-ref-name" style={{ display: 'block' }}>{ref.name}</span>
+                      {ref.reason && <span className="assistant-ref-reason">{ref.reason}</span>}
+                    </span>
+                    <span className="assistant-ref-owner">{ref.mine ? 'Mine' : 'Public'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {message.suggestions.length > 0 && (
+              <SuggestionPicker
+                message={message}
+                canApply={onApply && recipe ? recipe.access : null}
+                busy={applying || applyBusy}
+                onApply={(picked, note, target) => void apply(message, picked, note, target)}
+              />
+            )}
+          </div>
+        )))}
+
+        {state.outgoing && (
+          <>
+            <div className={`assistant-bubble is-user${state.outgoing.error ? ' is-failed' : ''}`}>{state.outgoing.text}</div>
+            {state.outgoing.error ? (
+              <div className="assistant-error-row" role="alert">
+                <span>{state.outgoing.error}</span>
+                <button type="button" onClick={() => {
+                  const failed = state.outgoing
+                  if (failed) void send(failed.text, failed.focus)
+                }}>Retry</button>
+                <button type="button" onClick={() => {
+                  if (state.outgoing) setText(state.outgoing.text)
+                  dispatch({ type: 'dismissFailed' })
+                }}>Edit</button>
+              </div>
+            ) : (
+              <div className="assistant-typing" role="status" aria-label="The assistant is writing">
+                <span /><span /><span />
+              </div>
+            )}
+          </>
+        )}
+
+        {!awaiting && !state.outgoing && reply && reply.followUps.length > 0 && (
+          <div className="assistant-followups">
+            {reply.followUps.map((followUp) => (
+              <button key={followUp} type="button" className="assistant-chip" onClick={() => void send(followUp, [])}>{followUp}</button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="assistant-composer">
+        <div className="assistant-focus-row" role="group" aria-label="Focus for this message">
+          {FOCUS_OPTIONS.map((option) => {
+            const on = focus.includes(option)
+            return (
+              <button key={option} type="button" className={`assistant-chip${on ? ' is-on' : ''}`} aria-pressed={on}
+                onClick={() => setFocus((current) => (on ? current.filter((f) => f !== option) : [...current, option]))}>
+                {option}
+              </button>
+            )
+          })}
+        </div>
+        <div className="assistant-input-row">
+          <textarea
+            ref={inputRef}
+            className="assistant-input"
+            rows={2}
+            value={text}
+            maxLength={INPUT_LIMITS.chatMessage}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={onInputKey}
+            placeholder={scope === 'RECIPE' ? 'e.g. I have high blood pressure, what should I change?' : 'e.g. Suggest a high-protein vegetarian dinner'}
+            aria-label="Message to the recipe assistant"
+            disabled={state.status !== 'ready'}
+          />
+          <button type="button" className="vk-btn vk-btn-primary" onClick={submit} disabled={!text.trim() || awaiting || state.status !== 'ready'}>
+            Send
+          </button>
+        </div>
+        <div className="assistant-footer">
+          <span>AI suggestions aren’t medical advice.{nearLimit(text.length, INPUT_LIMITS.chatMessage) ? ` ${charCount(text.length, INPUT_LIMITS.chatMessage)}` : ''}</span>
+          {qualityOptions && (
+            <select value={quality} onChange={(event) => setQuality(event.target.value)} aria-label="AI quality for this chat"
+              title="AI quality for this chat">
+              {qualityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          )}
+        </div>
+      </div>
+    </aside>
+  )
+}

@@ -36,6 +36,9 @@ public class AiGenerationParamsProperties {
     /** The free-form AI chat endpoint. */
     private Call chat = new Call(0.2, 300);
 
+    /** The recipe assistant chat: a reply plus suggestions or recipe references, as JSON. */
+    private Call assistant = new Call(0.4, 2000);
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

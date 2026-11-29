@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import '../../../styles/flow-ui.css'
 import './RecipeToolNavbar.css'
+import '../../assistant/components/assistant.css'
 import type { RecipeDetail } from '../../../types/recipe'
 import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
 import RecipeSummarySection from './RecipeSummarySection'
@@ -52,6 +53,9 @@ type RecipeToolNavbarProps = {
   /** Owners only: the tab being shown and a way to update this version's fields, for the version picker. */
   view?: RecipeToolView
   onRecipeChange?: (patch: Partial<RecipeDetail>) => void
+  /** Opens / closes the recipe assistant chat. */
+  onOpenAssistant?: () => void
+  assistantOpen?: boolean
 }
 
 /** The readiness badge: green / amber / red, opening the first issue in the editor. */
@@ -97,7 +101,7 @@ function SaveStatus() {
  */
 export default function RecipeToolNavbar({
   recipe, readOnly = false, addToMyRecipes, onBack, onOrderRecipe, ordering = false, onShowIssue,
-  onToggleVisibility, onCopyLink, onEditDetails, onDeleteRecipe, view, onRecipeChange,
+  onToggleVisibility, onCopyLink, onEditDetails, onDeleteRecipe, view, onRecipeChange, onOpenAssistant, assistantOpen = false,
 }: RecipeToolNavbarProps) {
   const [showDetails, setShowDetails] = useState(false)
   const readinessGate = useReadinessGate(onShowIssue)
@@ -208,6 +212,18 @@ export default function RecipeToolNavbar({
       </div>
 
       <div className="rt-navbar-right">
+        {onOpenAssistant && (
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
+            aria-pressed={assistantOpen}
+            title="Ask AI about this recipe: questions, healthier versions, substitutions"
+            aria-label="Ask AI about this recipe"
+          >
+            <span aria-hidden>✨</span><span className="hidden lg:inline"> Ask AI</span>
+          </button>
+        )}
         {!compact && onToggleVisibility && !isPublic && (
           <button
             type="button"

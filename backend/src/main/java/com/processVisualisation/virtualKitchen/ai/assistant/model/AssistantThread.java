@@ -1,0 +1,78 @@
+package com.processVisualisation.virtualKitchen.ai.assistant.model;
+
+import lombok.Data;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A user's saved conversation with the recipe assistant: one general thread, and one per recipe version. Only the
+ * latest {@link #MAX_MESSAGES} messages are kept; "New chat" deletes the thread.
+ */
+@Data
+@Document(collection = "assistant_threads")
+@CompoundIndex(name = "user_scope_recipe", def = "{'userId': 1, 'scope': 1, 'recipeId': 1}", unique = true)
+public class AssistantThread {
+
+    public static final int MAX_MESSAGES = 30;
+
+    @Id
+    private String id;
+
+    private Long userId;
+    private AssistantScope scope;
+    /** The recipe version for {@link AssistantScope#RECIPE}; null for {@link AssistantScope#GLOBAL}. */
+    private Long recipeId;
+
+    private List<Message> messages = new ArrayList<>();
+
+    private Instant createdAt;
+    private Instant updatedAt;
+
+    /** Adds messages and drops the oldest ones beyond {@link #MAX_MESSAGES}. */
+    public void append(Message... added) {
+        messages.addAll(List.of(added));
+        if (messages.size() > MAX_MESSAGES) {
+            messages = new ArrayList<>(messages.subList(messages.size() - MAX_MESSAGES, messages.size()));
+        }
+    }
+
+    public enum Role { USER, ASSISTANT }
+
+    @Data
+    public static class Message {
+        private String id;
+        private Role role;
+        private String text;
+        /** USER: the one-off focus chips sent with this message, such as "Low sodium". */
+        private List<String> context = new ArrayList<>();
+        /** ASSISTANT, recipe threads only: improvements the user can pick and apply. */
+        private List<Suggestion> suggestions = new ArrayList<>();
+        /** ASSISTANT, general thread only: recipes the reply talks about. */
+        private List<RecipeRef> recipeRefs = new ArrayList<>();
+        /** ASSISTANT: short questions the user might ask next. */
+        private List<String> followUps = new ArrayList<>();
+        /** ASSISTANT: set once the user applied some of {@link #suggestions}. */
+        private Applied applied;
+        private Instant createdAt;
+    }
+
+    /**
+     * @param kind REDUCE, REPLACE, REMOVE, ADD, METHOD, PORTION or OTHER
+     */
+    public record Suggestion(String id, String title, String kind, String rationale, String impact) {
+    }
+
+    public record RecipeRef(Long recipeId, String name, boolean mine, String reason) {
+    }
+
+    /**
+     * @param versionId the recipe version the improvements went into (a new version, or the same one)
+     */
+    public record Applied(List<String> suggestionIds, Long versionId, Integer versionNumber, Instant at) {
+    }
+}

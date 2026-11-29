@@ -24,7 +24,7 @@ import RecipeStoryboardDialog from './RecipeStoryboardDialog'
 import RefineReviewDialog from './RefineReviewDialog'
 import { storyboardProgressBadge } from '../../model/storyboardView'
 import type { RunModels } from '../../workflow/model/workflowSelection'
-import { clearDraft, draftKeys } from '../../../../shared/drafts/draftStore'
+import { clearDraft, draftKeys, writeDraft } from '../../../../shared/drafts/draftStore'
 import { workflowBadge, workflowChipLabel, workflowHeadline } from '../../workflow/model/workflowView'
 import type { RecipeAiTaskType } from '../../../../types/recipeAiWorkflow'
 import type { RecipeAiActions } from './AiActionsMenu'
@@ -66,6 +66,13 @@ type RecipeEditorViewProps = {
   stepFocusRequest?: { processId: number; nodeId: string; token: number } | null
   /** Open AI Recipe Creation right away (a recipe just created with "Describe it for AI"). */
   openAiCreationOnStart?: boolean
+  /**
+   * Improvements from the recipe assistant: run as an AI edit of the main process and reviewed like any other.
+   * A new token asks again.
+   */
+  aiEditRequest?: { instruction: string; token: number } | null
+  /** That edit was applied (not discarded). */
+  onAiEditApplied?: () => void
 }
 
 /**
@@ -82,7 +89,7 @@ type RecipeEditorViewProps = {
  */
 export default function RecipeEditorView({
   recipeId, recipeName, isOwner, onMainProcessChanged, preparationNotes = null, onSavePreparationNotes, issueFocusRequest = null, stepFocusRequest = null,
-  openAiCreationOnStart = false,
+  openAiCreationOnStart = false, aiEditRequest = null, onAiEditApplied,
 }: RecipeEditorViewProps) {
   const { notifyError, notifySuccess } = useNotifications()
   const session = useRecipeSession()
@@ -329,6 +336,43 @@ export default function RecipeEditorView({
     }
   }, [generating, session, editableTarget, jobTracker, recipeId, canvasSelectedNodeId])
 
+  // Improvements picked in the recipe assistant: the main process is opened, the instruction is shown in the
+  // "Edit with AI" dialog and run there, and the result waits for review like any AI edit.
+  // The dialog opens with the instruction already typed, so if the edit can't start right away (another AI change
+  // is running) the user can simply run it from there later.
+  const [handledAiEditToken, setHandledAiEditToken] = useState<number | null>(null)
+  const [queuedAiEdit, setQueuedAiEdit] = useState<{ instruction: string; token: number } | null>(null)
+  const startedAiEditTokenRef = useRef<number | null>(null)
+  const assistantEditRef = useRef(false)
+  if (aiEditRequest && aiEditRequest.token !== handledAiEditToken && session && !session.loading) {
+    setHandledAiEditToken(aiEditRequest.token)
+    const main = session.getProcesses().find((process) => process.type === 'MAIN')
+    if (main) {
+      setAncestorTrail([])
+      setSelectedProcessId(main.id)
+    }
+    writeDraft(draftKeys.aiEdit(recipeId), aiEditRequest.instruction)
+    setQueuedAiEdit({ instruction: aiEditRequest.instruction, token: aiEditRequest.token })
+    setShowGenerationModal(true)
+  }
+  useEffect(() => {
+    if (!queuedAiEdit || startedAiEditTokenRef.current === queuedAiEdit.token || !session || session.loading) return
+    const main = session.getProcesses().find((process) => process.type === 'MAIN')
+    const problem = generating
+      ? 'Another AI change is still running. Run the improvements from this dialog once it has finished.'
+      : !main || main.nodes.length === 0 ? 'This recipe has no steps to improve yet.' : null
+    if (!problem && editableTarget?.id !== main?.id) return // the main process opens on the next render
+    startedAiEditTokenRef.current = queuedAiEdit.token
+    if (problem) {
+      notifyError(problem)
+      return
+    }
+    assistantEditRef.current = true
+    // Started after this commit, like a click would: runEdit updates the editor's own state as it starts the job.
+    const instruction = queuedAiEdit.instruction
+    queueMicrotask(() => { void runEdit(instruction, {}) })
+  }, [queuedAiEdit, session, generating, editableTarget, runEdit, notifyError])
+
   /**
    * Loads a completed generation's result into the current in-memory Recipe session as one
    * undoable editor operation: the recipe as it was is recorded first, so Undo brings it back
@@ -468,14 +512,19 @@ export default function RecipeEditorView({
       setShowGenerationModal(false)
       clearDraft(draftKeys.aiEdit(recipeId))
       notifySuccess(`${edit.summary} Use Undo to revert it.`)
+      if (assistantEditRef.current) {
+        assistantEditRef.current = false
+        onAiEditApplied?.()
+      }
     } catch (error) {
       notifyError(error instanceof ProcessEditConflictError ? error.message : 'Unable to apply this change.')
       if (!(error instanceof ProcessEditConflictError)) console.error('Unable to apply the AI edit:', error)
     }
     finishPendingEdit(jobId)
-  }, [session, pendingEdit, finishPendingEdit, notifySuccess, notifyError, recipeId])
+  }, [session, pendingEdit, finishPendingEdit, notifySuccess, notifyError, recipeId, onAiEditApplied])
 
   const handleDiscardEdit = useCallback(() => {
+    assistantEditRef.current = false
     if (pendingEdit) finishPendingEdit(pendingEdit.jobId)
   }, [pendingEdit, finishPendingEdit])
 

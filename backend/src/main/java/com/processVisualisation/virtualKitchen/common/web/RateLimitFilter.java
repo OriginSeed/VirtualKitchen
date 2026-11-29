@@ -69,7 +69,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             PARSER.parse("/api/v1/recipes/{recipeId}/storyboard/steps/{stepId}/fix"),
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows"),
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows/{workflowId}/tasks/{task}/retry"),
-            PARSER.parse("/api/ai/chat"));
+            PARSER.parse("/api/ai/chat"),
+            PARSER.parse("/api/v1/assistant/threads/messages"));
     private static final PathPattern AUTH_PATH = PARSER.parse("/api/v1/auth/**");
     private static final PathPattern AUTH_ME_PATH = PARSER.parse("/api/v1/auth/me");
 

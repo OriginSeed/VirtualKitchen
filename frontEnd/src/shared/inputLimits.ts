@@ -5,6 +5,8 @@
 export const INPUT_LIMITS = {
   /** Recipe text sent to AI recipe creation, editing or refinement. */
   recipeText: 8000,
+  /** One message to the recipe assistant. */
+  chatMessage: 4000,
   /** A step's longer text fields (summary, expected output). */
   stepText: 2000,
   /** Free notes on a step or a check. */

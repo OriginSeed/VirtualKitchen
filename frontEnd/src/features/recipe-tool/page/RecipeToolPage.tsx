@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
+import { AssistantApi, RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
 import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
 import '../editor/styles/RecipeProcessCanvas.css'
@@ -20,6 +20,8 @@ import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
 import { useViewport } from '../../../shared/hooks/useViewport'
 import RotateToEditPrompt from './RotateToEditPrompt'
+import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
+import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
 export type OrderRecipeRequest = {
   recipeId: number
@@ -88,6 +90,25 @@ export default function RecipeToolPage({
     setStepFocusRequest({ processId, nodeId, token: Date.now() })
     navigate(recipeToolPath(recipeId, 'editor'))
   }, [navigate, recipeId])
+
+  // The recipe assistant, and improvements it asked the editor to make: either here (this version) or handed over
+  // from the version they came from (a new version or a copy), which then opens straight in the editor.
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [aiEditRequest, setAiEditRequest] = useState<(PendingAiEdit & { token: number }) | null>(() => {
+    const handedOver = peekPendingAiEdit(recipeId)
+    return handedOver ? { ...handedOver, token: Date.now() } : null
+  })
+  useEffect(() => { clearPendingAiEdit(recipeId) }, [recipeId])
+  const editThisVersion = useCallback((edit: PendingAiEdit) => {
+    setAiEditRequest({ ...edit, token: Date.now() })
+    navigate(recipeToolPath(recipeId, 'editor'))
+  }, [navigate, recipeId])
+  const handleAiEditApplied = useCallback(() => {
+    const source = aiEditRequest?.source
+    if (!source) return
+    AssistantApi.markApplied(source.recipeId, source.messageId, source.suggestionIds, recipeId)
+      .catch((error) => console.error('Unable to record the applied improvements:', error))
+  }, [aiEditRequest, recipeId])
 
   useEffect(() => {
     let cancelled = false
@@ -273,7 +294,18 @@ export default function RecipeToolPage({
           onDeleteRecipe={isOwner ? () => void deleteRecipe() : undefined}
           view={view}
           onRecipeChange={isOwner ? patchRecipe : undefined}
+          onOpenAssistant={() => setAssistantOpen((open) => !open)}
+          assistantOpen={assistantOpen}
         />
+
+        {assistantOpen && (
+          <RecipeAssistantPanel
+            recipe={recipe}
+            isOwner={isOwner}
+            onClose={() => setAssistantOpen(false)}
+            onEditThisVersion={editThisVersion}
+          />
+        )}
 
         <EditRecipeDetailsModal
           recipe={editingDetails ? recipe : null}
@@ -302,6 +334,8 @@ export default function RecipeToolPage({
               issueFocusRequest={issueFocusRequest}
               stepFocusRequest={stepFocusRequest}
               openAiCreationOnStart={openAiCreationOnStart}
+              aiEditRequest={aiEditRequest}
+              onAiEditApplied={handleAiEditApplied}
             />
           </div>
         )}

@@ -6,6 +6,7 @@ import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
 import { creditLabel, levelPriceLabel, levelsFor, QUALITY_LABELS } from '../../shared/format/modelOptions'
 import './AccountSettingsPage.css'
+import HealthProfileSection from './HealthProfileSection'
 
 const CAPABILITIES: { capability: AiCapability; label: string; help: string }[] = [
   { capability: 'TEXT_TO_TEXT', label: 'Text', help: 'Writes recipe processes, edits and image prompts.' },
@@ -170,6 +171,8 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
           )
         })}
       </section>
+
+      <HealthProfileSection />
     </div>
   )
 }
