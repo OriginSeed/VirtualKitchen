@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AiApi, type AiCapability, type AiPreferences, type ModelDefinition, type QualityLevel } from '../../api'
 import SearchableSelect from '../../shared/components/SearchableSelect'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
@@ -101,11 +102,12 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
         {credits.data
           ? (
             <p>
-              <strong>⚡ {credits.data.availableBalance}</strong> available of {credits.data.monthlyAllocation} this month
+              <strong>⚡ {credits.data.availableBalance}</strong> available · credits never expire
               {credits.data.reservedBalance > 0 && <> · {credits.data.reservedBalance} held by running requests</>}
             </p>
           )
           : <p className="account-settings-muted">{credits.error ?? 'Loading…'}</p>}
+        <p><Link to="/kitchen/credits">Buy credits</Link></p>
       </section>
 
       <section className="account-settings-card">

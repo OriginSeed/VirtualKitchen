@@ -527,7 +527,15 @@ public class AiRequestQueueService {
         job.setStatus(AiRequestStatus.PROCESSING);
         job.setStartedAt(Instant.now());
         job.setAttempt(1);
-        jobRepository.save(job);
+        try {
+            jobRepository.save(job);
+        } catch (RuntimeException ex) {
+            // Nothing will ever finalize a reservation the job row doesn't record: hand the credits back now.
+            if (selection.reservation() != null) {
+                creditService.release(job.getUserId(), selection.reservation(), job.getId(), null);
+            }
+            throw ex;
+        }
         analytics.modelResolved(job.getId(), selection.model(), selection.usedFallback(), job.getFallbackReason(),
                 job.getCreditCost(), job.getCreditTransactionId(), job.getId(), queueDepth);
         return selection;

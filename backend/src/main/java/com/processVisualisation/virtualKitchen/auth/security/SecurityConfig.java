@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.auth.security;
 
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.storage.FileSystemNarrationAudioStorage;
+import com.processVisualisation.virtualKitchen.billing.RazorpayWebhookController;
 import com.processVisualisation.virtualKitchen.common.web.RateLimitFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -137,7 +138,9 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
                             .requestMatchers(HttpMethod.GET, FileSystemNarrationAudioStorage.URL_PATH + "**").permitAll()
                             // Shared public recipes: the read-only view and the link-preview page (unguessable tokens)
-                            .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/s/**").permitAll();
+                            .requestMatchers(HttpMethod.GET, "/api/v1/public/**", "/s/**").permitAll()
+                            // Razorpay's server calls this; its HMAC signature over the raw body authenticates it
+                            .requestMatchers(HttpMethod.POST, RazorpayWebhookController.PATH).permitAll();
                     if (swaggerEnabled) {
                         auth.requestMatchers("/ui", "/ui/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
                     }

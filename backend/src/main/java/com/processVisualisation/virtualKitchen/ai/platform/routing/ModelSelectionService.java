@@ -78,7 +78,7 @@ public class ModelSelectionService {
             return new ModelSelectionOutcome(candidate, false, FallbackReason.NONE, reservation.get());
         }
 
-        Optional<ModelDefinition> fallback = registry.fallbackFor(candidate);
+        Optional<ModelDefinition> fallback = freeFallbackFor(candidate);
         if (fallback.isPresent()) {
             return new ModelSelectionOutcome(fallback.get(), true, FallbackReason.INSUFFICIENT_CREDITS, null);
         }
@@ -106,12 +106,21 @@ public class ModelSelectionService {
                         reservation.get(), requested, level, chain.subList(1, chain.size()));
             }
         }
-        Optional<ModelDefinition> fallback = registry.fallbackFor(choice.model());
+        Optional<ModelDefinition> fallback = freeFallbackFor(choice.model());
         if (fallback.isPresent()) {
             return new ModelSelectionOutcome(fallback.get(), true, FallbackReason.INSUFFICIENT_CREDITS, null,
                     requested, null, List.of());
         }
         throw new NoAvailableModelException(capability);
+    }
+
+    /**
+     * The model's out-of-credits fallback, only if it is free: the fallback runs with no reservation, so a paid one
+     * would serve the request without charging for it.
+     */
+    private Optional<ModelDefinition> freeFallbackFor(ModelDefinition model) {
+        return registry.fallbackFor(model)
+                .filter(fallback -> fallback.getTier() == ModelTier.OPEN_SOURCE || fallback.getCreditCost() <= 0);
     }
 
     /** The caller's explicit model, else the user's own choice, else the admin's default for {@code capability}. */

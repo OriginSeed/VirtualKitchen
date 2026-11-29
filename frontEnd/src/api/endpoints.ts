@@ -191,4 +191,13 @@ export const API = {
     myCredits: '/api/v1/users/me/ai-credits',
     myCreditHistory: '/api/v1/users/me/ai-credits/history',
   },
+
+  // Buying credit packs (Razorpay)
+  billing: {
+    packs: '/api/v1/billing/packs',
+    orders: '/api/v1/billing/orders',
+    verify: (purchaseId: string) => `/api/v1/billing/orders/${encodeURIComponent(purchaseId)}/verify`,
+    purchases: '/api/v1/billing/purchases',
+    purchase: (purchaseId: string) => `/api/v1/billing/purchases/${encodeURIComponent(purchaseId)}`,
+  },
 }

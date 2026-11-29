@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AiApi, type UserAiCredit } from '../../../../api'
+import { Link } from 'react-router-dom'
+import { AiApi, LOW_CREDIT_THRESHOLD, type UserAiCredit } from '../../../../api'
 
 type AiCreditBadgeProps = {
   /** Bump this (e.g. a counter) after an AI generation completes to force a refetch. */
@@ -8,7 +9,7 @@ type AiCreditBadgeProps = {
 
 export type AiCreditSummary = {
   credit: UserAiCredit
-  /** At or below 10% of the monthly allocation — AI then drops to a lower quality level. */
+  /** At or below LOW_CREDIT_THRESHOLD — AI then starts dropping to a lower quality level. */
   isLow: boolean
   /** Tooltip text describing the balance. */
   description: string
@@ -44,22 +45,23 @@ export function useAiCredit(refreshSignal?: number): AiCreditSummary | null {
   }, [refreshSignal])
 
   if (failed || !credit) return null
-  const isLow = credit.availableBalance <= Math.max(1, Math.round(credit.monthlyAllocation * 0.1))
+  const isLow = credit.availableBalance <= LOW_CREDIT_THRESHOLD
   return {
     credit,
     isLow,
-    description: `${credit.availableBalance} of ${credit.monthlyAllocation} AI credits remaining this cycle${isLow ? ' — running low, AI features will automatically drop to a lower quality level' : ''}`,
+    description: `${credit.availableBalance} AI credits left${isLow ? ' — running low, AI features will automatically drop to a lower quality level. Click to buy more.' : '. Click to buy more.'}`,
   }
 }
 
-/** Self-contained "⚡ credits remaining" badge (see useAiCredit). */
+/** Self-contained "⚡ credits" badge (see useAiCredit); opens the Buy credits page. */
 export default function AiCreditBadge({ refreshSignal }: AiCreditBadgeProps) {
   const summary = useAiCredit(refreshSignal)
   if (!summary) return null
   const { credit, isLow, description } = summary
 
   return (
-    <div
+    <Link
+      to="/kitchen/credits"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -72,10 +74,12 @@ export default function AiCreditBadge({ refreshSignal }: AiCreditBadgeProps) {
         fontSize: 11,
         fontWeight: 700,
         whiteSpace: 'nowrap',
+        textDecoration: 'none',
       }}
       title={description}
+      aria-label={description}
     >
-      ⚡ {credit.availableBalance}/{credit.monthlyAllocation}
-    </div>
+      ⚡ {credit.availableBalance}{isLow && <span aria-hidden="true">· Buy</span>}
+    </Link>
   )
 }

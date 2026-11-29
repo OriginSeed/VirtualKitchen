@@ -9,7 +9,8 @@ through a `${VAR}` placeholder.
 | `application.properties` | Core: MongoDB, JWT / Google sign-in, admins, analytics consent, Swagger, CORS, rate limits, share links, request size, error responses, logging, Supabase |
 | `config/mail.properties` | OTP limits and email (Resend) |
 | `config/jobs.properties` | Thread pools, AI job admission and queue caps, stale-job reconciler, scheduler threads |
-| `config/ai-platform.properties` | AI request timeouts and retries, credits, artifact store, pricing version, nutrition estimates, quality levels, default model per capability |
+| `config/billing.properties` | Razorpay credit purchases: keys (from env), abuse limits, reconciler timing, default credit packs |
+| `config/ai-platform.properties` | AI request timeouts and retries, welcome credits, artifact store, pricing version, nutrition estimates, quality levels, default model per capability |
 | `config/ai-providers.properties` | Gemini, Ollama, DeepInfra, OpenAI and local TTS settings, narration, step-image profiles |
 | `config/ai-models.yml` | The AI model registry (`ai.models`) and per-image / per-second prices. Keep the whole list in this one file: Spring replaces a list set in more than one place instead of merging it. |
 
@@ -40,6 +41,31 @@ If a required variable is missing, the app fails at startup (for example `Could 
 | `GEMINI_API_KEY` | Gemini text, image and speech |
 | `OPENAI_API_KEY` | OpenAI text, image and speech (`OPENAI_ENABLED=false` hides these models) |
 | `DEEPINFRA_API_KEY` | DeepInfra text, image and speech |
+
+## Credit purchases (Razorpay)
+
+Leave these blank and buying credits is switched off (the Buy credits page says so); everything else runs normally.
+
+| Variable | Used for |
+|---|---|
+| `RAZORPAY_KEY_ID` | Public key id (`rzp_test_...` locally, `rzp_live_...` only on the production server). Sent to the browser for Checkout. |
+| `RAZORPAY_KEY_SECRET` | Server-side API calls and the checkout signature check. Never logged or sent to the browser. |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret set on the Razorpay webhook; its HMAC signature is what authenticates the webhook. |
+
+Razorpay dashboard setup:
+1. **Payment capture: automatic.** Credits are added only for a captured payment.
+2. **Webhook** to `https://<backend>/api/v1/billing/webhooks/razorpay` with the secret above, events `payment.captured`,
+   `order.paid`, `payment.failed`, `refund.processed`, `payment.dispute.created`, `payment.dispute.won`,
+   `payment.dispute.lost`.
+3. **Refunds** are issued from the dashboard; the `refund.processed` webhook takes the refunded share of the credits
+   back (the balance may go negative if they were already spent, which blocks AI spending until it is paid off).
+
+Credits are added exactly once per purchase whichever of the checkout callback, the webhook or the reconciler
+(`CreditPurchaseReconciler`, every 5 minutes) sees the payment first. Pack prices are edited under
+Admin > Config > Credit packs; a change applies to new orders only.
+
+New accounts get a one-time welcome grant (`ai.credits.signup-grant`, Admin > Config > Models & Credits). Credits
+never reset or expire.
 
 ## Production settings
 
@@ -129,6 +155,7 @@ Token buckets per client, in memory (`app.ratelimit.*` in `application.propertie
 |---|---|---|
 | Auth | 20/min per address (`RATE_LIMIT_AUTH_PER_MINUTE`) | `POST /api/v1/auth/**` (sign-in, sign-up, OTP, password reset). Users behind one office network or proxy share an address; behind a reverse proxy set `RATE_LIMIT_TRUST_FORWARDED=true`. |
 | AI start | 10/min per user | POSTs that start paid AI work (generation, visualization, storyboard, step fix, narration batch, AI workflows, chat) |
+| Billing | 10/min per user (`app.ratelimit.billing-per-minute`) | `POST /api/v1/billing/orders` and `.../verify` (opening and verifying credit purchases) |
 | Public | 60/min per address | Signed-out shared-recipe reads: `GET /api/v1/public/**` and the link-preview pages `GET /s/**` |
 | General | 300/min per user | Everything else, including job polling |
 

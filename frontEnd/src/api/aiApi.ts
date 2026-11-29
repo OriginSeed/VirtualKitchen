@@ -67,14 +67,27 @@ export interface AiPreferences {
 
 export interface UserAiCredit {
   userId: number
-  monthlyAllocation: number
+  /** Spendable credits. Credits never expire; negative only while a refunded purchase is being paid off. */
   availableBalance: number
+  /** Credits held by requests still running. */
   reservedBalance: number
-  cycleStart: string
-  cycleEnd: string
+  /** Total credits ever bought. */
+  lifetimePurchasedCredits: number
 }
 
-export type CreditTransactionType = 'RESERVE' | 'CONSUME' | 'RELEASE' | 'MONTHLY_GRANT' | 'ADMIN_ADJUSTMENT'
+/** At or below this balance the credits read as running low (AI then starts dropping to lower quality levels). */
+export const LOW_CREDIT_THRESHOLD = 10
+
+export type CreditTransactionType =
+  | 'RESERVE'
+  | 'CONSUME'
+  | 'RELEASE'
+  | 'MONTHLY_GRANT'
+  | 'ADMIN_ADJUSTMENT'
+  | 'SIGNUP_GRANT'
+  | 'PURCHASE'
+  | 'PURCHASE_REVERSAL'
+  | 'DISPUTE_REINSTATE'
 
 export interface AiCreditTransaction {
   id: string

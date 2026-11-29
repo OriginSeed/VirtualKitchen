@@ -37,6 +37,7 @@ import java.util.function.LongSupplier;
  *   <li>{@link Tier#AI_START} — requests that start paid AI work, per user;</li>
  *   <li>{@link Tier#PUBLIC} — the signed-out shared-recipe reads ({@code GET /api/v1/public/**}, {@code GET /s/**}),
  *       per client address, so share tokens can't be scanned quickly;</li>
+ *   <li>{@link Tier#BILLING} — opening and verifying credit purchases, per user, to slow card testing;</li>
  *   <li>{@link Tier#GENERAL} — everything else, per user (or address when signed out); high enough for job polling.</li>
  * </ul>
  * A request over its limit gets 429 with {@code Retry-After} (seconds) and {@link ErrorCode#RATE_LIMITED}.
@@ -58,7 +59,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int SWEEP_EVERY = 1000;
     private static final long IDLE_MS = 10 * 60_000L;
 
-    enum Tier { AUTH, AI_START, PUBLIC, GENERAL }
+    enum Tier { AUTH, AI_START, PUBLIC, BILLING, GENERAL }
 
     private static final PathPatternParser PARSER = PathPatternParser.defaultInstance;
 
@@ -73,6 +74,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows/{workflowId}/tasks/{task}/retry"),
             PARSER.parse("/api/ai/chat"),
             PARSER.parse("/api/v1/assistant/threads/messages"));
+    /** POST endpoints that open or verify a credit purchase: few per user, to slow card testing. */
+    private static final List<PathPattern> BILLING_PATHS = List.of(
+            PARSER.parse("/api/v1/billing/orders"),
+            PARSER.parse("/api/v1/billing/orders/{purchaseId}/verify"));
     private static final PathPattern AUTH_PATH = PARSER.parse("/api/v1/auth/**");
     private static final PathPattern AUTH_ME_PATH = PARSER.parse("/api/v1/auth/me");
     private static final List<PathPattern> PUBLIC_PATHS = List.of(
@@ -92,9 +97,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                            @Value("${app.ratelimit.auth-per-minute:20}") int authPerMinute,
                            @Value("${app.ratelimit.ai-start-per-minute:10}") int aiStartPerMinute,
                            @Value("${app.ratelimit.general-per-minute:300}") int generalPerMinute,
-                           @Value("${app.ratelimit.public-per-minute:60}") int publicPerMinute) {
+                           @Value("${app.ratelimit.public-per-minute:60}") int publicPerMinute,
+                           @Value("${app.ratelimit.billing-per-minute:10}") int billingPerMinute) {
         this(enabled, trustForwarded, authPerMinute, aiStartPerMinute, generalPerMinute, publicPerMinute,
-                System::currentTimeMillis);
+                billingPerMinute, System::currentTimeMillis);
     }
 
     RateLimitFilter(boolean enabled, boolean trustForwarded, int authPerMinute, int aiStartPerMinute,
@@ -104,10 +110,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     RateLimitFilter(boolean enabled, boolean trustForwarded, int authPerMinute, int aiStartPerMinute,
                     int generalPerMinute, int publicPerMinute, LongSupplier clock) {
+        this(enabled, trustForwarded, authPerMinute, aiStartPerMinute, generalPerMinute, publicPerMinute, 10, clock);
+    }
+
+    RateLimitFilter(boolean enabled, boolean trustForwarded, int authPerMinute, int aiStartPerMinute,
+                    int generalPerMinute, int publicPerMinute, int billingPerMinute, LongSupplier clock) {
         this.enabled = enabled;
         this.trustForwarded = trustForwarded;
         this.perMinute = Map.of(Tier.AUTH, authPerMinute, Tier.AI_START, aiStartPerMinute,
-                Tier.PUBLIC, publicPerMinute, Tier.GENERAL, generalPerMinute);
+                Tier.PUBLIC, publicPerMinute, Tier.BILLING, billingPerMinute, Tier.GENERAL, generalPerMinute);
         this.clock = clock;
     }
 
@@ -163,6 +174,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         for (PathPattern pattern : AI_START_PATHS) {
             if (pattern.matches(path)) {
                 return Tier.AI_START;
+            }
+        }
+        for (PathPattern pattern : BILLING_PATHS) {
+            if (pattern.matches(path)) {
+                return Tier.BILLING;
             }
         }
         return Tier.GENERAL;

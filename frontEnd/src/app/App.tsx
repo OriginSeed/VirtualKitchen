@@ -16,6 +16,7 @@ import OrderHistoryView from '../features/kitchen/orders/OrderHistoryView'
 import PublicRecipePage from '../features/public-recipe/PublicRecipePage'
 import { AiJobIndicator } from '../features/recipe-tool'
 import AccountSettingsPage from '../features/settings/AccountSettingsPage'
+import BuyCreditsPage from '../features/credits/BuyCreditsPage'
 import PageViewTracker from '../shared/analytics/PageViewTracker'
 import IngredientCatalogGate from '../shared/catalog/IngredientCatalogGate'
 import type { Kitchen } from '../types/kitchen'
@@ -127,6 +128,7 @@ function App() {
 
           <Route path="discover" element={<DiscoverRoute />} />
           <Route path="settings" element={<SettingsRoute />} />
+          <Route path="credits" element={<BuyCreditsPage />} />
 
           {/* Old links to a recipe (this path used to open a separate editor) land in the Recipe Tool. */}
           <Route path="recipes/:recipeId" element={<Navigate to="tool" replace />} />
