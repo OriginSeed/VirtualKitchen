@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react'
 import DraftRestoredNote from '../../../shared/drafts/DraftRestoredNote'
+import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import type { CreateRecipeDraft, CreateRecipeMode } from './createRecipeDraft'
 
 /** The recipe file chosen for an import: its name and what it holds, or why it can't be used. */
@@ -45,6 +46,13 @@ export default function CreateRecipeModal({
   onChooseFile,
 }: CreateRecipeModalProps) {
   const id = useId()
+  // Phones: the editor (where AI drafts the steps) isn't available, so the recipe is only created here and its
+  // steps are built later on a tablet or computer. The AI option is left out: its description would be lost.
+  const editorUnsupported = useRecipeEditorUnsupported()
+  const modes = editorUnsupported ? MODES.filter((option) => option.value !== 'ai') : MODES
+  useEffect(() => {
+    if (open && editorUnsupported && draft.mode === 'ai') onChange({ mode: 'blank' })
+  }, [open, editorUnsupported, draft.mode, onChange])
   // Escape closes the dialog wherever focus is (it may have left the dialog after a click).
   useEffect(() => {
     if (!open) return undefined
@@ -149,7 +157,7 @@ export default function CreateRecipeModal({
 
           <fieldset className="create-recipe-modes mt-4">
             <legend className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">How do you want to start?</legend>
-            {MODES.map((option) => (
+            {modes.map((option) => (
               <label key={option.value} className={`create-recipe-mode${mode === option.value ? ' is-selected' : ''}`}>
                 <input
                   type="radio"
@@ -166,6 +174,13 @@ export default function CreateRecipeModal({
               </label>
             ))}
           </fieldset>
+
+          {editorUnsupported && (
+            <span className="mt-2 block text-[0.72rem] text-[var(--flow-text-muted)]" role="note">
+              Recipe steps are built in the editor, which needs a tablet or computer. You can create the recipe here
+              and add its steps (or draft them with AI) later on a larger screen.
+            </span>
+          )}
 
           {mode === 'ai' && (
             <label className="mt-4 block">
@@ -246,7 +261,11 @@ export default function CreateRecipeModal({
             disabled={loading}
             className="recipe-primary-button"
           >
-            {loading ? (mode === 'import' ? 'Importing...' : 'Creating...') : mode === 'ai' ? 'Create & open AI' : mode === 'import' ? 'Import & open editor' : 'Create & open editor'}
+            {loading
+              ? (mode === 'import' ? 'Importing...' : 'Creating...')
+              : editorUnsupported
+                ? (mode === 'import' ? 'Import recipe' : 'Create recipe')
+                : mode === 'ai' ? 'Create & open AI' : mode === 'import' ? 'Import & open editor' : 'Create & open editor'}
             {!loading && <span aria-hidden="true">→</span>}
           </button>
         </div>

@@ -21,7 +21,7 @@ import { downloadTextFile, exportRecipeFile } from '../session/recipeFile'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { useFeedback } from '../../../shared/feedback/feedbackContext'
 import { errorMessage } from '../../../shared/errors'
-import { PHONE_MAX_WIDTH, useViewport } from '../../../shared/hooks/useViewport'
+import { PHONE_MAX_WIDTH, useRecipeEditorUnsupported, useViewport } from '../../../shared/hooks/useViewport'
 
 const TABS: { id: RecipeToolView; label: string; icon: string }[] = [
   { id: 'editor', label: 'Recipe Editor', icon: '🧩' },
@@ -112,8 +112,9 @@ export default function RecipeToolNavbar({
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
   const { openFeedback } = useFeedback()
-  // Phones: Publish / Share move into the ⋯ menu so the bar fits.
+  // Phones: Order, Ask AI and Publish / Share move into the ⋯ menu so the bar fits.
   const compact = useViewport().width <= PHONE_MAX_WIDTH
+  const editorUnsupported = useRecipeEditorUnsupported()
 
   // Owners only: the recipe as a file anyone can import from "New recipe". Saved first, so the file holds
   // what is on screen.
@@ -130,6 +131,12 @@ export default function RecipeToolNavbar({
   }
 
   const menuItems: ActionMenuItem[] = [
+    ...(compact && onOrderRecipe
+      ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
+      : []),
+    ...(compact && onOpenAssistant
+      ? [{ label: assistantOpen ? '✨ Close Ask AI' : '✨ Ask AI about this recipe', onSelect: onOpenAssistant }]
+      : []),
     ...(compact && onToggleVisibility && !isPublic
       ? [{ label: '🌐 Publish', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
@@ -147,7 +154,7 @@ export default function RecipeToolNavbar({
     <div className="recipe-tool-navbar rt-navbar">
       <div className="rt-navbar-left">
         <button type="button" onClick={onBack} className="rt-button" title="Back to your recipes">
-          ← <span className="hidden md:inline">Back</span>
+          ← <span className="hidden xl:inline">Back</span>
         </button>
 
         <button
@@ -158,11 +165,11 @@ export default function RecipeToolNavbar({
           aria-expanded={showDetails}
         >
           <span aria-hidden className="rt-recipe-icon">🍳</span>
-          <span className="hidden min-w-0 flex-col items-start sm:flex">
+          <span className="hidden min-w-0 flex-col items-start lg:flex">
             <span className="rt-recipe-name">{recipe.name}</span>
-            {recipe.description && <span className="rt-recipe-description hidden xl:inline">{recipe.description}</span>}
+            {recipe.description && <span className="rt-recipe-description hidden 2xl:inline">{recipe.description}</span>}
           </span>
-          <span className={`rt-visibility hidden sm:inline-flex${isPublic ? ' is-public' : ''}`}>
+          <span className={`rt-visibility hidden xl:inline-flex${isPublic ? ' is-public' : ''}`}>
             {isPublic ? 'Public' : 'Private'}
           </span>
           <span aria-hidden className="rt-chevron">▾</span>
@@ -172,12 +179,8 @@ export default function RecipeToolNavbar({
           <RecipeVersionSwitcher recipe={recipe} view={view} onRecipeChange={onRecipeChange} />
         )}
 
-        {!readOnly && (
-          <span className="rt-status">
-            <ReadinessBadge onShowIssue={onShowIssue} />
-            <span className="hidden min-w-0 xl:inline-flex"><SaveStatus /></span>
-          </span>
-        )}
+        {!readOnly && <ReadinessBadge onShowIssue={onShowIssue} />}
+        {!readOnly && <span className="rt-save-slot hidden xl:inline-flex"><SaveStatus /></span>}
       </div>
 
       <div className="rt-navbar-center">
@@ -187,18 +190,23 @@ export default function RecipeToolNavbar({
           </span>
         ) : (
           <div className="rt-tabs" role="tablist" aria-label="Recipe views">
-            {TABS.map((tab) => (
+            {TABS.map((tab) => {
+              const unavailable = tab.id === 'editor' && editorUnsupported
+              const label = unavailable ? `${tab.label} (needs a tablet or computer)` : tab.label
+              return (
               <NavLink
                 key={tab.id}
                 to={recipeToolPath(recipe.id, tab.id)}
                 replace
                 role="tab"
-                className={({ isActive }) => `rt-tab${isActive ? ' is-active' : ''}`}
-                aria-label={tab.label}
+                className={({ isActive }) => `rt-tab${isActive ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}
+                aria-label={label}
+                title={unavailable ? label : undefined}
               >
-                <span aria-hidden>{tab.icon}</span><span className="hidden sm:inline"> {tab.label}</span>
+                <span aria-hidden>{tab.icon}</span><span className="hidden md:inline"> {tab.label}</span>
               </NavLink>
-            ))}
+              )
+            })}
           </div>
         )}
         {cookMode.available && (
@@ -209,13 +217,13 @@ export default function RecipeToolNavbar({
             title="Cook mode: follow the whole recipe one step at a time, with narration"
             aria-label="Cook mode"
           >
-            <span aria-hidden>▶</span><span className="hidden md:inline"> Cook mode</span>
+            <span aria-hidden>▶</span><span className="hidden xl:inline"> Cook mode</span>
           </button>
         )}
       </div>
 
       <div className="rt-navbar-right">
-        {onOpenAssistant && (
+        {onOpenAssistant && !compact && (
           <button
             type="button"
             onClick={onOpenAssistant}
@@ -224,7 +232,7 @@ export default function RecipeToolNavbar({
             title="Ask AI about this recipe: questions, healthier versions, substitutions"
             aria-label="Ask AI about this recipe"
           >
-            <span aria-hidden>✨</span><span className="hidden lg:inline"> Ask AI</span>
+            <span aria-hidden>✨</span><span className="hidden xl:inline"> Ask AI</span>
           </button>
         )}
         {!compact && onToggleVisibility && !isPublic && (
@@ -235,12 +243,12 @@ export default function RecipeToolNavbar({
             title="Publish: let anyone find this recipe in Discover and add a copy to their kitchen"
             aria-label="Publish recipe"
           >
-            <span aria-hidden>🌐</span><span className="hidden lg:inline"> Publish</span>
+            <span aria-hidden>🌐</span><span className="hidden xl:inline"> Publish</span>
           </button>
         )}
         {!compact && isPublic && onShare && (
           <button type="button" onClick={onShare} className="rt-button" title="Share this public recipe on social media or copy its link" aria-label="Share recipe">
-            <span aria-hidden>📤</span><span className="hidden lg:inline"> Share</span>
+            <span aria-hidden>📤</span><span className="hidden xl:inline"> Share</span>
           </button>
         )}
 
@@ -248,7 +256,7 @@ export default function RecipeToolNavbar({
           <AddToMyRecipesButton action={addToMyRecipes} compact className="rt-button is-primary" />
         )}
 
-        {onOrderRecipe && (
+        {onOrderRecipe && !compact && (
           <button
             type="button"
             onClick={() => onOrderRecipe(() => readinessGate('ordering'))}
@@ -258,7 +266,7 @@ export default function RecipeToolNavbar({
             title="Order this recipe — chef-prepared delivery is coming soon; a demo is available"
           >
             <span aria-hidden>🧾</span>
-            <span className="hidden md:inline"> {ordering ? 'Starting…' : 'Order'}</span>
+            <span className="hidden lg:inline"> {ordering ? 'Starting…' : 'Order'}</span>
           </button>
         )}
 

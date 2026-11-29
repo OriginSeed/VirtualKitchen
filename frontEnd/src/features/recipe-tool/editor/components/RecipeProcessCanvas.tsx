@@ -238,7 +238,7 @@ export default function RecipeProcessCanvas(props: RecipeProcessCanvasProps) {
   )
 }
 
-/** Phones: the step editor as a full-screen sheet over everything (it doesn't fit beside a node there). */
+/** Short windows: the step editor as a full-screen sheet over everything (it doesn't fit beside a node there). */
 function StepEditorSheet({ popupRef, onClose, children }: {
   popupRef: RefObject<HTMLDivElement | null>
   onClose: () => void
@@ -342,8 +342,9 @@ function RecipeProcessCanvasContent({
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const reactFlowWrapperRef = useRef<HTMLDivElement | null>(null)
 
-  // Tablets and phones held sideways: an open panel slides over the canvas instead of squeezing it to a
-  // sliver, and there are no resize handles. On phones the step editor opens as a full-screen sheet.
+  // Tablets and short windows: an open panel slides over the canvas instead of squeezing it to a sliver, and
+  // there are no resize handles. Where the anchored popup can't fit (a short window) the step editor opens as a
+  // full-screen sheet. Phones never get here: RecipeToolPage shows EditorNotSupportedNotice instead.
   const viewport = useViewport()
   const compact = viewport.width <= TABLET_MAX_WIDTH || viewport.isPhoneLandscape
   const sheetPopup = viewport.isPhone
@@ -1049,7 +1050,8 @@ function RecipeProcessCanvasContent({
 
   // --- The step popup: the step editor opened on the node itself by a click ---
   const readiness = useRecipeReadiness()
-  const [stepPopup, setStepPopup] = useState<{ nodeId: string; side: Position } | null>(null)
+  const [stepPopup, setStepPopup] = useState<{ nodeId: string; side: Position; sheet?: boolean } | null>(null)
+  const showSheet = sheetPopup || Boolean(stepPopup?.sheet)
   const popupNode = stepPopup ? nodes.find((node) => node.id === stepPopup.nodeId && isRecipeStepNode(node)) ?? null : null
   const popupRef = useRef<HTMLDivElement | null>(null)
   const closeStepPopup = useCallback(() => setStepPopup(null), [])
@@ -1070,6 +1072,11 @@ function RecipeProcessCanvasContent({
     const topLeft = instance.flowToScreenPosition({ x: node.position.x, y: node.position.y })
     const bottomRight = instance.flowToScreenPosition({ x: node.position.x + width, y: node.position.y })
     const needed = Math.min(STEP_POPUP_WIDTH, box.width - 24) + STEP_POPUP_GAP + 12
+    // Too narrow for the node and the popup side by side (e.g. a tablet held upright): the full-screen sheet.
+    if (box.width < (bottomRight.x - topLeft.x) + needed + 12) {
+      setStepPopup({ nodeId: node.id, side: Position.Right, sheet: true })
+      return
+    }
     const roomRight = box.right - bottomRight.x
     const roomLeft = topLeft.x - box.left
     const side = roomRight >= needed || roomRight >= roomLeft ? Position.Right : Position.Left
@@ -1288,7 +1295,7 @@ function RecipeProcessCanvasContent({
                   {!popupNode && !compact && (
                     <MiniMap pannable zoomable style={{ borderRadius: 12, border: '1px solid var(--flow-border)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }} />
                   )}
-                  {stepPopup && popupNode && !sheetPopup && (
+                  {stepPopup && popupNode && !showSheet && (
                     <NodeToolbar nodeId={popupNode.id} isVisible position={stepPopup.side} align="start" offset={STEP_POPUP_GAP}>
                       <div
                         ref={popupRef}
@@ -1409,7 +1416,7 @@ function RecipeProcessCanvasContent({
         </div>
       </div>
 
-      {stepPopup && popupNode && sheetPopup && (
+      {stepPopup && popupNode && showSheet && (
         <StepEditorSheet popupRef={popupRef} onClose={closeStepPopup}>
             <RecipeStepPanel
               key={popupNode.id}

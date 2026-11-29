@@ -136,13 +136,12 @@ export default function RecipeConditionNode({ selected, style: nodeStyle, data, 
             syncNodeLayout()
             if (nodeId) onNodeResizeEnd?.(nodeId)
           }}
+          className="flow-node-resize-handle"
           position="bottom-right"
           style={{
             background: '#d97706',
             border: '2px solid #fff',
             borderRadius: '999px',
-            width: 14,
-            height: 14,
             boxShadow: '0 0 0 2px rgba(217, 119, 6, 0.25)',
             zIndex: 30,
           }}

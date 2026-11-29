@@ -142,7 +142,8 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
 
   useEffect(() => {
     if (!profileOpen) return
-    const handleClickOutside = (event: MouseEvent) => {
+    // Pointer events: iOS sends no mouse events to document listeners for taps on non-clickable areas.
+    const handleClickOutside = (event: PointerEvent) => {
       if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileOpen(false)
     }
     const handleEscape = (event: KeyboardEvent) => {
@@ -150,10 +151,10 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
       setProfileOpen(false)
       triggerRef.current?.focus()
     }
-    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('pointerdown', handleClickOutside)
     document.addEventListener('keydown', handleEscape)
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('pointerdown', handleClickOutside)
       document.removeEventListener('keydown', handleEscape)
     }
   }, [profileOpen])

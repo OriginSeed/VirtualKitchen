@@ -18,8 +18,8 @@ import { useShare } from '../../../shared/components/share/shareContext'
 import { ErrorState } from '../../../shared/components/page'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
-import { useViewport } from '../../../shared/hooks/useViewport'
-import RotateToEditPrompt from './RotateToEditPrompt'
+import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
+import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
@@ -74,9 +74,11 @@ export default function RecipeToolPage({
   // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe
   // Process), so switching tabs never loses its canvas state — undo history, selection, the open
   // process. Not mounted up front: React Flow shouldn't initialise inside a hidden container.
-  const [editorMounted, setEditorMounted] = useState(view === 'editor')
-  const phonePortrait = useViewport().isPhonePortrait
-  if (view === 'editor' && !editorMounted) setEditorMounted(true)
+  // Phones get a notice instead of the editor, which then never mounts there. If a wider window narrows to phone
+  // size after the editor mounted, it just hides, so nothing is lost when it widens again.
+  const editorUnsupported = useRecipeEditorUnsupported()
+  const [editorMounted, setEditorMounted] = useState(view === 'editor' && !editorUnsupported)
+  if (view === 'editor' && !editorMounted && !editorUnsupported) setEditorMounted(true)
   // An issue that blocked ordering or cook mode, opened in the editor from the dialog's "Show me".
   const navigate = useNavigate()
   const [issueFocusRequest, setIssueFocusRequest] = useState<{ issue: ReadinessIssue; token: number } | null>(null)
@@ -322,16 +324,18 @@ export default function RecipeToolPage({
           onClose={() => setEditingDetails(false)}
         />
 
-        {/* A phone held upright: editing waits for the phone to turn sideways (the editor stays mounted, hidden,
-            so nothing is lost when it does). */}
-        {view === 'editor' && isOwner && phonePortrait && (
-          <RotateToEditPrompt processPath={recipeToolPath(recipeId, 'process')} />
+        {/* A phone: the editor isn't offered (it needs a tablet or computer screen). */}
+        {view === 'editor' && isOwner && editorUnsupported && (
+          <EditorNotSupportedNotice
+            processPath={recipeToolPath(recipeId, 'process')}
+            onEditDetails={() => setEditingDetails(true)}
+          />
         )}
 
         {editorMounted && isOwner && (
           <div
-            className={`min-h-0 flex-1${view === 'editor' ? ' rt-editor-active' : ''}`}
-            style={{ display: view === 'editor' && !phonePortrait ? 'flex' : 'none', flexDirection: 'column' }}
+            className={`min-h-0 flex-1${view === 'editor' && !editorUnsupported ? ' rt-editor-active' : ''}`}
+            style={{ display: view === 'editor' && !editorUnsupported ? 'flex' : 'none', flexDirection: 'column' }}
           >
             <RecipeEditorView
               recipeId={recipeId}

@@ -241,11 +241,22 @@
   }
 }
 
-/* Touch: connection handles big enough to start a connection with a finger. */
+/* A selected node's resize handle (RecipeStepNode, RecipeConditionNode). */
+.react-flow__resize-control.handle.flow-node-resize-handle {
+  width: 14px;
+  height: 14px;
+}
+
+/* Touch: connection and resize handles big enough to grab with a finger. */
 @media (pointer: coarse) {
   .flow-canvas-viewport .react-flow__handle {
     min-width: 22px;
     min-height: 22px;
+  }
+
+  .react-flow__resize-control.handle.flow-node-resize-handle {
+    width: 24px;
+    height: 24px;
   }
 }
 
