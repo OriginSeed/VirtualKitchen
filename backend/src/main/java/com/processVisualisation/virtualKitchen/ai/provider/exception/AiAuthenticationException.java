@@ -6,6 +6,9 @@ import org.springframework.http.HttpStatus;
  * Thrown when an AI provider rejects a request due to invalid or missing
  * credentials, typically in response to an HTTP 401 or 403 status returned
  * by the provider's API.
+ *
+ * <p>This is the server's own key being refused, not the user's session, so it is answered with 502 Bad Gateway.
+ * Answering 401 would tell the frontend the user's session expired and sign them out.
  */
 public class AiAuthenticationException extends AiClientException {
 
@@ -15,7 +18,7 @@ public class AiAuthenticationException extends AiClientException {
      * @param message a message describing the failure
      */
     public AiAuthenticationException(String message) {
-        super(message, null, HttpStatus.UNAUTHORIZED, "AI Authentication Failed");
+        super(message, null, HttpStatus.BAD_GATEWAY, "AI Authentication Failed");
     }
 
     /**
@@ -26,6 +29,6 @@ public class AiAuthenticationException extends AiClientException {
      * @param cause the underlying exception that caused this failure
      */
     public AiAuthenticationException(String message, Throwable cause) {
-        super(message, cause, HttpStatus.UNAUTHORIZED, "AI Authentication Failed");
+        super(message, cause, HttpStatus.BAD_GATEWAY, "AI Authentication Failed");
     }
 }
