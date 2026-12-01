@@ -13,7 +13,7 @@ import './AiJobIndicator.css'
  */
 export default function AiJobIndicator() {
   const tracker = useJobTracker()
-  // Phones have no editor, so the pill opens the recipe itself (the Recipe Process).
+  // Phones have no editor, so the pill opens the recipe itself (the Recipe Process), where the AI draft is reviewed.
   const editorUnsupported = useRecipeEditorUnsupported()
   // The snapshot is a string, so it only changes (and re-renders) when the summary would.
   const getKey = useCallback(() => activeJobsKey(
@@ -31,9 +31,7 @@ export default function AiJobIndicator() {
     <Link
       to={recipeToolPath(summary.recipeId, editorUnsupported ? 'process' : 'editor')}
       className={`ai-job-indicator${summary.needsReview ? ' needs-review' : ''}`}
-      title={summary.needsReview
-        ? (editorUnsupported ? 'The AI draft is ready to review on a tablet or computer' : 'Open the recipe to review the AI draft')
-        : 'Open the recipe the AI is working on'}
+      title={summary.needsReview ? 'Open the recipe to review the AI draft' : 'Open the recipe the AI is working on'}
       aria-live="polite"
     >
       <span className="ai-job-indicator-dot" aria-hidden="true" />

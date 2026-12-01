@@ -47,3 +47,10 @@
     font-size: max(16px, 1em);
   }
 }
+
+/* ---------- Phone bottom sheets ----------
+   Dialogs that become bottom sheets on phones (confirm, share, feedback, recipe modals, Order) slide up with this. */
+@keyframes vk-phone-sheet-up {
+  from { transform: translateY(40px); opacity: 0.6; }
+  to { transform: none; opacity: 1; }
+}

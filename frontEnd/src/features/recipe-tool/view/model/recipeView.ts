@@ -417,7 +417,8 @@ const GENERIC_MAIN_NAME = /^\s*main(\s+process)?\s*$/i
 
 const sectionAnchorId = (processId: number) => `recipe-part-${processId}`
 
-const itemAnchorId = (processId: number, nodeId: string) => `recipe-item-${processId}-${nodeId}`
+/** The DOM id of a step or check on the Recipe Process page (readiness issues scroll to it on phones). */
+export const itemAnchorId = (processId: number, nodeId: string) => `recipe-item-${processId}-${nodeId}`
 
 const sectionTitleOf = (process: Process) => {
   const name = process.name.trim()

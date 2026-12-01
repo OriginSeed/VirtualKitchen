@@ -107,7 +107,11 @@ Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641�
 - Cook mode (all screen sizes) opens with `CookPrepSheet` (ingredient checklist, servings scale), keeps the screen
   on (`shared/hooks/useWakeLock`) and offers step timers (`walkthrough/cookTimers`, `CookTimerPanel`).
 - The recipe editor isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
-  and "Show me" open `ReadinessIssuesSheet`, and the AI pill opens the Recipe Process.
+  and "Show me" open `ReadinessIssuesSheet` (issues scroll to their step), and the AI pill opens the Recipe Process.
+- AI Recipe Creation works without the editor: new recipes open on the Recipe Process, `page/PhoneAiCreation` runs
+  the workflow there, and `workflow/useGeneratedProcessApplier` (shared with `RecipeEditorView`) loads the draft into
+  the session. Only one applier runs per recipe (the editor's once it is mounted).
+- Dialogs on the confirm / recipe-modal / Order frames become bottom sheets.
 
 ## Dependency rules
 

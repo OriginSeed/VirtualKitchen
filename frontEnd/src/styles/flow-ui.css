@@ -814,3 +814,29 @@
     height: 2.5rem;
   }
 }
+
+/* ---------- Phones: every recipe modal (create, edit details, …) slides up from the bottom (a bottom sheet) ----------
+   Thumb-reachable buttons, room for the home indicator; the body still scrolls inside. */
+@media (max-width: 640px) {
+  .recipe-modal-backdrop {
+    align-items: flex-end;
+    place-items: end center;
+    padding: 0;
+  }
+
+  .recipe-modal {
+    width: 100%;
+    max-height: calc(100vh - 2.5rem);
+    max-height: calc(100dvh - 2.5rem);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: vk-phone-sheet-up 0.2s ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-modal {
+    animation: none;
+  }
+}

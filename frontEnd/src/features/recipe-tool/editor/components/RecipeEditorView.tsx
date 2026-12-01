@@ -10,16 +10,16 @@ import RecipeProcessGenerationModal, { type PendingProcessEdit } from './RecipeP
 import { useRecipeSession } from '../../session/sessionContext'
 import { useRecipeReadiness } from '../../session/useRecipeReadiness'
 import type { ReadinessIssue } from '../../model/recipeReadiness'
-import { convertGeneratedResultToProcesses } from '../adapters/recipeProcessGenerationConverter'
 import { applyProcessEdit, describeProcessEdit, ProcessEditConflictError } from '../adapters/recipeProcessEditApplier'
 import { serializeProcessForEdit } from '../adapters/recipeProcessEditSerializer'
 import { normalizeConditionNodeData } from '../../model/recipeConditionData'
 import { normalizeRecipeStepNodeData } from '../../model/recipeStepData'
 import { mergePreparations, PREPARATION_NAME } from '../../model/mergePreparations'
-import { getPreparationFlows, getPreparationProcess } from '../../model/preparationFlows'
+import { getPreparationProcess } from '../../model/preparationFlows'
 import { generationJobKey, isTrackedJobActive, isWorkflowOpen, storyboardJobKey, workflowJobKey } from '../../jobs/jobTracker'
 import { useJobTracker, useTrackedJob } from '../../jobs/useJobTracker'
 import RecipeAiCreationModal from '../../workflow/components/RecipeAiCreationModal'
+import { useGeneratedProcessApplier } from '../../workflow/useGeneratedProcessApplier'
 import RecipeStoryboardDialog from './RecipeStoryboardDialog'
 import RefineReviewDialog from './RefineReviewDialog'
 import { storyboardProgressBadge } from '../../model/storyboardView'
@@ -373,112 +373,18 @@ export default function RecipeEditorView({
     queueMicrotask(() => { void runEdit(instruction, {}) })
   }, [queuedAiEdit, session, generating, editableTarget, runEdit, notifyError])
 
-  /**
-   * Loads a completed generation's result into the current in-memory Recipe session as one
-   * undoable editor operation: the recipe as it was is recorded first, so Undo brings it back
-   * (including removing the generated subprocesses). Autosave then persists the result like any
-   * other edit (RecipeSessionContext creates the still-pending generated processes for real).
-   * Replaces the recipe's existing MAIN content in place (same real id — the canvas re-seeds from
-   * the session) rather than adding a second MAIN; every generated subprocess is new and simply
-   * added alongside whatever subprocesses already existed. Also covers a job that finished while
-   * the user was away (rediscovered on load).
-   */
-  const appliedGenerationJobIdsRef = useRef(new Set<string>())
-  // A refined flow replaces the cook's own only once they have reviewed it and chosen to apply it.
-  const [approvedRefineJobId, setApprovedRefineJobId] = useState<string | null>(null)
-  const [keptRefineJobId, setKeptRefineJobId] = useState<string | null>(null)
-  useEffect(() => {
-    if (!session || session.loading || !generationJob) return
-    const { job } = generationJob
-    // An edit result waits for the user's review instead (see pendingEdit / handleApplyEdit).
-    if (job.status !== 'COMPLETED' || !job.result || job.result.mode === 'EDIT' || job.mode === 'EDIT') return
-    // An edit request answered with a whole new flow is refused by the effect below, never applied.
-    if (generationJob.requestedMode === 'EDIT' || appliedGenerationJobIdsRef.current.has(job.jobId)) return
-    const refining = job.result.mode === 'REFINE' || job.mode === 'REFINE'
-    if (refining && approvedRefineJobId !== job.jobId) return
-    appliedGenerationJobIdsRef.current.add(job.jobId)
-
-    const { processes: generated, mainProcessId, problems } = convertGeneratedResultToProcesses(
-      recipeId, job.result, existingMain, session.getProcesses().map((process) => process.id),
-      getPreparationProcess(session.getProcesses()))
-    // Never load a result whose references don't resolve: dropping them would look like a success
-    // while silently losing which prepared component a step uses.
-    if (problems.length > 0) {
-      console.error('Generated recipe has unresolved references:', problems)
-      jobTracker.dismiss(generationJobKey(recipeId))
-      notifyError(`The generated recipe is inconsistent (${problems[0]}${problems.length > 1 ? ` and ${problems.length - 1} more` : ''}), so nothing was changed. Please try again.`)
-      return
-    }
-
-    session.recordHistory({ focusProcessId: mainProcessId })
-    generated.forEach((process) => session.addProcess(process))
-    // A refined flow is the whole recipe: a Preparation it no longer needs is removed with the rest of the old flow.
-    const oldPreparation = getPreparationProcess(session.getProcesses())
-    if (refining && oldPreparation && !generated.some((process) => process.id === oldPreparation.id)) {
-      session.removeProcess(oldPreparation.id)
-    }
-    setAncestorTrail([])
-    setSelectedProcessId(mainProcessId)
-    if (!existingMain) onMainProcessChanged(mainProcessId)
-
-    setShowGenerationModal(false)
-    jobTracker.dismiss(generationJobKey(recipeId))
-    // Part of AI Recipe Creation: the process now waits for the user's review and approval (being
-    // in the editor — and autosaved — is not approval). The workflow is re-read once the backend
-    // knows the result was loaded, which is what enables "Approve & Continue".
-    const forWorkflow = workflow?.generationJobId === job.jobId
-    RecipeProcessGenerationApi.markApplied(recipeId, job.jobId)
-      .then(() => { if (forWorkflow) jobTracker.refresh(workflowJobKey(recipeId)) })
-      .catch((error) => console.error('Unable to mark the generated recipe as applied:', error))
-    const generatedPreparation = generated.find((process) => process.type === 'SUBPROCESS')
-    const flowCount = generatedPreparation ? getPreparationFlows(generatedPreparation).length : 0
-    const summary = flowCount > 0 ? ` Preparation with ${flowCount} flow${flowCount === 1 ? '' : 's'} + main process.` : ''
-    if (refining) {
-      notifySuccess(`Refined flow applied.${summary} Use Undo to go back to your version.${forWorkflow ? ' Approve it to continue.' : ''}`)
-    } else if (forWorkflow) {
-      // The recipe text did its job: the process exists now (in the editor, autosaved, undoable).
-      clearDraft(draftKeys.aiRecipeCreation(recipeId))
-      notifySuccess(`Recipe process ready.${summary} Review and edit it, then approve to continue. Use Undo to go back to your previous version.`)
-    } else {
-      notifySuccess(`AI recipe process ready.${summary} It's saved automatically. Use Undo to go back to your previous version.`)
-    }
-    // Accepted, but worth a look: e.g. a prepared component the main process never uses. (Repairs are
-    // the backend's own corrections and are already reflected in the result.)
-    const warnings = job.result.warnings ?? []
-    if (warnings.length > 0) notifyError(warnings.join(' · '))
-  }, [session, generationJob, recipeId, existingMain, onMainProcessChanged, jobTracker, notifySuccess, notifyError, workflow?.generationJobId, approvedRefineJobId])
-
-  /** A finished refinement waiting for the cook's review (see RefineReviewDialog). */
-  const pendingRefine = useMemo(() => {
-    const job = generationJob?.job
-    if (!job || job.status !== 'COMPLETED' || !job.result) return null
-    if (job.result.mode !== 'REFINE' && job.mode !== 'REFINE') return null
-    if (approvedRefineJobId === job.jobId || keptRefineJobId === job.jobId) return null
-    return { jobId: job.jobId, result: job.result }
-  }, [generationJob, approvedRefineJobId, keptRefineJobId])
-
-  /** Keeps the cook's flow as it is; the workflow can still go on with it once approved. */
-  const keepOwnFlow = useCallback((jobId: string) => {
-    appliedGenerationJobIdsRef.current.add(jobId)
-    setKeptRefineJobId(jobId)
-    jobTracker.dismiss(generationJobKey(recipeId))
-    const forWorkflow = workflow?.generationJobId === jobId
-    RecipeProcessGenerationApi.markApplied(recipeId, jobId)
-      .then(() => { if (forWorkflow) jobTracker.refresh(workflowJobKey(recipeId)) })
-      .catch((error) => console.error('Unable to mark the refinement as handled:', error))
-    notifySuccess(forWorkflow ? 'Kept your flow. Approve it to continue.' : 'Kept your flow.')
-  }, [jobTracker, recipeId, workflow?.generationJobId, notifySuccess])
-
-  // A backend without edit support ignores the mode and returns a whole new flow for an edit request:
-  // that must never replace the user's process.
-  useEffect(() => {
-    const job = generationJob?.job
-    if (generationJob?.requestedMode !== 'EDIT' || !job || job.status !== 'COMPLETED' || !job.result) return
-    if (job.result.mode === 'EDIT' || job.mode === 'EDIT') return
-    jobTracker.dismiss(generationJobKey(recipeId))
-    RecipeProcessGenerationApi.markApplied(recipeId, job.jobId).catch(() => {})
-    notifyError('The server does not support AI editing yet, so nothing was changed.')
-  }, [generationJob, jobTracker, recipeId, notifyError])
+  // A completed AI generation is loaded into the session (one undoable step) by the shared applier — the same one the
+  // Recipe Tool page runs on phones, where this editor never mounts. Here it also shows the result on the canvas.
+  const { pendingRefine, applyRefine, keepOwnFlow } = useGeneratedProcessApplier({
+    recipeId,
+    enabled: true,
+    onApplied: ({ mainProcessId, createdMain }) => {
+      setAncestorTrail([])
+      setSelectedProcessId(mainProcessId)
+      if (createdMain) onMainProcessChanged(mainProcessId)
+      setShowGenerationModal(false)
+    },
+  })
 
   /** Ends the review of an AI edit (applied or not), so the finished job isn't offered again. */
   const finishPendingEdit = useCallback((jobId: string) => {
@@ -657,7 +563,7 @@ export default function RecipeEditorView({
     <RefineReviewDialog
       result={pendingRefine.result}
       currentStepCount={processes.reduce((count, process) => count + process.nodes.filter((node) => node.kind === 'STEP').length, 0)}
-      onApply={() => setApprovedRefineJobId(pendingRefine.jobId)}
+      onApply={() => applyRefine(pendingRefine.jobId)}
       onKeep={() => keepOwnFlow(pendingRefine.jobId)}
     />
   )

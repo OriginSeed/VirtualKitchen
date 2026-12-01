@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Agreed direction; Phases 1 and 2 implemented on the web (branch `feature/mobileUx`) |
+| **Status** | Agreed direction; Phases 1–3 implemented on the web (branch `feature/mobileUx`) |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 
@@ -118,7 +118,12 @@ Tabs ─┬─ Home ───────────── recipe card ─► R
    - Edit a step's text and ingredients inline; remove or reorder steps.
 4. **Approve** → visuals and narration run in the background, with a notification when they're done.
 
-The workflow logic (`useRecipeAiWorkflow`, `jobTracker`, `workflow/model`) has no canvas dependency. Only *applying* the draft and *approval* live inside the editor today. The phone review screen calls the same session API (`updateProcess`, `recordHistory`) and the same approve endpoint.
+The workflow logic (`useRecipeAiWorkflow`, `jobTracker`, `workflow/model`) has no canvas dependency. **Phase 3:** applying a finished
+draft moved out of the editor into `workflow/useGeneratedProcessApplier` (the editor uses it while mounted;
+`page/PhoneAiCreation` uses it otherwise — one applier per recipe). On phones the draft is reviewed on the Recipe
+Process page, a status bar offers "Approve…", and the approval card (models, keep/replace images) approves through the
+same `useRecipeAiWorkflow.approve` (save, then approve the saved revision). Editing the draft inline arrives with the
+step-list editor (Phase 4).
 
 ### 4.4 Step-list editor (phones and tablets; desktop keeps the canvas)
 - **Sections:** one per Preparation flow (with its named output field), then Main.
@@ -218,8 +223,8 @@ New dependencies (Expo, React Native libraries) are installed only through the c
 |---|---|---|
 | **1 ✅** | Web | Bottom tab bar, Me sheet, slimmer phone top bar, shared `BottomSheet`. Dead ends removed: the readiness sheet replaces "Show me", the AI pill opens the recipe, and editor links are hidden on phones. Recipe pages are full screen on phones. `viewport-fit=cover` and `theme-color`. 44px tap areas. Fixed elements sit above the tab bar |
 | **2 ✅** | Web | Cook mode: wake lock, step timers, ingredient checklist with servings scaling. Cart as a bottom sheet. Kitchen hub page (`/kitchen/hub`), section strip hidden on phones. Assistant chat: full screen, above the keyboard, safe areas, 16px input. `BottomSheet` gains a footer and is a centred dialog on wider screens |
-| 2b | Web | Migrate remaining phone dialogs (share, confirm, create recipe) to `BottomSheet`. Replace hover-only titles |
-| 3 | Web | AI Review as a list and Approve on phones. Create sheet with AI on phones. Readiness issues linked to steps |
+| **2b ✅** | Web | Confirm, share, feedback, recipe modals and the Order dialog are bottom sheets on phones (CSS on their shared frames). AI quality "unavailable" shown on the button, not only in a tooltip |
+| **3 ✅** | Web | AI Recipe Creation on phones: "Describe it for AI" in the create dialog, the draft loaded into the recipe without the canvas (`workflow/useGeneratedProcessApplier`, shared with the editor), reviewed as the Recipe Process list and approved from the approval card (`page/PhoneAiCreation` with its status bar). Readiness issues scroll to their step |
 | 4 | Web | Step-list editor (linear; edges and layout generated) |
 | 5 | Repo | Extract `packages/core` and its adapters; no behaviour change |
 | 6 | Native | Expo app: auth, Home, Recipes/Discover, Recipe detail, Cook mode, AI capture and Review. Backend items 1–4 |

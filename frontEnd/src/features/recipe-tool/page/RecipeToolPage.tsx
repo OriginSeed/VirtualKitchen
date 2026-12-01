@@ -21,6 +21,7 @@ import '../../../shared/components/page/page.css'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import ReadinessIssuesSheet from './ReadinessIssuesSheet'
+import PhoneAiCreation from './PhoneAiCreation'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
@@ -333,6 +334,16 @@ export default function RecipeToolPage({
           <EditorNotSupportedNotice
             processPath={recipeToolPath(recipeId, 'process')}
             onEditDetails={() => setEditingDetails(true)}
+          />
+        )}
+
+        {/* Without the editor (phones, or before it is first opened), AI Recipe Creation runs from here: the draft is
+            loaded into the recipe and reviewed as the Recipe Process list. The editor has its own once mounted. */}
+        {isOwner && !editorMounted && (
+          <PhoneAiCreation
+            recipeId={recipeId}
+            openOnStart={openAiCreationOnStart && editorUnsupported}
+            onMainProcessChanged={handleMainProcessChanged}
           />
         )}
 

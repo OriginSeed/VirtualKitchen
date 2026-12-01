@@ -1,0 +1,28 @@
+/* Phones: the AI Recipe Creation status bar under the recipe header (PhoneAiCreation). */
+
+.phone-ai-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.phone-ai-bar.is-ready {
+  background: var(--flow-magic-soft, var(--flow-surface-muted));
+}
+
+.phone-ai-bar-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.phone-ai-bar .vk-btn {
+  min-height: 40px;
+  flex-shrink: 0;
+}
