@@ -1,0 +1,79 @@
+import { formatCountdown, isFinished, remainingMs, type CookTimers } from './cookTimers'
+import type { SlideshowStep } from './RecipeVisualizationSlideshow'
+import './CookTimerPanel.css'
+
+type CookTimerPanelProps = {
+  step: SlideshowStep | undefined
+  steps: SlideshowStep[]
+  timers: CookTimers
+  now: number
+  onStart: (timer: { stepId: string; label: string; durationMs: number }) => void
+  onPause: (stepId: string) => void
+  onResume: (stepId: string) => void
+  onClear: (stepId: string) => void
+  onGoTo: (index: number) => void
+}
+
+/** "Step 4" for a slide's timer label (its number, else its own label). */
+const timerLabel = (step: SlideshowStep) => (step.stepNumber != null ? `Step ${step.stepNumber}` : step.label ?? 'Step')
+
+/**
+ * Cook mode: the current step's timer (when the step states a duration) and, under it, every other timer that is
+ * still running or has rung — tap one to jump back to its step.
+ */
+export default function CookTimerPanel({ step, steps, timers, now, onStart, onPause, onResume, onClear, onGoTo }: CookTimerPanelProps) {
+  const current = step ? timers[step.id] : undefined
+  const others = Object.values(timers).filter((timer) => timer.stepId !== step?.id)
+  if (!step?.timerSeconds && !current && others.length === 0) return null
+
+  return (
+    <div className="cook-timers">
+      {step?.timerSeconds && !current && (
+        <button
+          type="button"
+          className="cook-timer-start"
+          onClick={() => onStart({ stepId: step.id, label: timerLabel(step), durationMs: step.timerSeconds! * 1000 })}
+        >
+          <span aria-hidden="true">⏱</span> Start {formatCountdown(step.timerSeconds * 1000)} timer
+        </button>
+      )}
+
+      {current && (
+        <div className={`cook-timer-current${isFinished(current, now) ? ' is-done' : ''}`} role="timer" aria-live="off">
+          <span className="cook-timer-clock">
+            {isFinished(current, now) ? "⏰ Time's up" : formatCountdown(remainingMs(current, now))}
+          </span>
+          <span className="cook-timer-actions">
+            {isFinished(current, now) ? null : current.endsAt == null ? (
+              <button type="button" className="cook-timer-btn" onClick={() => onResume(current.stepId)}>▶ Resume</button>
+            ) : (
+              <button type="button" className="cook-timer-btn" onClick={() => onPause(current.stepId)}>⏸ Pause</button>
+            )}
+            <button type="button" className="cook-timer-btn" onClick={() => onClear(current.stepId)}>
+              {isFinished(current, now) ? 'Dismiss' : '↺ Reset'}
+            </button>
+          </span>
+        </div>
+      )}
+
+      {others.length > 0 && (
+        <div className="cook-timer-others" aria-label="Other timers">
+          {others.map((timer) => {
+            const done = isFinished(timer, now)
+            const index = steps.findIndex((candidate) => candidate.id === timer.stepId)
+            return (
+              <button
+                key={timer.stepId}
+                type="button"
+                className={`cook-timer-chip${done ? ' is-done' : ''}`}
+                onClick={() => index >= 0 && onGoTo(index)}
+              >
+                {done ? '⏰' : timer.endsAt == null ? '⏸' : '⏱'} {timer.label} · {done ? 'done' : formatCountdown(remainingMs(timer, now))}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

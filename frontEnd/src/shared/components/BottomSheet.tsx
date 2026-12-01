@@ -8,13 +8,15 @@ interface BottomSheetProps {
   header?: ReactNode
   onClose: () => void
   children: ReactNode
+  /** Actions kept in view under the scrolling body (e.g. the sheet's main button). */
+  footer?: ReactNode
 }
 
 /**
- * A panel that slides up from the bottom of the screen: the phone counterpart of a centred dialog. The body
- * scrolls while the header stays put; Escape, the ✕ and a tap on the backdrop close it.
+ * A panel that slides up from the bottom of the screen on phones (a centred dialog on wider screens). The body
+ * scrolls while the header and footer stay put; Escape, the ✕ and a tap on the backdrop close it.
  */
-export default function BottomSheet({ title, header, onClose, children }: BottomSheetProps) {
+export default function BottomSheet({ title, header, onClose, children, footer }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -50,6 +52,7 @@ export default function BottomSheet({ title, header, onClose, children }: Bottom
           <button type="button" className="vk-bottom-sheet-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="vk-bottom-sheet-body vk-sheet-body">{children}</div>
+        {footer && <div className="vk-bottom-sheet-footer">{footer}</div>}
       </div>
     </div>
   )

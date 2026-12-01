@@ -9,6 +9,7 @@ import AddModelPage from '../features/admin/config/models/AddModelPage'
 import AdminLayout from '../features/admin/layout/AdminLayout'
 import { ADMIN_SECTIONS } from '../features/admin/layout/adminSections'
 import Auth from '../features/auth/Auth'
+import KitchenHubPage from '../features/kitchen/hub/KitchenHubPage'
 import InventoryView, { type InventoryFilter } from '../features/kitchen/inventory/InventoryView'
 import KitchenLayout from '../features/kitchen/layout/KitchenLayout'
 import KitchenWorkspaceLayout from '../features/kitchen/layout/KitchenWorkspaceLayout'
@@ -55,6 +56,12 @@ function AdminOnly({ children }: { children: ReactNode }) {
 function InventoryRoute({ filter }: { filter: InventoryFilter }) {
   const { kitchen } = useSignedIn()
   return <InventoryView kitchenId={kitchen.id} filter={filter} />
+}
+
+/** The phone "Kitchen" tab: pantry, shop, cart and orders in one list. */
+function KitchenHubRoute() {
+  const { user, kitchen } = useSignedIn()
+  return <KitchenHubPage userId={user.id} kitchenId={kitchen.id} />
 }
 
 function SettingsRoute() {
@@ -122,6 +129,7 @@ function App() {
             <Route path="equipment" element={<InventoryRoute filter="equipment" />} />
             <Route path="shop" element={<ShopRoute />} />
             <Route path="orders" element={<OrdersRoute />} />
+            <Route path="hub" element={<KitchenHubRoute />} />
           </Route>
           {/* The pantry used to be one page. */}
           <Route path="inventory" element={<Navigate to="/kitchen/ingredients" replace />} />

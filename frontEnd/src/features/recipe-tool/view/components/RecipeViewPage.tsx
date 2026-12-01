@@ -48,7 +48,7 @@ export default function RecipeViewPage({
   recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true,
 }: RecipeViewPageProps) {
   const session = useRecipeSession()
-  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
 
   // `session` changes identity on every process edit (its `version` bumps), which is exactly
   // when this needs re-deriving.

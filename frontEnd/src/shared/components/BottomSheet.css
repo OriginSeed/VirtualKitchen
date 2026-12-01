@@ -75,3 +75,28 @@
     animation: none;
   }
 }
+
+/* Wider screens: the same content as a centred dialog. */
+@media (min-width: 641px) {
+  .vk-bottom-sheet-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
+
+  .vk-bottom-sheet {
+    padding-bottom: 16px;
+    border-radius: 18px;
+  }
+
+  .vk-bottom-sheet-handle {
+    display: none;
+  }
+}
+
+/* An optional footer (BottomSheet's `footer`): stays at the bottom while the body scrolls. */
+.vk-bottom-sheet-footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--flow-border);
+}

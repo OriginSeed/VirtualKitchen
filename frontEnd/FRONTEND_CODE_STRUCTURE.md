@@ -101,6 +101,11 @@ Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641�
 - Full-screen flows hide the tab bar (`isFullScreenFlow`: the recipe tool, recipe orders), and on recipe pages the
   kitchen navbar too.
 - Fixed elements near the bottom offset by `--vk-bottom-nav-height`.
+- The Kitchen tab opens `kitchen/hub` (pantry, shop, cart, orders); My Kitchen's section strip is hidden on phones.
+  The cart drawer becomes a bottom sheet, and the assistant chat fills the screen above the keyboard
+  (`shared/hooks/useKeyboardInset`).
+- Cook mode (all screen sizes) opens with `CookPrepSheet` (ingredient checklist, servings scale), keeps the screen
+  on (`shared/hooks/useWakeLock`) and offers step timers (`walkthrough/cookTimers`, `CookTimerPanel`).
 - The recipe editor isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
   and "Show me" open `ReadinessIssuesSheet`, and the AI pill opens the Recipe Process.
 

@@ -9,7 +9,7 @@ describe('mobileTabOf', () => {
     assert.equal(mobileTabOf('/kitchen/recipes'), 'recipes')
     assert.equal(mobileTabOf('/kitchen/discover'), 'recipes')
     assert.equal(mobileTabOf('/kitchen/recipes', '?create=1'), 'create')
-    for (const path of ['/kitchen/ingredients', '/kitchen/equipment', '/kitchen/shop', '/kitchen/orders']) {
+    for (const path of ['/kitchen/hub', '/kitchen/ingredients', '/kitchen/equipment', '/kitchen/shop', '/kitchen/orders']) {
       assert.equal(mobileTabOf(path), 'kitchen', path)
     }
     for (const path of ['/kitchen/settings', '/kitchen/credits', '/kitchen/admin/feedback']) {

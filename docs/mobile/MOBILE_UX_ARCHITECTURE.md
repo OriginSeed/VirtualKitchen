@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Agreed direction, Phase 1 implemented on the web (branch `feature/mobileUxPhase1`) |
+| **Status** | Agreed direction; Phases 1 and 2 implemented on the web (branch `feature/mobileUx`) |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 
@@ -47,7 +47,7 @@ A native app is coming soon. This document is the single UX spec for the mobile 
 | 🏠 **Home** | `/kitchen` | Continue cooking, recent recipes, AI jobs running or waiting for approval, pantry and cart summary, recent orders |
 | 📖 **Recipes** | `/kitchen/recipes` | My Recipes, with Discover one tap away (Mine / Discover), search and sort |
 | ➕ **Create** (raised centre button) | `/kitchen/recipes?create=1` | Create sheet: Describe or paste (AI), Photo / Voice (native, later), Blank → step list, Import file |
-| 🥕 **Kitchen** | `/kitchen/ingredients` (hub page in Phase 2) | Pantry (Ingredients, Equipment), Shop, Orders |
+| 🥕 **Kitchen** | `/kitchen/hub` | Pantry (Ingredients, Equipment), Shop, Cart, Orders as one list. On phones the hub and tabs replace My Kitchen's section strip |
 | 👤 **Me** | a sheet, not a page | Account settings, AI credits, theme, feedback, Admin (admins), Log out |
 
 `mobileTabOf(pathname, search)` in `frontEnd/src/features/kitchen/layout/kitchenSections.ts` decides which tab is highlighted. Discover counts as Recipes; settings, credits and admin count as Me.
@@ -96,12 +96,14 @@ Tabs ─┬─ Home ───────────── recipe card ─► R
 
 ### 4.2 Cook mode (the core mobile experience)
 - Already there: the full-screen slideshow, swipe between steps, narration with word-by-word highlighting, Check choices that jump.
-- **Phase 2 adds:**
-  - Screen Wake Lock while cooking.
-  - A step timer from `durationValue` / `durationUnit`, with a sound and a vibration when it ends.
-  - An ingredient checklist before you start ("mise en place"), and ticks per step.
-  - Servings scaling (scales `actionOn` quantities in the view only).
-  - Large Prev/Next buttons within thumb reach; resume where you left off.
+- **Phase 2 added (web):**
+  - Screen Wake Lock while cook mode is open (`shared/hooks/useWakeLock`).
+  - A timer on every step with a duration (`durationSeconds` on the step → `timerSeconds` on the slide). Several can
+    run at once; a strip shows the others and jumps to their step. When one ends: a beep, a vibration and a toast
+    (`walkthrough/cookTimers.ts`, `useCookTimers`, `CookTimerPanel`).
+  - "Gather your ingredients" before the first step: a checklist with amounts scaled ½× / 1× / 2× / 3× (shown as
+    servings when the recipe states them) (`page/CookPrepSheet`, `view/model/servingsScale.ts`).
+- **Still to do:** scaled amounts inside the step sentences, ticks per step, resuming where you left off.
 - **Native adds:**
   - Background narration (lock screen controls).
   - "Next / repeat" voice commands.
@@ -138,7 +140,7 @@ The workflow logic (`useRecipeAiWorkflow`, `jobTracker`, `workflow/model`) has n
 
 ### 4.6 Shop & orders
 - **Shop:** a two-column grid.
-- **Cart:** a bottom sheet (Phase 2) with a sticky "Proceed to payment". The floating cart button sits above the tab bar (Phase 1).
+- **Cart:** a bottom sheet on phones (Phase 2): items scroll, the total and "Proceed to payment" stay at the bottom. The floating cart button sits above the tab bar (Phase 1).
 - **Recipe orders:** the wizard (confirm → ingredients → payment → receipt → track) is already phone-ready.
 - **Order status:** push notifications in native.
 - **AI credits:** bought through Razorpay; native uses the Razorpay SDK against the same order / verify / webhook endpoints.
@@ -215,7 +217,8 @@ New dependencies (Expo, React Native libraries) are installed only through the c
 | Phase | Where | Scope |
 |---|---|---|
 | **1 ✅** | Web | Bottom tab bar, Me sheet, slimmer phone top bar, shared `BottomSheet`. Dead ends removed: the readiness sheet replaces "Show me", the AI pill opens the recipe, and editor links are hidden on phones. Recipe pages are full screen on phones. `viewport-fit=cover` and `theme-color`. 44px tap areas. Fixed elements sit above the tab bar |
-| 2 | Web | Cook mode upgrades (wake lock, timers, checklist, servings scaling). Cart as a bottom sheet. Kitchen hub page. Assistant keyboard handling. Migrate phone dialogs to `BottomSheet`. Replace hover-only titles |
+| **2 ✅** | Web | Cook mode: wake lock, step timers, ingredient checklist with servings scaling. Cart as a bottom sheet. Kitchen hub page (`/kitchen/hub`), section strip hidden on phones. Assistant chat: full screen, above the keyboard, safe areas, 16px input. `BottomSheet` gains a footer and is a centred dialog on wider screens |
+| 2b | Web | Migrate remaining phone dialogs (share, confirm, create recipe) to `BottomSheet`. Replace hover-only titles |
 | 3 | Web | AI Review as a list and Approve on phones. Create sheet with AI on phones. Readiness issues linked to steps |
 | 4 | Web | Step-list editor (linear; edges and layout generated) |
 | 5 | Repo | Extract `packages/core` and its adapters; no behaviour change |

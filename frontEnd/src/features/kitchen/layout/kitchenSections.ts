@@ -65,7 +65,7 @@ export const MOBILE_TABS: MobileTabItem[] = [
   { tab: 'home', label: 'Home', icon: '🏠', to: KITCHEN_BASE },
   { tab: 'recipes', label: 'Recipes', icon: '📖', to: `${KITCHEN_BASE}/recipes` },
   { tab: 'create', label: 'Create', icon: '+', to: `${KITCHEN_BASE}/recipes?create=1` },
-  { tab: 'kitchen', label: 'Kitchen', icon: '🥕', to: `${KITCHEN_BASE}/ingredients` },
+  { tab: 'kitchen', label: 'Kitchen', icon: '🥕', to: `${KITCHEN_BASE}/hub` },
   { tab: 'me', label: 'Me', icon: '👤' },
 ]
 
@@ -79,7 +79,7 @@ export const mobileTabOf = (pathname: string, search = ''): MobileTab | null => 
     return new URLSearchParams(search).get('create') === '1' ? 'create' : 'recipes'
   }
   if (isUnder(path, `${KITCHEN_BASE}/discover`)) return 'recipes'
-  if (['ingredients', 'equipment', 'shop', 'orders'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) {
+  if (['hub', 'ingredients', 'equipment', 'shop', 'orders'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) {
     return 'kitchen'
   }
   if (['settings', 'credits', 'admin'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) return 'me'

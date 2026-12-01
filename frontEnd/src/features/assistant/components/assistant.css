@@ -401,3 +401,27 @@
   border-color: var(--flow-magic-border) !important;
   color: var(--flow-magic) !important;
 }
+
+/* Phones: the assistant is a full-screen chat. Room for the notch and home indicator, a finger-sized close
+   button, and a 16px message box so iOS doesn't zoom into it. (AssistantDrawer lifts the bottom edge above the
+   on-screen keyboard.) */
+@media (max-width: 640px) {
+  .assistant-drawer {
+    border-left: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .assistant-composer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .assistant-input {
+    font-size: 16px;
+  }
+
+  .assistant-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

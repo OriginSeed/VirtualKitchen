@@ -55,6 +55,7 @@ export const buildCookModeSlides = (sections: RecipeTimelineSection[]): Slidesho
       // A preparation step shows its own image; an older preparation has one image for the whole flow, on every slide.
       imageUrl: flow && !flow.stepImages ? flow.imageUrl : item.imageUrl ?? groupImages.get(item.key) ?? flow?.imageUrl,
       stepNumber: item.number,
+      timerSeconds: item.durationSeconds,
     }
     })
   })

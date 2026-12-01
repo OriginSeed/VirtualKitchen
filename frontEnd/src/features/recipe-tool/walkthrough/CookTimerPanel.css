@@ -1,0 +1,106 @@
+/* Cook mode step timers (CookTimerPanel). */
+
+.cook-timers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+
+.cook-timer-start {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--flow-accent);
+  border-radius: 999px;
+  background: var(--flow-surface);
+  color: var(--flow-accent-strong, var(--flow-accent));
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cook-timer-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--flow-border);
+  border-radius: 14px;
+  background: var(--flow-surface-muted);
+}
+
+.cook-timer-current.is-done {
+  border-color: var(--flow-warning-border);
+  background: var(--flow-warning-soft);
+  animation: cook-timer-pulse 1s ease-in-out 3;
+}
+
+.cook-timer-clock {
+  color: var(--flow-text);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.cook-timer-current.is-done .cook-timer-clock {
+  color: var(--flow-warning);
+  font-size: 20px;
+}
+
+.cook-timer-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cook-timer-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--flow-border);
+  border-radius: 10px;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cook-timer-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cook-timer-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--flow-border);
+  border-radius: 999px;
+  background: var(--flow-surface);
+  color: var(--flow-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cook-timer-chip.is-done {
+  border-color: var(--flow-warning-border);
+  background: var(--flow-warning-soft);
+  color: var(--flow-warning);
+}
+
+@keyframes cook-timer-pulse {
+  50% { transform: scale(1.02); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cook-timer-current.is-done {
+    animation: none;
+  }
+}
