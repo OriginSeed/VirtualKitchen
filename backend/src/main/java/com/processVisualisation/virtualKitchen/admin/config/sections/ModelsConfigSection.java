@@ -8,14 +8,18 @@ import com.processVisualisation.virtualKitchen.ai.platform.credit.AiCreditProper
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiModelRegistry;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.ModelDefinition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
@@ -29,6 +33,8 @@ import java.util.stream.IntStream;
 @Component
 @Order(10)
 public class ModelsConfigSection implements ConfigSection {
+
+    private static final Logger log = LoggerFactory.getLogger(ModelsConfigSection.class);
 
     static final String DEFAULT_PREFIX = "default.";
     static final String MODEL_PREFIX = "model.";
@@ -137,12 +143,28 @@ public class ModelsConfigSection implements ConfigSection {
         return fields;
     }
 
+    /**
+     * Stored settings that name a model which no longer exists (removed from config/ai-models.yml) are skipped and
+     * logged, so retiring a configured model never blocks the rest of the section.
+     */
     @Override
     public void apply(Map<String, String> overrides) {
         Map<String, Consumer<ModelDefinition>> edits = new LinkedHashMap<>();
         Map<String, String> defaults = new LinkedHashMap<>();
         Integer grant = null;
         Integer legacyGrant = null;
+
+        Set<String> known = new HashSet<>();
+        registry.baselineModels().forEach(model -> known.add(model.getKey()));
+        List<ModelDefinition> added = addedModels();
+        added.forEach(model -> known.add(model.getKey()));
+        for (ModelDefinition model : added) {
+            if (model.getFallbackModelKey() != null && !known.contains(model.getFallbackModelKey())) {
+                log.warn("event=ai_model_fallback_dropped modelKey={} fallbackModelKey={} reason=unknown_model",
+                        model.getKey(), model.getFallbackModelKey());
+                model.setFallbackModelKey(null);
+            }
+        }
 
         for (Map.Entry<String, String> entry : overrides.entrySet()) {
             String key = entry.getKey();
@@ -152,18 +174,28 @@ public class ModelsConfigSection implements ConfigSection {
             } else if (key.equals(LEGACY_ALLOCATION)) {
                 legacyGrant = Integer.parseInt(value);
             } else if (key.startsWith(DEFAULT_PREFIX)) {
-                defaults.put(key.substring(DEFAULT_PREFIX.length()), value);
+                if (known.contains(value)) {
+                    defaults.put(key.substring(DEFAULT_PREFIX.length()), value);
+                } else {
+                    log.warn("event=ai_model_override_skipped setting={} value={} reason=unknown_model", key, value);
+                }
             } else if (key.startsWith(MODEL_PREFIX)) {
                 int dot = key.lastIndexOf('.');
                 String modelKey = key.substring(MODEL_PREFIX.length(), dot);
-                Consumer<ModelDefinition> edit = modelEdit(key.substring(dot + 1), value);
+                String property = key.substring(dot + 1);
+                boolean unknownFallback = "fallback".equals(property) && !value.isBlank() && !known.contains(value);
+                if (!known.contains(modelKey) || unknownFallback) {
+                    log.warn("event=ai_model_override_skipped setting={} value={} reason=unknown_model", key, value);
+                    continue;
+                }
+                Consumer<ModelDefinition> edit = modelEdit(property, value);
                 edits.merge(modelKey, edit, Consumer::andThen);
             } else {
                 throw new IllegalArgumentException("Unknown models setting '" + key + "'");
             }
         }
 
-        registry.apply(addedModels(), edits, defaults);
+        registry.apply(added, edits, defaults);
         creditProperties.setSignupGrant(grant != null ? grant : legacyGrant != null ? legacyGrant : baselineGrant);
     }
 

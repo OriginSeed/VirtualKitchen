@@ -35,34 +35,65 @@ public class QualityTierService {
     private final QualityTierRegistry registry;
     private final AiModelRegistry models;
     private final RuntimeConfigService configService;
+    private final QualityTierProperties properties;
 
     public QualityTierService(QualityTierRepository tierRepository, QualitySettingsRepository settingsRepository,
-                              QualityTierRegistry registry, AiModelRegistry models, RuntimeConfigService configService) {
+                              QualityTierRegistry registry, AiModelRegistry models, RuntimeConfigService configService,
+                              QualityTierProperties properties) {
         this.tierRepository = tierRepository;
         this.settingsRepository = settingsRepository;
         this.registry = registry;
         this.models = models;
         this.configService = configService;
+        this.properties = properties;
     }
 
-    /** After the runtime config (and so admin-added models) is applied: seed if empty, then load. */
+    /**
+     * After the runtime config (and so admin-added models) is applied: seed if empty or when
+     * {@code ai.quality.seed-version} was raised, then load.
+     */
     @EventListener(ApplicationReadyEvent.class)
     @Order(100)
     public void loadAtStartup() {
         try {
-            if (tierRepository.count() == 0) {
-                List<QualityTier> seeded = registry.all();
-                tierRepository.saveAll(seeded);
-                log.info("event=ai_quality_tiers_seeded count={}", seeded.size());
-            }
-            if (!settingsRepository.existsById(QualitySettings.GLOBAL)) {
-                settingsRepository.save(registry.settings());
+            int seedVersion = properties.getSeedVersion();
+            QualitySettings stored = settingsRepository.findById(QualitySettings.GLOBAL).orElse(null);
+            int storedVersion = stored == null || stored.getSeedVersion() == null ? 1 : stored.getSeedVersion();
+            if (tierRepository.count() > 0 && stored != null && storedVersion < seedVersion) {
+                reseed(storedVersion, seedVersion);
+            } else {
+                if (tierRepository.count() == 0) {
+                    List<QualityTier> seeded = registry.all();
+                    tierRepository.saveAll(seeded);
+                    log.info("event=ai_quality_tiers_seeded count={}", seeded.size());
+                }
+                if (stored == null) {
+                    QualitySettings settings = registry.settings();
+                    settings.setSeedVersion(seedVersion);
+                    settingsRepository.save(settings);
+                }
             }
             reload();
         } catch (RuntimeException e) {
             log.warn("event=ai_quality_tiers_load_failed errorType={} error=\"{}\" using=configured_seed",
                     e.getClass().getSimpleName(), e.getMessage());
         }
+    }
+
+    /** Replaces every stored level and the settings with the configured seed. */
+    private void reseed(int fromVersion, int toVersion) {
+        registry.load(QualityTierRegistry.seedTiers(properties), QualityTierRegistry.seedSettings(properties));
+        List<QualityTier> seeded = registry.all();
+        tierRepository.deleteAll();
+        tierRepository.saveAll(seeded);
+        QualitySettings settings = registry.settings();
+        settings.setSeedVersion(toVersion);
+        settings.setUpdatedAt(LocalDateTime.now());
+        settingsRepository.save(settings);
+        configService.audit(AUDIT_SECTION, "QUALITY_TIERS_RESEED", null,
+                Map.of("seedVersion", String.valueOf(fromVersion)), Map.of("seedVersion", String.valueOf(toVersion)));
+        log.info("event=ai_quality_tiers_reseeded fromVersion={} toVersion={} count={}",
+                fromVersion, toVersion, seeded.size());
     }
 
     /** Loads the stored levels into the registry, dropping models that no longer exist. */
@@ -118,6 +149,59 @@ public class QualityTierService {
                 id, updated.getCreditCost(), updated.getActiveModelKey(), updated.getFallbackModelKeys(),
                 updated.getModelKeys(), adminId);
         return view(warnings);
+    }
+
+    /**
+     * Takes {@code modelKey} out of every level before the model is deleted. When it was a level's active model the
+     * first remaining fallback (else member) takes over; a level left with no models is removed, so users' requests
+     * at it step down to a lower level.
+     *
+     * @return the ids of the levels that changed or were removed
+     */
+    public List<String> detachModel(String modelKey, Long adminId) {
+        List<QualityTier> candidate = new ArrayList<>();
+        List<QualityTier> changed = new ArrayList<>();
+        List<String> removed = new ArrayList<>();
+        for (QualityTier tier : registry.all()) {
+            boolean uses = tier.getModelKeys().contains(modelKey) || modelKey.equals(tier.getActiveModelKey())
+                    || tier.getFallbackModelKeys().contains(modelKey);
+            if (!uses) {
+                candidate.add(tier);
+                continue;
+            }
+            tier.getModelKeys().remove(modelKey);
+            tier.getFallbackModelKeys().remove(modelKey);
+            if (modelKey.equals(tier.getActiveModelKey())) {
+                String next = !tier.getFallbackModelKeys().isEmpty() ? tier.getFallbackModelKeys().get(0)
+                        : tier.getModelKeys().isEmpty() ? null : tier.getModelKeys().get(0);
+                tier.setActiveModelKey(next);
+                tier.getFallbackModelKeys().remove(next);
+            }
+            tier.setUpdatedBy(adminId);
+            tier.setUpdatedAt(LocalDateTime.now());
+            if (tier.getModelKeys().isEmpty()) {
+                removed.add(tier.getId());
+            } else {
+                candidate.add(tier);
+                changed.add(tier);
+            }
+        }
+        if (changed.isEmpty() && removed.isEmpty()) {
+            return List.of();
+        }
+        QualitySettings settings = registry.settings();
+        registry.validate(candidate, settings);
+        tierRepository.saveAll(changed);
+        tierRepository.deleteAllById(removed);
+        registry.apply(candidate, settings);
+        List<String> changedIds = changed.stream().map(QualityTier::getId).toList();
+        configService.audit(AUDIT_SECTION, "QUALITY_TIER_MODEL_DETACH", adminId, Map.of("model", modelKey),
+                Map.of("changedLevels", String.join(",", changedIds), "removedLevels", String.join(",", removed)));
+        log.info("event=ai_quality_tier_model_detached modelKey={} changed={} removed={} adminId={}",
+                modelKey, changedIds, removed, adminId);
+        List<String> ids = new ArrayList<>(changedIds);
+        ids.addAll(removed);
+        return ids;
     }
 
     /** Replaces the default level per capability and the narration steps one speech charge covers. */
