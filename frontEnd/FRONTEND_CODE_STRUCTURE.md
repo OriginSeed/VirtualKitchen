@@ -22,7 +22,10 @@ src/
 │   ├── routes/            route components that read URL params and wire features together
 │   └── session/           useAppSession (restore / login / logout / 401 notice), the SignedIn context,
 │                          returnPath (where to land after sign-in; only /kitchen paths are accepted)
+├── platform/         webPlatform.ts: connects packages/core to the browser (API address, token in localStorage);
+│                     imported first by main.tsx
 ├── api/              HTTP client (auth header, 401 → sign-out, envelope unwrapping) + one module per backend area
+│                     — now in packages/core; these files re-export it (config.ts adds the web Google client id)
 ├── types/            domain types shared across features (kitchen, recipe, process, recipe order, …)
 ├── shared/           feature-independent building blocks
 │   ├── catalog/           step & ingredient catalogs (stepCatalogs.data.json is also read by the backend build)
@@ -114,6 +117,13 @@ Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641�
 - Dialogs on the confirm / recipe-modal / Order frames become bottom sheets.
 - Steps are edited as lists (`page/StepListEditor`, graph rules in `model/stepList.ts`), reusing `RecipeStepPanel`
   and writing through the session; opened from "Edit steps" on the Recipe Process and from the readiness sheet.
+
+## Shared code: `packages/core`
+
+Types, the API client and modules, formatting/errors and the pure recipe logic live in `../packages/core/src`
+(shared with the mobile app — see its README). Their old paths here (`src/types`, `src/api`, `shared/format`,
+`shared/errors.ts`, and many `features/recipe-tool/**/model` files) are one-line re-exports, so imports keep working;
+new code may import `@vk/core/...`. Core never imports from this folder. `npm run typecheck:core` checks it alone.
 
 ## Dependency rules
 

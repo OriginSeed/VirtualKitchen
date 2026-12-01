@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Agreed direction; Phases 1–4 implemented on the web (branch `feature/mobileUx`) |
+| **Status** | Agreed direction; Phases 1–5 implemented (web + `packages/core`) (branch `feature/mobileUx`) |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 
@@ -184,7 +184,11 @@ step-list editor (Phase 4).
 
 ## 6. Shared code and the native app
 
-### 6.1 Monorepo layout (Phase 5)
+### 6.1 Monorepo layout (Phase 5 ✅ — see `packages/core/README.md`)
+
+Done as a path-aliased folder (no npm workspace yet: installs must go through the internal registry). Still in the
+web app and to move later: the step/ingredient catalogs (JSON + fetch), `recipeView` / `cookModeSlides`, drafts,
+consent, analytics queue and the recovery store (need a key-value storage adapter).
 
 ```text
 packages/core        pure TypeScript shared by web and native
@@ -233,7 +237,7 @@ New dependencies (Expo, React Native libraries) are installed only through the c
 | **2b ✅** | Web | Confirm, share, feedback, recipe modals and the Order dialog are bottom sheets on phones (CSS on their shared frames). AI quality "unavailable" shown on the button, not only in a tooltip |
 | **3 ✅** | Web | AI Recipe Creation on phones: "Describe it for AI" in the create dialog, the draft loaded into the recipe without the canvas (`workflow/useGeneratedProcessApplier`, shared with the editor), reviewed as the Recipe Process list and approved from the approval card (`page/PhoneAiCreation` with its status bar). Readiness issues scroll to their step |
 | **4 ✅** | Web | Step-list editor: per-flow and main lists, add / duplicate / delete / reorder, the editor's step form, undo/redo; edges follow list order (`model/stepList.ts`) |
-| 5 | Repo | Extract `packages/core` and its adapters; no behaviour change |
+| **5 ✅** | Repo | `packages/core` (types, API client + modules, formatting, recipe model/persistence/view/workflow/jobs/walkthrough logic) with platform adapters (`configureApi`, `configureTokenStorage`). Wired by path alias, no install; old web paths re-export. `npm run typecheck:core` checks it standalone |
 | 6 | Native | Expo app: auth, Home, Recipes/Discover, Recipe detail, Cook mode, AI capture and Review. Backend items 1–4 |
 | 7 | Native | Step-list editor, Shop/Orders/Credits (IAP decision), push for jobs and orders, photo/voice capture |
 
