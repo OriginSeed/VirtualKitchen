@@ -74,3 +74,10 @@
   outline-offset: 4px;
   transition: outline-color 0.3s ease;
 }
+
+.rt-issues-edit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  justify-content: center;
+}

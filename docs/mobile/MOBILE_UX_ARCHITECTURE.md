@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Agreed direction; Phases 1–3 implemented on the web (branch `feature/mobileUx`) |
+| **Status** | Agreed direction; Phases 1–4 implemented on the web (branch `feature/mobileUx`) |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 
@@ -125,15 +125,22 @@ Process page, a status bar offers "Approve…", and the approval card (models, k
 same `useRecipeAiWorkflow.approve` (save, then approve the saved revision). Editing the draft inline arrives with the
 step-list editor (Phase 4).
 
-### 4.4 Step-list editor (phones and tablets; desktop keeps the canvas)
-- **Sections:** one per Preparation flow (with its named output field), then Main.
-- **Rows:** one step each, showing the derived title (`stepTitle`), the duration and the ingredients used.
-- **Actions:**
-  - Add a step, insert after, reorder (drag handle or ↑ / ↓), delete.
-  - Edit with the same fields as `RecipeStepPanel`: action, Action on, description, flame/temperature, duration.
-- **Edges come from list order:** each step connects to the next. Node positions come from the pure `editor/model/processLayout.ts`, so the desktop canvas stays tidy.
-- **Ingredients:** the @-mention editor (contenteditable) is replaced by a "Used ingredients / prepared items" chip picker that writes `actionOn`. Existing @ tokens in descriptions are kept and shown as chips.
-- **Checks (branches):** shown read-only with "Edit branches on a tablet or computer". Steps outside a branch stay editable.
+### 4.4 Step-list editor (phones; desktop keeps the canvas) — Phase 4 ✅ (web)
+- **Opened from:** "✏️ Edit steps" on the Recipe Process page, "✏️ Add steps" in its empty state, and "Fix in Edit
+  steps" in the readiness sheet (`page/StepListEditor`). Only while the canvas isn't mounted: both edit the same
+  processes and the canvas keeps its own copy.
+- **Sections:** Preparation (one list per flow, titled with its output) with "+ New preparation flow" (creates the
+  Preparation when the recipe has none), then Main ("+ Add the first step" creates it for a blank recipe).
+- **Rows:** the derived title, duration and ingredient count, a red count of readiness issues, ↑ / ↓ to reorder.
+- **Edit:** tapping a row opens the editor's own step form (`RecipeStepPanel`, popup variant) full screen, with
+  Duplicate and Delete. Every change goes through the session (undo/redo in the header, autosave, readiness).
+- **Edges come from list order** (`model/stepList.ts`, pure and tested): insert / remove / move rewrite the edges inside
+  the chain; a new step is placed under the one it follows and swaps position when moved (Auto Arrange on a computer
+  tidies the rest).
+- **Checks (branches):** a group with checks, branches or loops is listed read-only for structure ("reorder or add
+  steps here on a tablet or computer"); its steps can still be edited.
+- **Still to do:** a chip picker instead of the @-mention description editor on phones (the panel's own editor is
+  used for now), drag-to-reorder.
 
 ### 4.5 Discover & save
 - Card feed (one column), Add to My Recipes, Open your copy.
@@ -225,7 +232,7 @@ New dependencies (Expo, React Native libraries) are installed only through the c
 | **2 ✅** | Web | Cook mode: wake lock, step timers, ingredient checklist with servings scaling. Cart as a bottom sheet. Kitchen hub page (`/kitchen/hub`), section strip hidden on phones. Assistant chat: full screen, above the keyboard, safe areas, 16px input. `BottomSheet` gains a footer and is a centred dialog on wider screens |
 | **2b ✅** | Web | Confirm, share, feedback, recipe modals and the Order dialog are bottom sheets on phones (CSS on their shared frames). AI quality "unavailable" shown on the button, not only in a tooltip |
 | **3 ✅** | Web | AI Recipe Creation on phones: "Describe it for AI" in the create dialog, the draft loaded into the recipe without the canvas (`workflow/useGeneratedProcessApplier`, shared with the editor), reviewed as the Recipe Process list and approved from the approval card (`page/PhoneAiCreation` with its status bar). Readiness issues scroll to their step |
-| 4 | Web | Step-list editor (linear; edges and layout generated) |
+| **4 ✅** | Web | Step-list editor: per-flow and main lists, add / duplicate / delete / reorder, the editor's step form, undo/redo; edges follow list order (`model/stepList.ts`) |
 | 5 | Repo | Extract `packages/core` and its adapters; no behaviour change |
 | 6 | Native | Expo app: auth, Home, Recipes/Discover, Recipe detail, Cook mode, AI capture and Review. Backend items 1–4 |
 | 7 | Native | Step-list editor, Shop/Orders/Credits (IAP decision), push for jobs and orders, photo/voice capture |

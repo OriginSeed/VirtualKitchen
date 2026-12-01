@@ -8,7 +8,7 @@ import './ReadinessIssuesSheet.css'
  * Phones: the recipe's readiness issues as a list. The editor (where each issue's "Show me" leads on larger
  * screens) isn't available on phones, so this lists what to fix instead of navigating to a notice.
  */
-export default function ReadinessIssuesSheet({ onClose }: { onClose: () => void }) {
+export default function ReadinessIssuesSheet({ onClose, onEditSteps }: { onClose: () => void; onEditSteps?: () => void }) {
   const readiness = useRecipeReadiness()
   const blockers = readiness?.blockers ?? []
   const warnings = readiness?.warnings ?? []
@@ -62,7 +62,11 @@ export default function ReadinessIssuesSheet({ onClose }: { onClose: () => void 
               )
             })}
           </ul>
-          <p className="rt-issues-hint">Fixing steps needs a tablet or computer for now: open this recipe there.</p>
+          {onEditSteps ? (
+            <button type="button" className="vk-btn vk-btn-primary rt-issues-edit" onClick={onEditSteps}>✏️ Fix in Edit steps</button>
+          ) : (
+            <p className="rt-issues-hint">Fixing steps needs a tablet or computer: open this recipe there.</p>
+          )}
         </>
       )}
     </BottomSheet>

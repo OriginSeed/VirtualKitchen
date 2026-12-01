@@ -1,0 +1,238 @@
+/* The step-list editor (StepListEditor): a full-screen list of the recipe's steps, and the step form over it. */
+
+.step-list-editor,
+.step-list-form {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  background: var(--flow-bg);
+  color: var(--flow-text);
+  font-family: var(--flow-font);
+}
+
+.step-list-form {
+  z-index: 960;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  background: var(--flow-surface);
+}
+
+.step-list-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: env(safe-area-inset-top, 0px) 8px 0;
+  border-bottom: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+}
+
+.step-list-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.step-list-header-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.step-list-header-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-accent-strong, var(--flow-accent));
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.step-list-header-btn:disabled {
+  color: var(--flow-text-subtle, var(--flow-text-muted));
+  opacity: 0.5;
+}
+
+.step-list-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.step-list-section + .step-list-section {
+  margin-top: 24px;
+}
+
+.step-list-section-title {
+  margin: 4px 4px 4px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--flow-text-muted);
+}
+
+.step-list-note {
+  margin: 0 4px 10px;
+  color: var(--flow-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.step-list-chain {
+  margin-bottom: 14px;
+}
+
+.step-list-chain-title {
+  margin: 10px 4px 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.step-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-list-row {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--flow-border);
+  border-radius: 12px;
+  background: var(--flow-surface);
+}
+
+.step-list-row.is-check {
+  border-style: dashed;
+}
+
+.step-list-row-main {
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step-list-row-main:disabled {
+  cursor: default;
+}
+
+.step-list-number {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--flow-accent-soft, var(--flow-surface-muted));
+  color: var(--flow-accent-strong, var(--flow-accent));
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.step-list-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.step-list-text strong {
+  font-size: 14px;
+}
+
+.step-list-text small {
+  overflow: hidden;
+  color: var(--flow-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-list-issues {
+  display: flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--flow-danger-soft);
+  color: var(--flow-danger);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.step-list-move {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--flow-border);
+}
+
+.step-list-move button {
+  width: 44px;
+  flex: 1;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--flow-text-muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.step-list-move button + button {
+  border-top: 1px solid var(--flow-border);
+}
+
+.step-list-move button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.step-list-add {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px dashed var(--flow-accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--flow-accent-strong, var(--flow-accent));
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.step-list-add.is-secondary {
+  border-color: var(--flow-border-strong);
+  color: var(--flow-text-muted);
+}
+
+.step-list-add:disabled {
+  opacity: 0.5;
+}

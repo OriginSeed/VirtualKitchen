@@ -112,6 +112,8 @@ Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641�
   the workflow there, and `workflow/useGeneratedProcessApplier` (shared with `RecipeEditorView`) loads the draft into
   the session. Only one applier runs per recipe (the editor's once it is mounted).
 - Dialogs on the confirm / recipe-modal / Order frames become bottom sheets.
+- Steps are edited as lists (`page/StepListEditor`, graph rules in `model/stepList.ts`), reusing `RecipeStepPanel`
+  and writing through the session; opened from "Edit steps" on the Recipe Process and from the readiness sheet.
 
 ## Dependency rules
 

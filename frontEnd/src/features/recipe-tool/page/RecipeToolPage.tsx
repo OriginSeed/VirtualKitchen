@@ -21,6 +21,7 @@ import '../../../shared/components/page/page.css'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import ReadinessIssuesSheet from './ReadinessIssuesSheet'
+import StepListEditor from './StepListEditor'
 import PhoneAiCreation from './PhoneAiCreation'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
@@ -90,6 +91,8 @@ export default function RecipeToolPage({
   }, [navigate, recipeId])
   // Phones have no editor to show an issue in, so the readiness badge and "Show me" open the issue list instead.
   const [issuesSheetOpen, setIssuesSheetOpen] = useState(false)
+  // Phones (no canvas): the step-list editor, over the Recipe Process.
+  const [stepListOpen, setStepListOpen] = useState(false)
   const openIssuesSheet = useCallback(() => setIssuesSheetOpen(true), [])
 
   // A step picked on the Recipe Process page: the editor opens on it (selected and centred).
@@ -376,10 +379,25 @@ export default function RecipeToolPage({
             onNutritionSaved={handleNutritionSaved}
             onOpenStep={editorUnsupported ? undefined : openStep}
             editorAvailable={!editorUnsupported}
+            onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
           />
         )}
 
-        {issuesSheetOpen && <ReadinessIssuesSheet onClose={() => setIssuesSheetOpen(false)} />}
+        {issuesSheetOpen && (
+          <ReadinessIssuesSheet
+            onClose={() => setIssuesSheetOpen(false)}
+            onEditSteps={isOwner && !editorMounted ? () => { setIssuesSheetOpen(false); setStepListOpen(true) } : undefined}
+          />
+        )}
+
+        {/* Only while the canvas isn't mounted: both edit the same processes, and the canvas keeps its own copy. */}
+        {stepListOpen && isOwner && !editorMounted && (
+          <StepListEditor
+            recipeId={recipeId}
+            onClose={() => setStepListOpen(false)}
+            onMainProcessChanged={handleMainProcessChanged}
+          />
+        )}
       </div>
     </RecipeSessionProvider>
   )

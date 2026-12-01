@@ -29,6 +29,8 @@ type RecipeViewPageProps = {
   onOpenStep?: (processId: number, nodeId: string) => void
   /** False on phones: the editor needs a tablet or computer, so links into it are left out. */
   editorAvailable?: boolean
+  /** Phones: opens the step-list editor (offered where the editor links would be). */
+  onEditSteps?: () => void
 }
 
 const ANCHORS = {
@@ -45,7 +47,7 @@ const ANCHORS = {
  * editor's latest content, including edits that haven't been saved yet.
  */
 export default function RecipeViewPage({
-  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true,
+  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true, onEditSteps,
 }: RecipeViewPageProps) {
   const session = useRecipeSession()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
@@ -100,6 +102,11 @@ export default function RecipeViewPage({
               <span aria-hidden>✏️</span> Edit recipe
             </Link>
           )}
+          {isOwner && !editorAvailable && onEditSteps && (
+            <button type="button" className="rp-button" onClick={onEditSteps}>
+              <span aria-hidden>✏️</span> Edit steps
+            </button>
+          )}
           <button type="button" className="rp-button rp-button-ghost" onClick={() => window.print()} title="Print this recipe">
             <span aria-hidden>🖨️</span> Print
           </button>
@@ -148,7 +155,9 @@ export default function RecipeViewPage({
               This recipe doesn't have any steps yet.
               {isOwner && (editorAvailable
                 ? <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
-                : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}
+                : onEditSteps
+                  ? <button type="button" className="rp-button" onClick={onEditSteps}>✏️ Add steps</button>
+                  : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}
             </div>
           )}
         </section>
