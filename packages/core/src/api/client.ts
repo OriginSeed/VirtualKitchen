@@ -153,13 +153,14 @@ async function request<T>(
     }
   }
 
-  if (response.status === 401 && token) {
-    expireSession()
-  }
-
   if (!response.ok) {
     const errorData: { message?: unknown; code?: unknown; requestId?: unknown } =
       await response.json().catch(() => ({}))
+    // Only a 401 about the user's own session signs them out: security's bare 401 has no code, the app's says
+    // UNAUTHORIZED. A 401 carrying another code (e.g. an upstream service refusing a key) is an ordinary error.
+    if (response.status === 401 && token && (errorData.code == null || errorData.code === 'UNAUTHORIZED')) {
+      expireSession()
+    }
     throw new ApiError(
       typeof errorData.message === 'string' ? errorData.message : '',
       response.status,
