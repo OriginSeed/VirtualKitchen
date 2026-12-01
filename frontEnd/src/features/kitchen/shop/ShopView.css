@@ -202,7 +202,8 @@
 @media (max-width: 640px) {
   .shop-cart-fab {
     right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    /* Above the phone tab bar when it is shown (MobileTabBar sets the height). */
+    bottom: calc(16px + var(--vk-bottom-nav-height, env(safe-area-inset-bottom, 0px)));
   }
 
   .shop-cart-fab-total {

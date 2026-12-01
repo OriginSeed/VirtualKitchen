@@ -35,7 +35,8 @@
 .consent-banner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 @media (max-width: 560px) {
-  .consent-banner { left: 0.5rem; right: 0.5rem; bottom: 0.5rem; padding: 0.9rem 1rem; }
+  /* Above the phone tab bar when it is shown (MobileTabBar sets the height). */
+  .consent-banner { left: 0.5rem; right: 0.5rem; bottom: calc(0.5rem + var(--vk-bottom-nav-height, 0px)); padding: 0.9rem 1rem; }
   .consent-banner-actions { width: 100%; }
   .consent-banner-actions .vk-btn { flex: 1 1 auto; }
 }

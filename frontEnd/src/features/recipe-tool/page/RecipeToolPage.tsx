@@ -20,6 +20,7 @@ import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
+import ReadinessIssuesSheet from './ReadinessIssuesSheet'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
@@ -86,6 +87,9 @@ export default function RecipeToolPage({
     setIssueFocusRequest({ issue, token: Date.now() })
     navigate(recipeToolPath(recipeId, 'editor'))
   }, [navigate, recipeId])
+  // Phones have no editor to show an issue in, so the readiness badge and "Show me" open the issue list instead.
+  const [issuesSheetOpen, setIssuesSheetOpen] = useState(false)
+  const openIssuesSheet = useCallback(() => setIssuesSheetOpen(true), [])
 
   // A step picked on the Recipe Process page: the editor opens on it (selected and centred).
   const [stepFocusRequest, setStepFocusRequest] = useState<{ processId: number; nodeId: string; token: number } | null>(null)
@@ -298,7 +302,7 @@ export default function RecipeToolPage({
             ? (ensureReady) => onOrderRecipe({ recipeId: recipe.id, recipeName: recipe.name, servings: recipe.nutrition?.servings, ensureReady })
             : undefined}
           ordering={orderingRecipeId === recipe.id}
-          onShowIssue={isOwner ? showIssue : undefined}
+          onShowIssue={isOwner ? (editorUnsupported ? openIssuesSheet : showIssue) : undefined}
           onEditDetails={isOwner ? () => setEditingDetails(true) : undefined}
           onToggleVisibility={isOwner ? (blockers) => void toggleVisibility(blockers) : undefined}
           onShare={share}
@@ -359,9 +363,12 @@ export default function RecipeToolPage({
             isOwner={isOwner}
             addToMyRecipes={addToMyRecipes}
             onNutritionSaved={handleNutritionSaved}
-            onOpenStep={openStep}
+            onOpenStep={editorUnsupported ? undefined : openStep}
+            editorAvailable={!editorUnsupported}
           />
         )}
+
+        {issuesSheetOpen && <ReadinessIssuesSheet onClose={() => setIssuesSheetOpen(false)} />}
       </div>
     </RecipeSessionProvider>
   )

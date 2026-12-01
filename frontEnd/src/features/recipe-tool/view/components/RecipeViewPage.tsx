@@ -27,6 +27,8 @@ type RecipeViewPageProps = {
   onNutritionSaved: (nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => void
   /** Opens one step in the editor (owners only). */
   onOpenStep?: (processId: number, nodeId: string) => void
+  /** False on phones: the editor needs a tablet or computer, so links into it are left out. */
+  editorAvailable?: boolean
 }
 
 const ANCHORS = {
@@ -42,7 +44,9 @@ const ANCHORS = {
  * recipe session the Recipe Editor edits (see buildRecipePresentation), so it always reflects the
  * editor's latest content, including edits that haven't been saved yet.
  */
-export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep }: RecipeViewPageProps) {
+export default function RecipeViewPage({
+  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true,
+}: RecipeViewPageProps) {
   const session = useRecipeSession()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
 
@@ -91,7 +95,7 @@ export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutr
         )}
 
         <div className="rp-page-actions">
-          {isOwner && (
+          {isOwner && editorAvailable && (
             <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')} title="Open this recipe in the Recipe Editor">
               <span aria-hidden>✏️</span> Edit recipe
             </Link>
@@ -142,9 +146,9 @@ export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutr
             <div className="rp-empty-card">
               <span className="rp-empty-card-icon" aria-hidden>📝</span>
               This recipe doesn't have any steps yet.
-              {isOwner && (
-                <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
-              )}
+              {isOwner && (editorAvailable
+                ? <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
+                : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}
             </div>
           )}
         </section>

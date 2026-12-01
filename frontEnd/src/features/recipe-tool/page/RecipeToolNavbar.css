@@ -506,3 +506,13 @@
     height: 44px;
   }
 }
+
+/* ---------- Phones: the recipe is a full-screen page ----------
+   The Recipe Tool's own bar has Back and the recipe's actions, so the kitchen navbar and footer step aside on every tab
+   (the bottom tab bar is already hidden here, see kitchenSections.isFullScreenFlow). */
+@media (max-width: 640px) {
+  .kitchen-page:has(.flow-canvas-container) .kitchen-navbar,
+  .kitchen-page:has(.flow-canvas-container) .kitchen-body > .app-footer {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { recipeToolPath } from '../recipeToolRoutes'
+import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import { activeJobsKey, parseActiveJobsKey, summarizeActiveJobs, type ActiveJobInfo } from './activeJobsSummary'
 import { isTrackedJobActive } from './jobTracker'
 import { useJobTracker } from './useJobTracker'
@@ -12,6 +13,8 @@ import './AiJobIndicator.css'
  */
 export default function AiJobIndicator() {
   const tracker = useJobTracker()
+  // Phones have no editor, so the pill opens the recipe itself (the Recipe Process).
+  const editorUnsupported = useRecipeEditorUnsupported()
   // The snapshot is a string, so it only changes (and re-renders) when the summary would.
   const getKey = useCallback(() => activeJobsKey(
     tracker.all().filter(isTrackedJobActive).map((tracked): ActiveJobInfo => ({
@@ -26,9 +29,11 @@ export default function AiJobIndicator() {
   if (summary.count === 0 || summary.recipeId == null) return null
   return (
     <Link
-      to={recipeToolPath(summary.recipeId, 'editor')}
+      to={recipeToolPath(summary.recipeId, editorUnsupported ? 'process' : 'editor')}
       className={`ai-job-indicator${summary.needsReview ? ' needs-review' : ''}`}
-      title={summary.needsReview ? 'Open the recipe to review the AI draft' : 'Open the recipe the AI is working on'}
+      title={summary.needsReview
+        ? (editorUnsupported ? 'The AI draft is ready to review on a tablet or computer' : 'Open the recipe to review the AI draft')
+        : 'Open the recipe the AI is working on'}
       aria-live="polite"
     >
       <span className="ai-job-indicator-dot" aria-hidden="true" />

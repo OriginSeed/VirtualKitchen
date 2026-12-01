@@ -46,3 +46,49 @@ export const kitchenAreaOf = (pathname: string): KitchenArea => {
   if (pathname.startsWith(`${KITCHEN_BASE}/settings`)) return 'settings'
   return 'kitchen'
 }
+
+/*
+ * Phone navigation: a bottom tab bar replaces the navbar's area links (see docs/mobile/MOBILE_UX_ARCHITECTURE.md).
+ * "me" is not a page: it opens the account sheet.
+ */
+export type MobileTab = 'home' | 'recipes' | 'create' | 'kitchen' | 'me'
+
+export interface MobileTabItem {
+  tab: MobileTab
+  label: string
+  icon: string
+  /** Where the tab goes; absent for "me", which opens a sheet instead. */
+  to?: string
+}
+
+export const MOBILE_TABS: MobileTabItem[] = [
+  { tab: 'home', label: 'Home', icon: '🏠', to: KITCHEN_BASE },
+  { tab: 'recipes', label: 'Recipes', icon: '📖', to: `${KITCHEN_BASE}/recipes` },
+  { tab: 'create', label: 'Create', icon: '+', to: `${KITCHEN_BASE}/recipes?create=1` },
+  { tab: 'kitchen', label: 'Kitchen', icon: '🥕', to: `${KITCHEN_BASE}/ingredients` },
+  { tab: 'me', label: 'Me', icon: '👤' },
+]
+
+const isUnder = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`)
+
+/** Which tab a signed-in address belongs to, or null when none should be highlighted. */
+export const mobileTabOf = (pathname: string, search = ''): MobileTab | null => {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  if (path === KITCHEN_BASE) return 'home'
+  if (isUnder(path, `${KITCHEN_BASE}/recipes`)) {
+    return new URLSearchParams(search).get('create') === '1' ? 'create' : 'recipes'
+  }
+  if (isUnder(path, `${KITCHEN_BASE}/discover`)) return 'recipes'
+  if (['ingredients', 'equipment', 'shop', 'orders'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) {
+    return 'kitchen'
+  }
+  if (['settings', 'credits', 'admin'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) return 'me'
+  return null
+}
+
+/**
+ * Full-screen flows with their own header and back button (the recipe tool, recipe orders): the phone tab bar
+ * is hidden there so the flow gets the whole screen.
+ */
+export const isFullScreenFlow = (pathname: string) =>
+  /^\/kitchen\/recipes\/[^/]+\/tool(\/|$)/.test(pathname) || isUnder(pathname, `${KITCHEN_BASE}/recipe-orders`)

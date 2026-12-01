@@ -502,11 +502,6 @@
   color: var(--flow-accent-strong);
 }
 
-/* The main navigation inside the menu is for phones only (see the 650px rule). */
-.profile-menu-mobile-nav {
-  display: none;
-}
-
 .profile-menu-item:disabled {
   cursor: default;
   opacity: 0.55;
@@ -622,8 +617,9 @@
   }
 }
 
-/* Phones: the area links move into the account menu so the bar keeps room for its actions. */
-@media (max-width: 650px) {
+/* Phones: the bottom tab bar (MobileTabBar) takes over navigation and "+ New recipe" (its Create tab), so the
+   bar keeps the brand, background-AI status, cart, theme and account. */
+@media (max-width: 640px) {
   .kitchen-navbar {
     grid-template-columns: auto 1fr;
     min-height: 60px;
@@ -638,8 +634,8 @@
     gap: 6px;
   }
 
-  .profile-menu-mobile-nav {
-    display: block;
+  .navbar-new-recipe {
+    display: none;
   }
 
   .profile-menu {

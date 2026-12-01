@@ -90,8 +90,19 @@ The navbar has the areas (My Kitchen, Discover, Admin for admins), then "+ New r
 the background-AI indicator, the cart (`/kitchen/shop?cart=open`), theme and the account menu. Old addresses
 (`/kitchen/inventory`, `?tab=global`, the removed standalone process pages) redirect.
 
-Breakpoints used across pages: 480px (phones), 768px (tablets: kitchen padding, editor note), 900px (side nav →
-tab strip), 1000px (landing menu).
+Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641–1024px, desktop above
+(`styles/responsive.css`, `shared/hooks/useViewport.ts`). Older rules also use 480px, 768px (kitchen padding),
+900px (side nav → tab strip) and 1000px (landing menu).
+
+**Phones (≤ 640px)** follow [`docs/mobile/MOBILE_UX_ARCHITECTURE.md`](../docs/mobile/MOBILE_UX_ARCHITECTURE.md):
+- `kitchen/layout/MobileTabBar` is a bottom tab bar (Home · Recipes · Create · Kitchen · Me). It replaces the
+  navbar's area links and "+ New recipe"; Me opens an account `BottomSheet`. `kitchenSections.mobileTabOf` picks
+  the active tab.
+- Full-screen flows hide the tab bar (`isFullScreenFlow`: the recipe tool, recipe orders), and on recipe pages the
+  kitchen navbar too.
+- Fixed elements near the bottom offset by `--vk-bottom-nav-height`.
+- The recipe editor isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
+  and "Show me" open `ReadinessIssuesSheet`, and the AI pill opens the Recipe Process.
 
 ## Dependency rules
 

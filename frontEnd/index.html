@@ -5,7 +5,10 @@
     <link rel="icon" type="image/png" sizes="256x256" href="/logo-round.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/logo-round.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: lets env(safe-area-inset-*) work on notched phones (tab bar, sheets, floating cart). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171a21" media="(prefers-color-scheme: dark)" />
     <title>Virtual Kitchen</title>
     <meta name="description" content="Build recipes step by step, cook them hands-free with pictures and narration, and share them with friends." />
     <meta property="og:site_name" content="Virtual Kitchen" />
