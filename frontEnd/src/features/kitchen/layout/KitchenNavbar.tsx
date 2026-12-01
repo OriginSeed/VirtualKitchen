@@ -33,14 +33,12 @@ function getInitials(name?: string) {
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase()
 }
 
-/** The menu's items that are laid out right now (the phone-only navigation is hidden on wider screens). */
+/** The menu's items, in order. */
 const visibleMenuItems = (menu: HTMLElement | null) =>
-  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []).filter((item) => item.offsetParent !== null)
+  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
 
-function ProfileMenu({ user, links, activeArea, onNavigate, onFeedback, onLogout }: {
+function ProfileMenu({ user, onNavigate, onFeedback, onLogout }: {
   user: User
-  links: AreaLink[]
-  activeArea: KitchenArea
   onNavigate: (to: string) => void
   onFeedback: () => void
   onLogout: () => void
@@ -68,26 +66,6 @@ function ProfileMenu({ user, links, activeArea, onNavigate, onFeedback, onLogout
         <div className="profile-menu-user">
           <div className="profile-menu-name">{user.name}</div>
           <div className="profile-menu-email">{user.email}</div>
-        </div>
-      </div>
-
-      {/* On phones the main navigation lives here instead of the navbar. */}
-      <div className="profile-menu-mobile-nav">
-        <div className="profile-menu-divider" />
-        <div className="profile-menu-section">
-          {links.map((link) => (
-            <button
-              key={link.area}
-              type="button"
-              role="menuitem"
-              className={`profile-menu-item${activeArea === link.area ? ' current' : ''}`}
-              aria-current={activeArea === link.area ? 'page' : undefined}
-              onClick={() => onNavigate(link.to)}
-            >
-              <span className="profile-menu-item-icon" aria-hidden="true">{link.icon}</span>
-              <span><strong>{link.label}</strong></span>
-            </button>
-          ))}
         </div>
       </div>
 
@@ -236,8 +214,6 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
         {profileOpen && (
           <ProfileMenu
             user={user}
-            links={links}
-            activeArea={activeArea}
             onNavigate={go}
             onFeedback={() => {
               setProfileOpen(false)

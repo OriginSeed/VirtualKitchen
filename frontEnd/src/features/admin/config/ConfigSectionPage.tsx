@@ -120,9 +120,11 @@ export default function ConfigSectionPage() {
   const deleteModel = async (key: string, name: string) => {
     const ok = await confirm({
       eyebrow: 'Models & Credits',
-      title: `Delete ${name}?`,
-      message: 'It stops being offered at once. A model that is a default, a fallback or a user’s choice can’t be deleted; disable it instead.',
-      confirmLabel: 'Delete',
+      title: `Remove ${name}?`,
+      message: 'It stops being used at once. It is taken out of its quality level (the next model in that level takes over; '
+        + 'a level left empty is removed), other models stop falling back to it, and users who chose it go back to their '
+        + 'level or the default.',
+      confirmLabel: 'Remove',
     })
     if (!ok) return
     setSaving(true)
@@ -131,9 +133,9 @@ export default function ConfigSectionPage() {
       setDraft({})
       section.reload()
       addedModels.reload()
-      notifySuccess(`${name} deleted`)
+      notifySuccess(`${name} removed`)
     } catch (error) {
-      notifyError(errorMessage(error, 'Could not delete the model'))
+      notifyError(errorMessage(error, 'Could not remove the model'))
     } finally {
       setSaving(false)
     }
@@ -186,7 +188,7 @@ export default function ConfigSectionPage() {
                       Edit details
                     </button>
                     <button type="button" className="aia-link" disabled={saving} onClick={() => void deleteModel(modelKey, group.name.split(' · ')[0])}>
-                      Delete
+                      Remove model
                     </button>
                   </div>
                 )}

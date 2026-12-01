@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,17 +31,57 @@ class QualityTierServiceTest {
     private RuntimeConfigService configService;
     private QualityTierService service;
     private AiModelRegistry models;
+    private QualityTierProperties properties;
 
     @BeforeEach
     void setUp() {
         models = QualityTestFixtures.models();
-        registry = new QualityTierRegistry(models, QualityTestFixtures.tierProperties());
+        properties = QualityTestFixtures.tierProperties();
+        registry = new QualityTierRegistry(models, properties);
         tierRepository = mock(QualityTierRepository.class);
         settingsRepository = mock(QualitySettingsRepository.class);
         configService = mock(RuntimeConfigService.class);
         when(settingsRepository.existsById(QualitySettings.GLOBAL)).thenReturn(true);
         when(settingsRepository.findById(QualitySettings.GLOBAL)).thenReturn(Optional.of(registry.settings()));
-        service = new QualityTierService(tierRepository, settingsRepository, registry, models, configService);
+        service = new QualityTierService(tierRepository, settingsRepository, registry, models, configService,
+                properties);
+    }
+
+    @Test
+    void raisingTheSeedVersionReplacesStoredLevels() {
+        QualityTier edited = registry.tier(AiCapability.TEXT_TO_TEXT, QualityLevel.HIGH).orElseThrow();
+        edited.setCreditCost(7);
+        when(tierRepository.count()).thenReturn(1L);
+        properties.setSeedVersion(2);
+        properties.setSpeechStepsPerCharge(0);
+        List<QualityTier> saved = new ArrayList<>();
+        when(tierRepository.saveAll(anyList())).thenAnswer(i -> {
+            saved.addAll(i.getArgument(0));
+            return saved;
+        });
+        when(tierRepository.findAll()).thenAnswer(i -> saved);
+        when(settingsRepository.save(any(QualitySettings.class))).thenAnswer(i -> {
+            when(settingsRepository.findById(QualitySettings.GLOBAL)).thenReturn(Optional.of(i.getArgument(0)));
+            return i.getArgument(0);
+        });
+
+        service.loadAtStartup();
+
+        verify(tierRepository).deleteAll();
+        assertEquals(4, registry.costFor(AiCapability.TEXT_TO_TEXT, QualityLevel.HIGH));
+        assertEquals(0, registry.speechStepsPerCharge());
+        verify(settingsRepository).save(org.mockito.ArgumentMatchers.argThat(s -> Integer.valueOf(2).equals(s.getSeedVersion())));
+    }
+
+    @Test
+    void detachingAModelPromotesTheNextOneAndRemovesEmptiedLevels() {
+        service.detachModel("t-med", 99L);
+        service.detachModel("t-high", 99L);
+
+        assertEquals(List.of("t-med-alt"),
+                registry.chainFor(AiCapability.TEXT_TO_TEXT, QualityLevel.MEDIUM).stream().map(m -> m.getKey()).toList());
+        assertTrue(registry.tier(AiCapability.TEXT_TO_TEXT, QualityLevel.HIGH).isEmpty());
+        verify(tierRepository).deleteAllById(List.of(QualityTier.idOf(AiCapability.TEXT_TO_TEXT, QualityLevel.HIGH)));
     }
 
     @Test

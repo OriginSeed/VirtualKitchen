@@ -43,6 +43,10 @@ export type RecipeIngredientLine = {
   /** "200 g", "2", "to taste" — '' when no step states an amount. */
   amount: string
   preparations: string[]
+  /** The summed amount behind `amount` (null when no step states a number), so it can be scaled for servings. */
+  quantity?: number | null
+  unit?: ActionOnIngredient['unit']
+  customUnit?: string
 }
 
 /**
@@ -100,6 +104,8 @@ export type RecipeTimelineStep = {
   readyWhen: string
   icon: string
   imageUrl?: string
+  /** How long the step takes, in seconds, when it states a duration (cook mode offers a timer for it). */
+  durationSeconds?: number
   branch?: RecipeBranchTag
   continuation?: StepContinuation
   /** Where the step lives, to open it in the editor. */
@@ -411,7 +417,8 @@ const GENERIC_MAIN_NAME = /^\s*main(\s+process)?\s*$/i
 
 const sectionAnchorId = (processId: number) => `recipe-part-${processId}`
 
-const itemAnchorId = (processId: number, nodeId: string) => `recipe-item-${processId}-${nodeId}`
+/** The DOM id of a step or check on the Recipe Process page (readiness issues scroll to it on phones). */
+export const itemAnchorId = (processId: number, nodeId: string) => `recipe-item-${processId}-${nodeId}`
 
 const sectionTitleOf = (process: Process) => {
   const name = process.name.trim()
@@ -676,6 +683,7 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
         readyWhen,
         icon: step.action ? getActionIcon(step.action) : '🍳',
         imageUrl: visualization?.imageUrl,
+        durationSeconds: Math.round(durationMinutes(step) * 60) || undefined,
         branch: branchTagFor(node.id),
         continuation,
       }
@@ -726,6 +734,9 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
     icon,
     amount: formatQuantityWithUnit(quantity, unit, customUnit),
     preparations,
+    quantity,
+    unit,
+    customUnit,
   }))
 
   return {

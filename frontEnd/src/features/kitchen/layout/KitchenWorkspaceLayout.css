@@ -132,3 +132,10 @@
     padding: 0 12px;
   }
 }
+
+/* ---------- Phones: the bottom tab bar and the Kitchen hub replace the section strip ---------- */
+@media (max-width: 640px) {
+  .kitchen-sidenav {
+    display: none;
+  }
+}

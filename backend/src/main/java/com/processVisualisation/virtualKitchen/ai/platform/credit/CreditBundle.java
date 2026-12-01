@@ -57,10 +57,13 @@ public class CreditBundle {
                 qualityLevel);
     }
 
-    /** Credits {@code requests} provider calls cost: whole charge units, rounded up. */
+    /** Credits {@code requests} provider calls cost: whole charge units, rounded up; one unit when stepsPerCharge is 0. */
     public static int creditsFor(int requests, int stepsPerCharge, int unitCost) {
         if (requests <= 0) {
             return 0;
+        }
+        if (stepsPerCharge <= 0) {
+            return unitCost;
         }
         int perCharge = Math.max(1, stepsPerCharge);
         return ((requests + perCharge - 1) / perCharge) * unitCost;

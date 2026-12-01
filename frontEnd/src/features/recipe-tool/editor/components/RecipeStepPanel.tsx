@@ -806,20 +806,29 @@ export default function RecipeStepPanel({
           </>
         )}
 
-        <div className="my-2 h-px" style={{ background: 'var(--flow-border)' }} />
-        <div className="flow-editor-section-heading">Actions</div>
-        <div className="flow-properties-actions">
-          <button className="flow-properties-action-btn flow-properties-duplicate-btn" onClick={() => onDuplicateNode?.(node.id)}>
-            📋 Duplicate
-          </button>
-          <button className="flow-properties-action-btn flow-properties-delete-btn" onClick={() => onDeleteNode?.(node.id)}>
-            🗑 Delete
-          </button>
-        </div>
+        {/* Only the actions the host supports (the step list can't delete a step inside a branch, for example). */}
+        {(onDuplicateNode || onDeleteNode) && (
+          <>
+            <div className="my-2 h-px" style={{ background: 'var(--flow-border)' }} />
+            <div className="flow-editor-section-heading">Actions</div>
+            <div className="flow-properties-actions">
+              {onDuplicateNode && (
+                <button className="flow-properties-action-btn flow-properties-duplicate-btn" onClick={() => onDuplicateNode(node.id)}>
+                  📋 Duplicate
+                </button>
+              )}
+              {onDeleteNode && (
+                <button className="flow-properties-action-btn flow-properties-delete-btn" onClick={() => onDeleteNode(node.id)}>
+                  🗑 Delete
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
       {variant === 'popup' && onSaveAndClose && (
         <div className="flow-step-popup-footer">
-          <span className="flow-step-popup-hint">Changes apply as you type · click outside to close</span>
+          <span className="flow-step-popup-hint">Changes apply as you type</span>
           <button type="button" className="flow-step-popup-save" onClick={onSaveAndClose}>Save &amp; close</button>
         </div>
       )}

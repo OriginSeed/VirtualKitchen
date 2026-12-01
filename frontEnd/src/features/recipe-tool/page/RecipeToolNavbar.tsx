@@ -107,7 +107,7 @@ export default function RecipeToolNavbar({
   const [showDetails, setShowDetails] = useState(false)
   const readinessGate = useReadinessGate(onShowIssue)
   const readiness = useRecipeReadiness()
-  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
   const isPublic = recipe.visibility === 'PUBLIC'
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()

@@ -84,3 +84,16 @@
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* Touch: a 44px tap area around the small ⋯ button, without changing how it looks. */
+@media (pointer: coarse) {
+  .action-menu-trigger {
+    position: relative;
+  }
+
+  .action-menu-trigger::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}

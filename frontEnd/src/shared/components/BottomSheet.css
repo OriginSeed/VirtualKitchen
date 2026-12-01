@@ -1,0 +1,102 @@
+/* BottomSheet: slides up from the bottom; the phone pattern for menus and short dialogs. */
+
+.vk-bottom-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--flow-overlay, rgba(15, 23, 42, 0.45));
+  animation: vk-bottom-sheet-fade 0.15s ease-out;
+}
+
+.vk-bottom-sheet {
+  width: min(100%, 560px);
+  padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: 18px 18px 0 0;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-family: var(--flow-font);
+  box-shadow: var(--flow-shadow-panel);
+  animation: vk-bottom-sheet-up 0.2s ease-out;
+}
+
+.vk-bottom-sheet-handle {
+  width: 40px;
+  height: 4px;
+  margin: 4px auto 8px;
+  border-radius: 999px;
+  background: var(--flow-border);
+}
+
+.vk-bottom-sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 10px;
+  border-bottom: 1px solid var(--flow-border);
+}
+
+.vk-bottom-sheet-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.vk-bottom-sheet-close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--flow-surface-muted);
+  color: var(--flow-text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.vk-bottom-sheet-body {
+  padding-top: 8px;
+}
+
+@keyframes vk-bottom-sheet-up {
+  from { transform: translateY(24px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes vk-bottom-sheet-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-bottom-sheet,
+  .vk-bottom-sheet-backdrop {
+    animation: none;
+  }
+}
+
+/* Wider screens: the same content as a centred dialog. */
+@media (min-width: 641px) {
+  .vk-bottom-sheet-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
+
+  .vk-bottom-sheet {
+    padding-bottom: 16px;
+    border-radius: 18px;
+  }
+
+  .vk-bottom-sheet-handle {
+    display: none;
+  }
+}
+
+/* An optional footer (BottomSheet's `footer`): stays at the bottom while the body scrolls. */
+.vk-bottom-sheet-footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--flow-border);
+}

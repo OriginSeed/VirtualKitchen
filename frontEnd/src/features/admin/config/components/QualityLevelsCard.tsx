@@ -54,7 +54,9 @@ const sameDraft = (a: TierDraft, b: TierDraft) => JSON.stringify(a) === JSON.str
 
 function costLabel(capability: ModelCapability, stepsPerCharge: number) {
   if (capability === 'TEXT_TO_IMAGE') return 'Credits per image'
-  if (capability === 'TEXT_TO_SPEECH') return `Credits per ${stepsPerCharge} step${stepsPerCharge === 1 ? '' : 's'}`
+  if (capability === 'TEXT_TO_SPEECH') {
+    return stepsPerCharge <= 0 ? 'Credits per recipe' : `Credits per ${stepsPerCharge} step${stepsPerCharge === 1 ? '' : 's'}`
+  }
   return 'Credits per request'
 }
 
@@ -348,9 +350,10 @@ export default function QualityLevelsCard() {
             ))}
             <div className="acf-field">
               <label className="acf-label" htmlFor="qlc-speech-steps">Narration steps per charge</label>
-              <input id="qlc-speech-steps" type="number" className="qlc-number" min={1} max={20} step={1}
+              <input id="qlc-speech-steps" type="number" className="qlc-number" min={0} max={20} step={1}
                 value={settings.speechStepsPerCharge} disabled={savingSettings}
                 onChange={(event) => setSettingsDraft({ ...settings, speechStepsPerCharge: event.target.value })} />
+              <small className="aia-muted acf-help">0 = one charge covers the whole recipe.</small>
             </div>
           </div>
           {settingsError && <div className="aia-alert aia-alert--bad qlc-error" role="alert">{settingsError}</div>}

@@ -50,7 +50,8 @@ public class QualityTierController {
         return switch (capability) {
             case TEXT_TO_TEXT -> "request";
             case TEXT_TO_IMAGE -> "image";
-            case TEXT_TO_SPEECH -> registry.speechStepsPerCharge() == 1 ? "step"
+            case TEXT_TO_SPEECH -> registry.speechStepsPerCharge() == 0 ? "recipe"
+                    : registry.speechStepsPerCharge() == 1 ? "step"
                     : registry.speechStepsPerCharge() + " steps";
         };
     }

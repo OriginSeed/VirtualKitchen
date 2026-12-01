@@ -8,6 +8,10 @@ import NarrationControls from './narration/NarrationControls'
 import type { NarrationPhase } from './narration/narrationPlayer'
 import { useNarrationPlayer } from './narration/useNarrationPlayer'
 import AnimatedInstruction, { type InstructionRevealMode, type ProgressSource } from './AnimatedInstruction'
+import CookTimerPanel from './CookTimerPanel'
+import { useCookTimers } from './useCookTimers'
+import { useWakeLock } from '../../../shared/hooks/useWakeLock'
+import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import './RecipeVisualizationSlideshow.css'
 import '../styles/modals.css'
 
@@ -26,6 +30,8 @@ export type SlideshowStep = {
   choices?: { key: string; label: string; detail: string; targetId: string }[]
   /** Never narrated (e.g. a check) — only used for a recipe-wide walkthrough. */
   silent?: boolean
+  /** The step's stated duration, in seconds: cook mode offers a timer for it. */
+  timerSeconds?: number
 }
 
 /** How the instruction follows the current step's narration phase (see AnimatedInstruction). */
@@ -143,6 +149,8 @@ type RecipeVisualizationSlideshowProps = {
   onClose: () => void
   /** Called once, when the last step is first shown. */
   onReachEnd?: () => void
+  /** Cook mode: keeps the screen on and offers step timers. */
+  cookMode?: boolean
 }
 
 /**
@@ -158,7 +166,12 @@ export default function RecipeVisualizationSlideshow({
   heading = '🎬 Recipe Visualization',
   onClose,
   onReachEnd,
+  cookMode = false,
 }: RecipeVisualizationSlideshowProps) {
+  // Cooking: the screen stays on, and steps with a duration get a timer that rings even on another step.
+  useWakeLock(cookMode)
+  const { notifyInfo } = useNotifications()
+  const cookTimers = useCookTimers((timer) => notifyInfo(`⏰ ${timer.label}: time's up`))
   const playerSteps = useMemo(
     () => steps.map((step) => ({
       id: step.id,
@@ -345,6 +358,20 @@ export default function RecipeVisualizationSlideshow({
                 )}
               </div>
             </div>
+
+            {cookMode && (
+              <CookTimerPanel
+                step={currentStep}
+                steps={steps}
+                timers={cookTimers.timers}
+                now={cookTimers.now}
+                onStart={cookTimers.start}
+                onPause={cookTimers.pause}
+                onResume={cookTimers.resume}
+                onClear={cookTimers.clear}
+                onGoTo={(target) => player.goTo(target)}
+              />
+            )}
 
             <div className="recipe-slideshow-controls">
               <button

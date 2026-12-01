@@ -195,3 +195,29 @@
   font-size: 12px;
   line-height: 17px;
 }
+
+/* ---------- Phones: the Order dialog slides up from the bottom (a bottom sheet) ----------
+   Thumb-reachable buttons, room for the home indicator; the body still scrolls inside. */
+@media (max-width: 640px) {
+  .order-entry-backdrop {
+    align-items: flex-end;
+    place-items: end center;
+    padding: 0;
+  }
+
+  .order-entry-dialog {
+    width: 100%;
+    max-height: calc(100vh - 2.5rem);
+    max-height: calc(100dvh - 2.5rem);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    animation: vk-phone-sheet-up 0.2s ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-entry-dialog {
+    animation: none;
+  }
+}

@@ -1,0 +1,83 @@
+/* Phones: the readiness issues list (ReadinessIssuesSheet). */
+
+.rt-issues-ready,
+.rt-issues-summary,
+.rt-issues-hint {
+  margin: 4px 4px 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.rt-issues-ready {
+  color: var(--flow-success);
+  font-weight: 700;
+}
+
+.rt-issues-hint {
+  margin-top: 12px;
+  color: var(--flow-text-muted);
+  font-size: 13px;
+}
+
+.rt-issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-issue {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--flow-warning-border);
+  border-radius: 10px;
+  background: var(--flow-warning-soft);
+  color: var(--flow-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.rt-issue.is-blocker {
+  border-color: var(--flow-danger-border);
+  background: var(--flow-danger-soft);
+}
+
+.rt-issue.is-link {
+  width: 100%;
+  min-height: 48px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rt-issue-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.rt-issue-go {
+  align-self: center;
+  color: var(--flow-accent-strong, var(--flow-accent));
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The step an issue pointed at, briefly outlined after scrolling to it. */
+.rt-issue-target {
+  border-radius: 12px;
+  outline: 3px solid var(--flow-warning);
+  outline-offset: 4px;
+  transition: outline-color 0.3s ease;
+}
+
+.rt-issues-edit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  justify-content: center;
+}

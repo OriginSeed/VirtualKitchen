@@ -20,7 +20,12 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+
+    /* Shared code with the mobile app (packages/core, see its README) */
+    "paths": {
+      "@vk/core/*": ["../packages/core/src/*"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "../packages/core/src"]
 }

@@ -1,0 +1,109 @@
+/* Phone navigation: a bottom tab bar (shown at <= 640px only) and the "Me" account sheet. */
+
+.mobile-tab-bar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  /* Fixed things near the bottom (toasts, the shop's floating cart, the consent banner) read this to sit above
+     the tab bar. Set only while the bar is on the page, so full-screen flows keep the whole height. */
+  :root:has(.mobile-tab-bar) {
+    --vk-bottom-nav-height: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* A flex item under .kitchen-body (not position: fixed), so the scrolling body ends above it by itself. */
+  .mobile-tab-bar {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: stretch;
+    min-height: 60px;
+    padding: 0 4px env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--flow-border);
+    background: var(--flow-surface);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    z-index: 50;
+  }
+}
+
+.mobile-tab {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--flow-text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-tab-icon {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.mobile-tab.active {
+  color: var(--flow-accent-strong);
+}
+
+.mobile-tab.active .mobile-tab-icon {
+  transform: translateY(-1px);
+}
+
+.mobile-tab:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
+
+/* The centre "Create" tab is the primary action: a raised round button. */
+.mobile-tab-create .mobile-tab-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary, #8b5cf6));
+  color: #fff;
+  font-size: 26px;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
+}
+
+.mobile-tab-create {
+  margin-top: -10px;
+}
+
+/* ---------- Account sheet (inside shared BottomSheet) ---------- */
+
+.mobile-sheet-user {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.mobile-sheet-user strong,
+.mobile-sheet-user small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-sheet-user small {
+  color: var(--flow-text-muted);
+}
+
+.mobile-sheet-item {
+  min-height: 52px;
+}

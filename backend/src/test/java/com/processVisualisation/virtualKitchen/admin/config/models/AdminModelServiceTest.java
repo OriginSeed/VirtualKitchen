@@ -83,6 +83,8 @@ class AdminModelServiceTest {
                 Map.of("deepInfraImageClient", mock(ImageGenerationClient.class),
                         "drawThingsImageClient", mock(ImageGenerationClient.class)));
         mongoTemplate = mock(MongoTemplate.class);
+        when(mongoTemplate.updateMulti(any(Query.class), any(org.springframework.data.mongodb.core.query.UpdateDefinition.class),
+                eq(UserAiPreferences.class))).thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(0, 0L, null));
         pricing = mock(PricingRegistry.class);
         service = new AdminModelService(repository, registry, clients, configService, mongoTemplate, pricing);
     }
@@ -147,21 +149,29 @@ class AdminModelServiceTest {
     }
 
     @Test
-    void deletingIsRefusedWhileAnotherModelFallsBackToIt() {
+    void deletingAModelOthersFallBackToClearsTheirFallback() {
         service.add(request("qwen3", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient", 1, false), ADMIN);
         service.add(new AdminModelService.ModelRequest("qwen-big", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient",
                 "Qwen/Big", "Big", ModelTier.PAID, 2, "qwen3", true, false, null, null, null, null, null), ADMIN);
 
-        assertThrows(IllegalArgumentException.class, () -> service.delete("qwen3", ADMIN));
-        assertTrue(stored.containsKey("qwen3"));
+        service.delete("qwen3", ADMIN);
+
+        assertFalse(stored.containsKey("qwen3"));
+        assertEquals(null, stored.get("qwen-big").getFallbackModelKey());
+        assertTrue(registry.find("qwen-big").isPresent());
     }
 
     @Test
-    void deletingIsRefusedWhileUsersChoseIt() {
+    void deletingAModelUsersChoseReleasesTheirChoice() {
         service.add(request("qwen3", AiCapability.TEXT_TO_TEXT, "deepInfraAiClient", 1, true), ADMIN);
-        when(mongoTemplate.count(any(Query.class), eq(UserAiPreferences.class))).thenReturn(2L);
+        when(mongoTemplate.updateMulti(any(Query.class), any(org.springframework.data.mongodb.core.query.UpdateDefinition.class),
+                eq(UserAiPreferences.class))).thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(2, 2L, null));
 
-        assertThrows(IllegalArgumentException.class, () -> service.delete("qwen3", ADMIN));
+        service.delete("qwen3", ADMIN);
+
+        assertFalse(stored.containsKey("qwen3"));
+        verify(mongoTemplate, org.mockito.Mockito.times(2)).updateMulti(any(Query.class),
+                any(org.springframework.data.mongodb.core.query.UpdateDefinition.class), eq(UserAiPreferences.class));
     }
 
     @Test
@@ -171,7 +181,7 @@ class AdminModelServiceTest {
         service.delete("qwen3", ADMIN);
 
         assertTrue(registry.find("qwen3").isEmpty());
-        verify(configService).dropOverrides(eq("models"), any(), eq(ADMIN));
+        verify(configService).dropOverrides(eq("models"), any(java.util.function.BiPredicate.class), eq(ADMIN));
         verify(configService).audit(eq("models"), eq("MODEL_DELETE"), eq(ADMIN), any(), any());
     }
 

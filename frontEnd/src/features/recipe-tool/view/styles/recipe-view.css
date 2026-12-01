@@ -1494,3 +1494,9 @@ button.rp-continuation:hover {
     transform: none;
   }
 }
+
+/* Phones: no editor link in the empty state, just where to add steps. */
+.rp-editor-hint {
+  color: var(--flow-text-muted);
+  font-size: 13px;
+}

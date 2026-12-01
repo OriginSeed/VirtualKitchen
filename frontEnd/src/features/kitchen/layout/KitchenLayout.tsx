@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
-import { Outlet, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import type { User } from '../../../types/User'
 import AppFooter from '../../../shared/components/AppFooter'
 import KitchenNavbar from './KitchenNavbar'
+import MobileTabBar from './MobileTabBar'
+import { isFullScreenFlow } from './kitchenSections'
 import './KitchenLayout.css'
 
 interface KitchenPageProps {
@@ -15,6 +17,7 @@ interface KitchenPageProps {
 /** Every signed-in page: the navbar above a scrolling body (with the footer at its end). */
 export default function KitchenLayout({ user, onLogout, navbarExtras }: KitchenPageProps) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   // Navigate before clearing auth state so the /kitchen route guard
   // doesn't win the race and redirect to /auth instead of home.
@@ -32,6 +35,9 @@ export default function KitchenLayout({ user, onLogout, navbarExtras }: KitchenP
         </main>
         <AppFooter />
       </div>
+
+      {/* Phones only (CSS); full-screen flows have their own header and back button. */}
+      {!isFullScreenFlow(pathname) && <MobileTabBar user={user} onLogout={handleLogoutAndGoHome} />}
     </div>
   )
 }

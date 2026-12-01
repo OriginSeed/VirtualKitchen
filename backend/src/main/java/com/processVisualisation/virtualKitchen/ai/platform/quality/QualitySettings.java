@@ -21,8 +21,14 @@ public class QualitySettings {
     /** The level a user's requests use until they pick one, keyed by {@code AiCapability#name()}. */
     private Map<String, QualityLevel> defaultLevels = new LinkedHashMap<>();
 
-    /** Narration steps one speech charge covers: {@code ceil(steps / stepsPerCharge) x level cost}. */
+    /**
+     * Narration steps one speech charge covers: {@code ceil(steps / stepsPerCharge) x level cost}; 0 = one charge for
+     * a whole recipe's narration.
+     */
     private int speechStepsPerCharge = 5;
+
+    /** The {@code ai.quality.seed-version} these levels were seeded from; null = 1 (stored before versions). */
+    private Integer seedVersion;
 
     private Long updatedBy;
     private LocalDateTime updatedAt;
@@ -32,6 +38,7 @@ public class QualitySettings {
         copy.setId(id);
         copy.setDefaultLevels(new LinkedHashMap<>(defaultLevels == null ? Map.of() : defaultLevels));
         copy.setSpeechStepsPerCharge(speechStepsPerCharge);
+        copy.setSeedVersion(seedVersion);
         copy.setUpdatedBy(updatedBy);
         copy.setUpdatedAt(updatedAt);
         return copy;

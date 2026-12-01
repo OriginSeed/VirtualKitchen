@@ -141,7 +141,8 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
                     >
                       <strong>{QUALITY_LABELS[level.level]}</strong>
                       <span>{levelPriceLabel(level)}</span>
-                      {level.level === defaultLevel && <em>default</em>}
+                      {/* Said on the button, not only in a hover tooltip, so touch screens see it too. */}
+                      {!level.available ? <em>unavailable</em> : level.level === defaultLevel && <em>default</em>}
                     </button>
                   )
                 })}

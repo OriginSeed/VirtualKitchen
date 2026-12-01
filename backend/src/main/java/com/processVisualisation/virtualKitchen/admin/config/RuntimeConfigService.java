@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -153,10 +154,15 @@ public class RuntimeConfigService {
 
     /** Drops the section's overrides whose key matches {@code keyFilter} (e.g. those of a deleted model). */
     public void dropOverrides(String sectionId, Predicate<String> keyFilter, Long adminId) {
+        dropOverrides(sectionId, (key, value) -> keyFilter.test(key), adminId);
+    }
+
+    /** Drops the section's overrides whose key and value match {@code filter}. */
+    public void dropOverrides(String sectionId, BiPredicate<String, String> filter, Long adminId) {
         ConfigSection section = requireAvailable(sectionId);
         Map<String, String> current = storedOverrides(section);
         Map<String, String> next = new LinkedHashMap<>(current);
-        next.keySet().removeIf(keyFilter);
+        next.entrySet().removeIf(entry -> filter.test(entry.getKey(), entry.getValue()));
         if (next.size() != current.size()) {
             save(section, next, adminId);
         }

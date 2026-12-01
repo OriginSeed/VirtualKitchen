@@ -38,6 +38,7 @@ import { runModelsFor, taskRunModelCapabilities, useRunModelChoices } from '../m
 import { ModelChoiceDialog, RunModelSelects } from './RunModelPicker'
 import ExistingAssetsChoice from './ExistingAssetsChoice'
 import '../../styles/modals.css'
+import { useRecipeEditorUnsupported } from '../../../../shared/hooks/useViewport'
 import { INPUT_LIMITS } from '../../../../shared/inputLimits'
 import CharCounter from '../../../../shared/components/CharCounter'
 
@@ -479,6 +480,8 @@ function ApprovalCard({ recipeId, workflow, processSummary, ai, onReview }: {
   ai: ReturnType<typeof useRecipeAiWorkflow>
   onReview: () => void
 }) {
+  // Phones review the draft as the Recipe Process list (the editor needs a tablet or computer).
+  const reviewInList = useRecipeEditorUnsupported()
   const downstream = workflow.selectedTasks.filter((task) => task !== 'PROCESS')
   const generated = workflow.selectedTasks.includes('PROCESS')
   // The generated process must be in the editor (and so in what gets saved) before it can be approved.
@@ -560,11 +563,11 @@ function ApprovalCard({ recipeId, workflow, processSummary, ai, onReview }: {
 
       {downstream.length > 0 && ready && <EstimatePanel estimate={estimate} failed={estimateFailed} title="Approving will use about" />}
 
-      {!ready && <div style={subtleText}>Loading the generated recipe process into the editor…</div>}
+      {!ready && <div style={subtleText}>Loading the generated recipe process into your recipe…</div>}
       {ai.error && <div className="recipe-builder-status recipe-builder-status-error" role="alert">{ai.error}</div>}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" onClick={onReview} style={secondaryButton}>Review &amp; Edit</button>
+        <button type="button" onClick={onReview} style={secondaryButton}>{reviewInList ? 'Review the steps' : 'Review & Edit'}</button>
         <button type="button" onClick={() => void ai.approve(downstream.length > 0 ? approvalModelKeys : undefined, downstream.length > 0 ? overwrite : undefined)} disabled={busy || !ready} style={primaryButton(busy, !ready)}>
           {busy ? 'Saving & approving…' : downstream.length === 0 ? 'Approve' : 'Approve & Continue'}
         </button>

@@ -147,5 +147,8 @@ class CreditBundleServiceTest {
         assertEquals(2, CreditBundle.creditsFor(5, 5, 2));
         assertEquals(4, CreditBundle.creditsFor(6, 5, 2));
         assertEquals(12, CreditBundle.creditsFor(12, 1, 1));
+        // 0 steps per charge: one charge covers the whole recipe.
+        assertEquals(1, CreditBundle.creditsFor(40, 0, 1));
+        assertEquals(0, CreditBundle.creditsFor(0, 0, 1));
     }
 }

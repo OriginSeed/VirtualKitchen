@@ -136,7 +136,9 @@ public class RecipeAiWorkflowEstimator {
                 case NARRATION -> {
                     int unitCost = creditCost(userId, AiCapability.TEXT_TO_SPEECH);
                     int perCharge = speechStepsPerCharge(userId);
-                    String basis = perCharge == 1
+                    String basis = perCharge <= 0
+                            ? credits(unitCost) + " for the whole recipe"
+                            : perCharge == 1
                             ? range(steps.minNarrationSteps(), steps.maxNarrationSteps()) + " × " + credits(unitCost)
                             : range(steps.minNarrationSteps(), steps.maxNarrationSteps()) + ", " + credits(unitCost)
                                     + " per " + perCharge + " steps";

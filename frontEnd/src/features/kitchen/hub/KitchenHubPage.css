@@ -1,0 +1,89 @@
+/* The phone "Kitchen" tab: grouped rows linking to the pantry, shop, cart and orders. */
+
+.kitchen-hub-group {
+  margin-top: 20px;
+}
+
+.kitchen-hub-heading {
+  margin: 0 4px 8px;
+  color: var(--flow-text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kitchen-hub-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md, 0.75rem);
+  background: var(--flow-surface);
+  list-style: none;
+}
+
+.kitchen-hub-list li + li {
+  border-top: 1px solid var(--flow-border);
+}
+
+.kitchen-hub-row {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  color: var(--flow-text);
+  text-decoration: none;
+}
+
+.kitchen-hub-row:active,
+.kitchen-hub-row:focus-visible {
+  outline: none;
+  background: var(--flow-surface-muted);
+}
+
+@media (hover: hover) {
+  .kitchen-hub-row:hover {
+    background: var(--flow-surface-muted);
+  }
+}
+
+.kitchen-hub-icon {
+  display: flex;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--flow-surface-muted);
+  font-size: 18px;
+}
+
+.kitchen-hub-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.kitchen-hub-text strong {
+  font-size: 15px;
+}
+
+.kitchen-hub-text small {
+  color: var(--flow-text-muted);
+  font-size: 13px;
+}
+
+.kitchen-hub-chevron {
+  color: var(--flow-text-subtle, var(--flow-text-muted));
+  font-size: 22px;
+}
+
+.kitchen-hub-note {
+  margin: 12px 4px 0;
+  color: var(--flow-warning);
+  font-size: 13px;
+}

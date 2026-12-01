@@ -25,7 +25,14 @@ public class QualityTierProperties {
     /** The level a user's requests use until they pick one. */
     private Map<AiCapability, QualityLevel> defaultLevel = new EnumMap<>(AiCapability.class);
 
+    /** Narration steps one speech charge covers; 0 = one charge for a whole recipe's narration. */
     private int speechStepsPerCharge = 5;
+
+    /**
+     * Raising it above the stored {@link QualitySettings#getSeedVersion()} replaces the stored levels and settings
+     * with these values at the next startup (admin edits to the levels are discarded).
+     */
+    private int seedVersion = 1;
 
     @Data
     public static class Seed {

@@ -8,6 +8,7 @@ import { errorMessage } from '../../../shared/errors'
 import { useDraft } from '../../../shared/drafts/useDraft'
 import { INPUT_LIMITS, charCount, nearLimit } from '../../../shared/inputLimits'
 import { useApiData } from '../../../shared/hooks/useApiData'
+import { useKeyboardInset } from '../../../shared/hooks/useKeyboardInset'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import AiCreditBadge from '../../recipe-tool/workflow/components/AiCreditBadge'
 import { useRunModelChoices } from '../../recipe-tool/workflow/model/runModels'
@@ -151,6 +152,8 @@ export default function AssistantDrawer({
 
   const summary = profileSummary(profile.data)
   const reply = latestReply(state)
+  // Phones: lift the panel's bottom above the on-screen keyboard so the message box stays visible (iOS).
+  const keyboardInset = useKeyboardInset()
   const title = scope === 'RECIPE' ? recipe?.name ?? 'This recipe' : 'All recipes'
   const qualityOptions = choices
     ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT, choices.models.TEXT_TO_TEXT,
@@ -158,7 +161,13 @@ export default function AssistantDrawer({
     : null
 
   return (
-    <aside className="assistant-drawer" role="dialog" aria-modal="false" aria-label="Recipe assistant">
+    <aside
+      className="assistant-drawer"
+      role="dialog"
+      aria-modal="false"
+      aria-label="Recipe assistant"
+      style={keyboardInset > 0 ? { bottom: keyboardInset } : undefined}
+    >
       <div className="assistant-header">
         <div style={{ minWidth: 0 }}>
           <div className="assistant-eyebrow">✨ Recipe assistant</div>

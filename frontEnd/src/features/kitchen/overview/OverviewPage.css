@@ -321,3 +321,12 @@ a.overview-stat:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Touch: the 22px zoom badge gets a 44px tap area (the badge itself stays small over the thumbnail). */
+@media (pointer: coarse) {
+  .overview-recipe-zoom.image-zoom-button::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
+}

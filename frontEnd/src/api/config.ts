@@ -1,15 +1,5 @@
-/**
- * API Configuration
- * Centralized configuration for all API communication
- */
+// The shared API configuration lives in packages/core (set from the Vite env in platform/webPlatform.ts).
+export * from '../../../packages/core/src/api/config.ts'
 
-export const API_CONFIG = {
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
-  timeout: 300000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-}
-
+/** Google Sign-In's web client id (the mobile app uses its own platform client ids). */
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-

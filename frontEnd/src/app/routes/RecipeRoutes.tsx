@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useRecipeEditorUnsupported } from '../../shared/hooks/useViewport'
 import { useOrderRecipeEntry } from '../../features/recipe-order'
 import {
   isRecipeToolView,
@@ -15,12 +16,14 @@ const toLibrary = <Navigate to="/kitchen/recipes" replace />
 /** Opens the editor for a just-created recipe — with AI Recipe Creation ready to run for an AI start. */
 const useOpenCreatedRecipe = () => {
   const navigate = useNavigate()
+  // Phones have no editor: a new recipe opens as its Recipe Process, where AI Recipe Creation also runs.
+  const view = useRecipeEditorUnsupported() ? 'process' : 'editor'
   return ({ recipeId, mode, recipeText }: CreatedRecipe) => {
     if (mode === 'ai' && recipeText) {
       seedAiRecipeCreation(recipeId, recipeText)
-      navigate(`${recipeToolPath(recipeId, 'editor')}?start=ai`)
+      navigate(`${recipeToolPath(recipeId, view)}?start=ai`)
     } else {
-      navigate(recipeToolPath(recipeId, 'editor'))
+      navigate(recipeToolPath(recipeId, view))
     }
   }
 }

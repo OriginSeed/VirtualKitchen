@@ -1,3 +1,5 @@
+// First: connects packages/core to the browser (API address, session token storage) before anything else runs.
+import './platform/webPlatform'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './app/App'

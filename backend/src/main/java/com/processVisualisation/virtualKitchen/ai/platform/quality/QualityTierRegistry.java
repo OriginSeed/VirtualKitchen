@@ -104,8 +104,9 @@ public class QualityTierRegistry {
         return level != null ? level : QualityLevel.LOW;
     }
 
+    /** Narration steps one speech charge covers; 0 = one charge for a whole recipe's narration. */
     public int speechStepsPerCharge() {
-        return Math.max(1, snapshot.settings().getSpeechStepsPerCharge());
+        return Math.max(0, snapshot.settings().getSpeechStepsPerCharge());
     }
 
     // ---- writes -----------------------------------------------------------------------------------------------
@@ -216,8 +217,9 @@ public class QualityTierRegistry {
                 previousCost = tier.get().getCreditCost();
             }
         }
-        if (settings.getSpeechStepsPerCharge() < 1 || settings.getSpeechStepsPerCharge() > MAX_STEPS_PER_CHARGE) {
-            throw new IllegalArgumentException("Narration steps per charge must be 1–" + MAX_STEPS_PER_CHARGE);
+        if (settings.getSpeechStepsPerCharge() < 0 || settings.getSpeechStepsPerCharge() > MAX_STEPS_PER_CHARGE) {
+            throw new IllegalArgumentException("Narration steps per charge must be 0 (whole recipe) –"
+                    + MAX_STEPS_PER_CHARGE);
         }
         return warnings;
     }

@@ -19,7 +19,6 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -68,9 +67,17 @@ public class AdminModelService {
     /** Null in tests that don't wire quality levels: deleting then skips the "used by a level" check. */
     private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierRegistry qualityTiers;
 
+    /** Null in tests that don't wire quality levels: deleting then can't take the model out of its levels. */
+    private com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierService qualityTierService;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setQualityTiers(com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierRegistry qualityTiers) {
         this.qualityTiers = qualityTiers;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setQualityTierService(com.processVisualisation.virtualKitchen.ai.platform.quality.QualityTierService service) {
+        this.qualityTierService = service;
     }
 
     public AdminModelService(AdminModelRepository repository, AiModelRegistry registry, AiClientResolver clients,
@@ -175,45 +182,56 @@ public class AdminModelService {
     }
 
     /**
-     * Deletes an added model.
+     * Removes an added model and everything that points at it: it is taken out of its quality levels, other models
+     * stop falling back to it, a default override naming it is dropped (the configured default applies again), and
+     * users who had chosen it go back to their level / the default.
      *
-     * @throws IllegalArgumentException while it is a default, another model's fallback, or a user's saved choice
+     * @throws IllegalArgumentException when the configured (not overridden) default model is this one, or taking it
+     *         out of its quality level would leave the levels inconsistent; nothing is removed then
      */
     public void delete(String key, Long adminId) {
         AdminModel model = repository.findById(key)
                 .orElseThrow(() -> new IllegalArgumentException("'" + key + "' is not a model added from the admin panel"));
-        if (key.equals(registry.defaultKeyFor(model.getCapability()))) {
-            throw new IllegalArgumentException("'" + key + "' is the default " + model.getCapability()
-                    + " model; choose another default first");
+        String capability = model.getCapability().name();
+        if (key.equals(registry.baselineDefaults().get(capability))) {
+            throw new IllegalArgumentException("'" + key + "' is the configured default " + model.getCapability()
+                    + " model; change ai.default-model." + capability + " first");
         }
-        Optional<ModelDefinition> dependent = registry.all().stream()
-                .filter(other -> key.equals(other.getFallbackModelKey()))
-                .findFirst();
-        if (dependent.isPresent()) {
-            throw new IllegalArgumentException("'" + dependent.get().getKey() + "' falls back to '" + key
-                    + "'; change its fallback first");
-        }
-        if (qualityTiers != null) {
+
+        if (qualityTierService != null) {
+            qualityTierService.detachModel(key, adminId);
+        } else if (qualityTiers != null) {
             qualityTiers.usedBy(key).ifPresent(tier -> {
                 throw new IllegalArgumentException("'" + key + "' is in quality level " + tier.getId()
                         + "; remove it from that level first");
             });
         }
-        String capability = model.getCapability().name();
-        long savedBy = mongoTemplate.count(query(new org.springframework.data.mongodb.core.query.Criteria().orOperator(
-                        where("modelKeys." + capability).is(key), where("adminModelKeys." + capability).is(key))),
-                UserAiPreferences.class);
-        if (savedBy > 0) {
-            throw new IllegalArgumentException(savedBy + " user(s) chose '" + key
-                    + "'; disable it or stop offering it to users instead, so their requests move to the default");
+
+        // Its own settings, plus any default or fallback override that names it.
+        String overridePrefix = "model." + key + ".";
+        configService.dropOverrides(MODELS_SECTION, (overrideKey, value) -> overrideKey.startsWith(overridePrefix)
+                        || (key.equals(value) && (overrideKey.startsWith("default.") || overrideKey.endsWith(".fallback"))),
+                adminId);
+        for (AdminModel other : repository.findAll()) {
+            if (key.equals(other.getFallbackModelKey())) {
+                other.setFallbackModelKey(null);
+                other.setUpdatedAt(LocalDateTime.now());
+                repository.save(other);
+            }
+        }
+        long released = 0;
+        for (String field : List.of("modelKeys." + capability, "adminModelKeys." + capability)) {
+            released += mongoTemplate.updateMulti(query(where(field).is(key)),
+                    new org.springframework.data.mongodb.core.query.Update().unset(field),
+                    UserAiPreferences.class).getModifiedCount();
         }
 
-        String overridePrefix = "model." + key + ".";
-        configService.dropOverrides(MODELS_SECTION, overrideKey -> overrideKey.startsWith(overridePrefix), adminId);
         repository.deleteById(key);
         configService.reapply(MODELS_SECTION);
-        configService.audit(MODELS_SECTION, "MODEL_DELETE", adminId, describe(model), Map.of());
-        log.info("event=ai_model_removed modelKey={} capability={} adminId={}", key, model.getCapability(), adminId);
+        configService.audit(MODELS_SECTION, "MODEL_DELETE", adminId, describe(model),
+                Map.of("usersReleased", String.valueOf(released)));
+        log.info("event=ai_model_removed modelKey={} capability={} usersReleased={} adminId={}",
+                key, model.getCapability(), released, adminId);
     }
 
     /** Provider beans that can serve {@code capability} with a model id of the admin's choosing. */

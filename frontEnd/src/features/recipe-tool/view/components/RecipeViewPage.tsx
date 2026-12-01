@@ -27,6 +27,10 @@ type RecipeViewPageProps = {
   onNutritionSaved: (nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => void
   /** Opens one step in the editor (owners only). */
   onOpenStep?: (processId: number, nodeId: string) => void
+  /** False on phones: the editor needs a tablet or computer, so links into it are left out. */
+  editorAvailable?: boolean
+  /** Phones: opens the step-list editor (offered where the editor links would be). */
+  onEditSteps?: () => void
 }
 
 const ANCHORS = {
@@ -42,9 +46,11 @@ const ANCHORS = {
  * recipe session the Recipe Editor edits (see buildRecipePresentation), so it always reflects the
  * editor's latest content, including edits that haven't been saved yet.
  */
-export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep }: RecipeViewPageProps) {
+export default function RecipeViewPage({
+  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true, onEditSteps,
+}: RecipeViewPageProps) {
   const session = useRecipeSession()
-  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC' })
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
 
   // `session` changes identity on every process edit (its `version` bumps), which is exactly
   // when this needs re-deriving.
@@ -91,10 +97,15 @@ export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutr
         )}
 
         <div className="rp-page-actions">
-          {isOwner && (
+          {isOwner && editorAvailable && (
             <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')} title="Open this recipe in the Recipe Editor">
               <span aria-hidden>✏️</span> Edit recipe
             </Link>
+          )}
+          {isOwner && !editorAvailable && onEditSteps && (
+            <button type="button" className="rp-button" onClick={onEditSteps}>
+              <span aria-hidden>✏️</span> Edit steps
+            </button>
           )}
           <button type="button" className="rp-button rp-button-ghost" onClick={() => window.print()} title="Print this recipe">
             <span aria-hidden>🖨️</span> Print
@@ -142,9 +153,11 @@ export default function RecipeViewPage({ recipe, isOwner, addToMyRecipes, onNutr
             <div className="rp-empty-card">
               <span className="rp-empty-card-icon" aria-hidden>📝</span>
               This recipe doesn't have any steps yet.
-              {isOwner && (
-                <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
-              )}
+              {isOwner && (editorAvailable
+                ? <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
+                : onEditSteps
+                  ? <button type="button" className="rp-button" onClick={onEditSteps}>✏️ Add steps</button>
+                  : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}
             </div>
           )}
         </section>
