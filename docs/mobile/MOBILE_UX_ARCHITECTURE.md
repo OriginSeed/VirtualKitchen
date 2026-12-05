@@ -125,6 +125,13 @@ Process page, a status bar offers "Approve…", and the approval card (models, k
 same `useRecipeAiWorkflow.approve` (save, then approve the saved revision). Editing the draft inline arrives with the
 step-list editor (Phase 4).
 
+AI on an existing recipe (phones): `page/PhoneAiMenu` is the editor's "✨ AI" menu as a bottom sheet (Create Flow from
+Text, Visualize, Narration, Do Everything, View Visuals, AI credits). It sits with the Recipe Process actions and in the
+Edit steps header, and its button shows the running workflow's badge. `page/PhoneAiStatusBar` (writing, waiting for
+approval, adding pictures and narration, needs attention, drawing visuals) shows on the Recipe Process and inside Edit
+steps. A recipe with no steps also offers "Describe it for AI". "Edit Process with AI" stays canvas-only; Ask AI covers
+changes on phones.
+
 ### 4.4 Step-list editor (phones; desktop keeps the canvas) — Phase 4 ✅ (web)
 - **Opened from:** "✏️ Edit steps" on the Recipe Process page, "✏️ Add steps" in its empty state, and "Fix in Edit
   steps" in the readiness sheet (`page/StepListEditor`). Only while the canvas isn't mounted: both edit the same

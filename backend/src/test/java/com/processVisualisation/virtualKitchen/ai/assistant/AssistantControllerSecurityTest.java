@@ -87,6 +87,21 @@ class AssistantControllerSecurityTest {
     }
 
     @Test
+    void creatorPreferences_areValidatedBeforeAnyAiCall() throws Exception {
+        mockMvc.perform(post("/api/v1/assistant/threads/messages").with(user(7L)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"scope\":\"CREATE\",\"text\":\"Biryani\",\"preferences\":{\"servings\":0}}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(runModelChoices, assistantService);
+
+        AssistantThread thread = new AssistantThread();
+        thread.setScope(AssistantScope.CREATE);
+        when(assistantService.thread(7L, AssistantScope.CREATE, null)).thenReturn(thread);
+        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "CREATE").with(user(7L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scope").value("CREATE"));
+    }
+
+    @Test
     void healthProfile_isTheCallersOwn() throws Exception {
         UserHealthProfile profile = new UserHealthProfile();
         profile.setUserId(7L);

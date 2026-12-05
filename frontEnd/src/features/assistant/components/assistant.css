@@ -26,6 +26,41 @@
   .assistant-drawer { animation: none; }
 }
 
+/* Left-edge handle: drag to widen the panel (desktop only; it never gets narrower than the default). */
+.assistant-resize-handle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.assistant-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 3px;
+  height: 44px;
+  border-radius: 3px;
+  background: var(--flow-border-strong);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s, background 0.15s, height 0.15s;
+}
+
+.assistant-drawer:hover .assistant-resize-handle::after { opacity: 0.7; }
+.assistant-resize-handle:hover::after,
+.assistant-resize-handle:focus-visible::after,
+.assistant-drawer.is-resizing .assistant-resize-handle::after { height: 100%; background: var(--flow-accent); opacity: 1; }
+.assistant-resize-handle:focus-visible { outline: none; }
+
+/* While dragging: no text selection or animation, and the resize cursor everywhere. */
+.assistant-drawer.is-resizing { animation: none; user-select: none; cursor: ew-resize; }
+
 .assistant-header {
   display: flex;
   align-items: flex-start;
@@ -424,4 +459,296 @@
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+/* AI kitchen assistant: mode tabs */
+.assistant-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--flow-border);
+}
+
+.assistant-tab {
+  flex: 1;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--flow-text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assistant-tab:hover:not(:disabled) { color: var(--flow-text); }
+.assistant-tab:disabled { opacity: 0.6; cursor: default; }
+.assistant-tab.is-active { border-bottom-color: var(--flow-accent); color: var(--flow-accent-strong); }
+
+.assistant-launch-short { display: none; }
+
+/* Off-topic replies: a calm info bubble */
+.assistant-bubble.is-off-topic {
+  border-color: var(--flow-info-border);
+  background: var(--flow-info-soft);
+}
+
+.assistant-off-topic-label {
+  margin-bottom: 4px;
+  color: var(--flow-info);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Recipe creator: ideas */
+.creator-ideas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.creator-idea {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-sm);
+  background: var(--flow-surface);
+}
+
+.creator-idea-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.creator-idea-title { font-size: 13px; font-weight: 800; }
+
+.creator-idea-source {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.creator-idea-source.is-existing { background: var(--flow-success-soft); color: var(--flow-success-strong); }
+.creator-idea-source.is-classic { background: var(--flow-surface-muted); color: var(--flow-text-muted); }
+.creator-idea-source.is-new { background: var(--flow-magic-soft); color: var(--flow-magic); }
+
+.creator-idea-summary { font-size: 12.5px; }
+.creator-idea-why { color: var(--flow-success-strong); font-size: 11.5px; font-weight: 600; }
+
+.creator-idea-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Recipe creator: the draft */
+.creator-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-surface);
+}
+
+.creator-draft.is-latest { border-color: var(--flow-accent-soft-border); box-shadow: var(--flow-shadow-card); }
+
+.creator-draft.is-collapsed {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.creator-draft-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.creator-draft-title { font-size: 14px; font-weight: 800; }
+.creator-draft.is-collapsed .creator-draft-title { font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.creator-draft-meta { color: var(--flow-text-muted); font-size: 11.5px; font-weight: 600; }
+
+.creator-draft-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--flow-surface-muted);
+  color: var(--flow-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.creator-draft-collapse {
+  border: 0;
+  background: none;
+  color: var(--flow-text-muted);
+  cursor: pointer;
+}
+
+.creator-draft-description { margin: 0; color: var(--flow-text-muted); font-size: 12.5px; }
+
+.creator-draft-ingredients,
+.creator-draft-steps,
+.creator-draft-tips {
+  margin: 0 0 4px !important;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+
+.creator-draft-steps li { margin: 4px 0; }
+.creator-draft-ingredients li.is-have { color: var(--flow-success-strong); }
+
+.creator-have-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--flow-success-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.creator-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Recipe creator: options panel above the message box */
+.creator-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.creator-options-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.creator-options-toggle,
+.creator-options-clear {
+  border: 0;
+  background: none;
+  color: var(--flow-accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.creator-options-toggle { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.creator-options-caret { color: var(--flow-text-muted); }
+.creator-options-clear { color: var(--flow-text-muted); }
+
+.creator-options-summary {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.creator-options-summary::-webkit-scrollbar { display: none; }
+
+.creator-summary-chip {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--flow-accent-soft);
+  color: var(--flow-accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.creator-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-surface-muted);
+}
+
+.creator-option-group { display: flex; flex-direction: column; gap: 4px; }
+.creator-option-row { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+
+.creator-option-label {
+  color: var(--flow-text-muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.creator-option-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.creator-option-chips .assistant-chip { font-size: 11px; padding: 4px 9px; }
+
+.creator-inline-input { display: flex; gap: 6px; }
+
+.creator-inline-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-sm);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.creator-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.creator-stepper span { min-width: 28px; text-align: center; }
+
+.creator-stepper button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--flow-border);
+  border-radius: 50%;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.creator-stepper button:disabled { opacity: 0.4; cursor: default; }
+
+@media (max-width: 640px) {
+  .assistant-launch-full { display: none; }
+  .assistant-launch-short { display: inline; }
+  .assistant-tab { min-height: 44px; }
+  .creator-inline-input input { font-size: 16px; }
+  .creator-options-body { max-height: 45vh; }
 }

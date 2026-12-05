@@ -9,6 +9,7 @@ import { useApiData } from '../../../shared/hooks/useApiData'
 import { OrderStatusBadge, OrderThumb, recipeOrderPath } from '../../recipe-order'
 import { ImageZoomButton } from '../../../shared/components/image-viewer/ZoomableImage'
 import CatalogItemImage from '../components/CatalogItemImage'
+import KitchenAssistantButton from '../../recipes/components/KitchenAssistantButton'
 import { firstName, greetingFor, pantrySummary, recentOrders, recentRecipes } from './overviewSummary'
 import './OverviewPage.css'
 
@@ -133,6 +134,7 @@ export default function OverviewPage({ userId, userName, kitchenId, onOpenRecipe
         subtitle="Pick up where you left off, or start something new."
         actions={
           <>
+            <KitchenAssistantButton onOpenRecipe={onOpenRecipe} />
             <Link className="vk-btn vk-btn-primary" to="/kitchen/recipes?create=1">+ New recipe</Link>
             <Link className="vk-btn vk-btn-secondary" to="/kitchen/discover">Discover recipes</Link>
           </>

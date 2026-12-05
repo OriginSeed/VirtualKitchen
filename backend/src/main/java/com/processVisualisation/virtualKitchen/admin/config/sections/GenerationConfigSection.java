@@ -64,6 +64,7 @@ public class GenerationConfigSection implements ConfigSection {
         sites.put("storyboardPrompt", "Storyboard image prompt");
         sites.put("chat", "AI chat");
         sites.put("assistant", "Recipe assistant chat");
+        sites.put("recipeCreator", "Recipe creator chat");
         sites.forEach((site, label) -> {
             Call live = call(site);
             baseCalls.put(site, new Call(live.getTemperature(), live.getMaxTokens()));
@@ -167,6 +168,7 @@ public class GenerationConfigSection implements ConfigSection {
             case "storyboardPrompt" -> params.getStoryboardPrompt();
             case "chat" -> params.getChat();
             case "assistant" -> params.getAssistant();
+            case "recipeCreator" -> params.getRecipeCreator();
             default -> throw new IllegalArgumentException("Unknown call site " + site);
         };
     }

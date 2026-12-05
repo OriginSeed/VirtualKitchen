@@ -18,7 +18,7 @@ import RecipeToolbar from './components/RecipeToolbar'
 import { searchRecipes, sortRecipes, type RecipeSort } from './recipeListing'
 import { useRecipeLibrary, type RecipeScope } from './useRecipeLibrary'
 import { INPUT_LIMITS } from '../../shared/inputLimits'
-import AssistantDrawer from '../assistant/components/AssistantDrawer'
+import KitchenAssistantButton from './components/KitchenAssistantButton'
 
 export type CreatedRecipe = {
   recipeId: number
@@ -93,11 +93,17 @@ export default function RecipeLibraryPage({
   const [visibilityRecipe, setVisibilityRecipe] = useState<Recipe | null>(null)
   const [visibilityLoading, setVisibilityLoading] = useState(false)
   const [addingRecipeId, setAddingRecipeId] = useState<number | null>(null)
-  const [assistantOpen, setAssistantOpen] = useState(false)
 
   const openCreateModal = () => {
     setCreateError(null)
     setCreateModalOpen(true)
+  }
+
+  // "Create this recipe" in the AI kitchen assistant, on My Recipes: the create dialog opens prefilled for AI.
+  const createFromAssistant = (next: CreateRecipeDraft) => {
+    createDraft.setValue(next)
+    setRecipeFile(null)
+    openCreateModal()
   }
 
   const source = scope === 'mine' ? library.recipes : library.globalRecipes
@@ -228,11 +234,9 @@ export default function RecipeLibraryPage({
         subtitle={copy.subtitle}
         actions={(
           <>
-            <button type="button" className="vk-btn vk-btn-secondary assistant-launch" onClick={() => setAssistantOpen((open) => !open)}
-              aria-pressed={assistantOpen}
-              title="Ask AI about your recipes and the public ones: healthy picks, high-protein ideas, meal plans">
-              ✨ Ask AI
-            </button>
+            <KitchenAssistantButton onOpenRecipe={onOpenRecipe}
+              onCreateHere={scope === 'mine' ? createFromAssistant : undefined}
+              currentCreateDraft={scope === 'mine' ? createDraft.value : undefined} />
             {scope === 'mine' ? (
               <>
                 <Link className="vk-btn vk-btn-secondary" to="/kitchen/discover">🌍 Discover</Link>
@@ -247,9 +251,6 @@ export default function RecipeLibraryPage({
         )}
       />
 
-      {assistantOpen && (
-        <AssistantDrawer scope="GLOBAL" onClose={() => setAssistantOpen(false)} onOpenRecipe={onOpenRecipe} />
-      )}
 
       <RecipeToolbar
         search={search}

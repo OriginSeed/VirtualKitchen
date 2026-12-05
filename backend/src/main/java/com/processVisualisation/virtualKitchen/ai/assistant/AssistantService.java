@@ -55,6 +55,7 @@ public class AssistantService {
     private final RecipeChatContextService recipeContext;
     private final RecipeCatalogDigestService catalog;
     private final AssistantPromptBuilder prompts;
+    private final RecipeCreatorPromptBuilder creatorPrompts;
     private final AiRequestQueueService queue;
     private final AiClientResolver clientResolver;
     private final AiJsonResponseSupport responseSupport;
@@ -65,7 +66,7 @@ public class AssistantService {
     public AssistantService(AssistantThreadRepository threads, RecipeTemplateRepository recipes,
                             HealthProfileService healthProfiles, RecipeChatContextService recipeContext,
                             RecipeCatalogDigestService catalog, AssistantPromptBuilder prompts,
-                            AiRequestQueueService queue, AiClientResolver clientResolver,
+                            RecipeCreatorPromptBuilder creatorPrompts, AiRequestQueueService queue, AiClientResolver clientResolver,
                             AiJsonResponseSupport responseSupport) {
         this.threads = threads;
         this.recipes = recipes;
@@ -73,6 +74,7 @@ public class AssistantService {
         this.recipeContext = recipeContext;
         this.catalog = catalog;
         this.prompts = prompts;
+        this.creatorPrompts = creatorPrompts;
         this.queue = queue;
         this.clientResolver = clientResolver;
         this.responseSupport = responseSupport;
@@ -99,16 +101,25 @@ public class AssistantService {
         threads.deleteByUserIdAndScopeAndRecipeId(userId, scope, threadRecipeId(scope, recipeId));
     }
 
+    public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
+                         String clientMessageId) {
+        return send(userId, scope, recipeId, text, focus, null, clientMessageId);
+    }
+
     /**
      * @param focus           one-off focus chips such as "Low sodium" (may be null)
+     * @param preferences     the recipe creator's options ({@link AssistantScope#CREATE} only; may be null)
      * @param clientMessageId the client's id for this message, used as the AI request's idempotency key
      * @return the saved user message and the assistant's reply
      */
     public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
-                         String clientMessageId) {
+                         CreatorPreferences preferences, String clientMessageId) {
         if (!StringUtils.hasText(text)) throw new IllegalArgumentException("Type a message first");
         Long key = threadRecipeId(scope, recipeId);
         List<String> cleanFocus = cleanFocus(focus);
+        if (scope == AssistantScope.CREATE && preferences != null) {
+            for (String label : preferences.labels()) if (!cleanFocus.contains(label)) cleanFocus.add(label);
+        }
 
         String context;
         Map<Long, RecipeCatalogDigestService.Candidate> candidates = Map.of();
@@ -127,7 +138,9 @@ public class AssistantService {
 
         AssistantThread thread = threads.findByUserIdAndScopeAndRecipeId(userId, scope, key)
                 .orElseGet(() -> newThread(userId, scope, key));
-        String userPrompt = prompts.userPrompt(scope, profile, cleanFocus, context, thread.getMessages(), text);
+        String userPrompt = scope == AssistantScope.CREATE
+                ? creatorPrompts.userPrompt(profile, cleanFocus, context, latestDraft(thread), thread.getMessages(), text)
+                : prompts.userPrompt(scope, profile, cleanFocus, context, thread.getMessages(), text);
 
         Map<Long, RecipeCatalogDigestService.Candidate> refs = candidates;
         AiRequestOutcome<AssistantThread.Message> outcome = queue.executeBounded(
@@ -187,29 +200,32 @@ public class AssistantService {
         if (first.result() != null) return first.result();
 
         log.warn("event=assistant_validation_failed attempt=1 willRetry=true promptVersion={} errorCount={}",
-                AssistantPromptBuilder.PROMPT_VERSION, first.errors().size());
+                promptVersion(scope), first.errors().size());
         String retryPrompt = prompts.retryPrompt(userPrompt, first.raw(), first.errors());
         Attempt second = attempt(client, modelId, scope, retryPrompt, text, candidates, true);
         if (second.result() != null) return second.result();
 
         log.warn("event=assistant_validation_failed attempt=2 willRetry=false promptVersion={} errorCount={}",
-                AssistantPromptBuilder.PROMPT_VERSION, second.errors().size());
+                promptVersion(scope), second.errors().size());
         throw new AssistantReplyException("The assistant could not answer that. Please try again.");
     }
 
     private Attempt attempt(AiClient client, String modelId, AssistantScope scope, String userPrompt, String text,
                             Map<Long, RecipeCatalogDigestService.Candidate> candidates, boolean retry) {
+        boolean create = scope == AssistantScope.CREATE;
+        AiGenerationParamsProperties.Call params = create ? generationParams.getRecipeCreator() : generationParams.getAssistant();
+        String operation = create ? "RECIPE_CREATOR_CHAT" : "RECIPE_ASSISTANT_CHAT";
         AiRequest request = AiRequest.builder()
                 .model(modelId)
-                .systemPrompt(prompts.systemPrompt())
+                .systemPrompt(create ? creatorPrompts.systemPrompt() : prompts.systemPrompt())
                 .cacheSystemPrompt(true)
                 .userPrompt(userPrompt)
-                .temperature(generationParams.getAssistant().getTemperature())
-                .maxTokens(generationParams.getAssistant().getMaxTokens())
+                .temperature(params.getTemperature())
+                .maxTokens(params.getMaxTokens())
                 .responseFormat("json_object")
-                .responseSchema(AssistantReplyOutput.jsonSchema())
-                .responseSchemaName(AssistantReplyOutput.SCHEMA_NAME)
-                .operation(retry ? "RECIPE_ASSISTANT_CHAT_RETRY" : "RECIPE_ASSISTANT_CHAT")
+                .responseSchema(create ? RecipeCreatorReplyOutput.jsonSchema() : AssistantReplyOutput.jsonSchema())
+                .responseSchemaName(create ? RecipeCreatorReplyOutput.SCHEMA_NAME : AssistantReplyOutput.SCHEMA_NAME)
+                .operation(retry ? operation + "_RETRY" : operation)
                 .build();
         long start = System.nanoTime();
         AiResponse response = client.chat(request);
@@ -221,15 +237,36 @@ public class AssistantService {
             return new Attempt(null, content, errors);
         }
         try {
-            AssistantReplyOutput output = responseSupport.readValue(content, AssistantReplyOutput.class);
-            AssistantReplyValidator.Result result = AssistantReplyValidator.validate(output, scope, candidates);
-            responseSupport.persistAIResponse(CONTEXT, text, response, result.valid(), durationMs, result.errors());
-            return new Attempt(result.message(), content, result.errors());
+            Attempt result;
+            if (create) {
+                RecipeCreatorReplyValidator.Result r = RecipeCreatorReplyValidator.validate(
+                        responseSupport.readValue(content, RecipeCreatorReplyOutput.class), candidates);
+                result = new Attempt(r.message(), content, r.errors());
+            } else {
+                AssistantReplyValidator.Result r = AssistantReplyValidator.validate(
+                        responseSupport.readValue(content, AssistantReplyOutput.class), scope, candidates);
+                result = new Attempt(r.message(), content, r.errors());
+            }
+            responseSupport.persistAIResponse(CONTEXT, text, response, result.result() != null, durationMs, result.errors());
+            return result;
         } catch (Exception e) {
             List<String> errors = List.of("Invalid JSON: " + e.getMessage());
             responseSupport.persistAIResponse(CONTEXT, text, response, false, durationMs, errors);
             return new Attempt(null, content, errors);
         }
+    }
+
+    /** The draft of the latest assistant message that has one: the recipe the user is refining. */
+    static AssistantThread.RecipeDraft latestDraft(AssistantThread thread) {
+        List<AssistantThread.Message> messages = thread.getMessages();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            if (messages.get(i).getDraft() != null) return messages.get(i).getDraft();
+        }
+        return null;
+    }
+
+    private static String promptVersion(AssistantScope scope) {
+        return scope == AssistantScope.CREATE ? RecipeCreatorPromptBuilder.PROMPT_VERSION : AssistantPromptBuilder.PROMPT_VERSION;
     }
 
     private RecipeTemplate readableRecipe(Long userId, Long recipeId) {

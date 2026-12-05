@@ -14,6 +14,12 @@ export const STARTER_PROMPTS: Record<AssistantScope, string[]> = {
     'Adapt this to my health profile',
     'What can I substitute in this recipe?',
   ],
+  CREATE: [
+    'Suggest 3 dinners I can make with what I have',
+    'I want to make biryani in Hyderabadi style',
+    'Something comforting for a rainy evening',
+    'A high-protein breakfast in 15 minutes',
+  ],
 }
 
 /** One-off focus chips the user can add to a message. */

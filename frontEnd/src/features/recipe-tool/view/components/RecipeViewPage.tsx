@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { RecipeStoryboardApi } from '../../../../api'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import { storyboardJobKey } from '../../jobs/jobTracker'
@@ -31,6 +31,10 @@ type RecipeViewPageProps = {
   editorAvailable?: boolean
   /** Phones: opens the step-list editor (offered where the editor links would be). */
   onEditSteps?: () => void
+  /** Phones: the AI menu, shown with the page's actions (the editor has its own). */
+  aiMenu?: ReactNode
+  /** Phones: AI Recipe Creation for a recipe without steps yet. */
+  onCreateWithAi?: () => void
 }
 
 const ANCHORS = {
@@ -47,7 +51,7 @@ const ANCHORS = {
  * editor's latest content, including edits that haven't been saved yet.
  */
 export default function RecipeViewPage({
-  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true, onEditSteps,
+  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true, onEditSteps, aiMenu, onCreateWithAi,
 }: RecipeViewPageProps) {
   const session = useRecipeSession()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
@@ -107,6 +111,7 @@ export default function RecipeViewPage({
               <span aria-hidden>✏️</span> Edit steps
             </button>
           )}
+          {isOwner && aiMenu}
           <button type="button" className="rp-button rp-button-ghost" onClick={() => window.print()} title="Print this recipe">
             <span aria-hidden>🖨️</span> Print
           </button>
@@ -158,6 +163,9 @@ export default function RecipeViewPage({
                 : onEditSteps
                   ? <button type="button" className="rp-button" onClick={onEditSteps}>✏️ Add steps</button>
                   : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}
+              {isOwner && onCreateWithAi && (
+                <button type="button" className="rp-button rp-button-ghost" onClick={onCreateWithAi}>✨ Describe it for AI</button>
+              )}
             </div>
           )}
         </section>

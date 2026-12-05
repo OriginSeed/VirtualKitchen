@@ -26,8 +26,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The recipe assistant chat: the user's general thread ({@code scope=GLOBAL}) and one thread per recipe version
- * ({@code scope=RECIPE&recipeId=..}). Sending a message runs one AI call and returns the reply.
+ * The recipe assistant chat: the user's general thread ({@code scope=GLOBAL}), one thread per recipe version
+ * ({@code scope=RECIPE&recipeId=..}) and the recipe creator thread ({@code scope=CREATE}). Sending a message runs one AI call and returns the reply.
  */
 @RestController
 @RequestMapping("/api/v1/assistant/threads")
@@ -58,7 +58,8 @@ public class AssistantController {
     public ApiResponse<AssistantService.Exchange> send(@Valid @RequestBody SendRequest request) {
         Long userId = CurrentUser.requireUserId();
         AssistantService.Exchange exchange = runModelChoices.startWith(request.modelKeys(), () -> service.send(
-                userId, request.scope(), request.recipeId(), request.text(), request.focus(), request.clientMessageId()));
+                userId, request.scope(), request.recipeId(), request.text(), request.focus(), request.preferences(),
+                request.clientMessageId()));
         return ok("Assistant reply", exchange);
     }
 
@@ -71,8 +72,9 @@ public class AssistantController {
     }
 
     /**
-     * @param focus     one-off focus chips such as "Low sodium"
-     * @param modelKeys optional per-message quality, e.g. {@code {"TEXT_TO_TEXT": "HIGH"}}; empty = account setting
+     * @param focus       one-off focus chips such as "Low sodium"
+     * @param preferences the recipe creator's options (scope CREATE only)
+     * @param modelKeys   optional per-message quality, e.g. {@code {"TEXT_TO_TEXT": "HIGH"}}; empty = account setting
      */
     public record SendRequest(
             @NotNull AssistantScope scope,
@@ -81,6 +83,7 @@ public class AssistantController {
             @Size(max = InputLimits.CHAT_PROMPT, message = "Messages can be at most " + InputLimits.CHAT_PROMPT + " characters")
             String text,
             @Size(max = 10) List<String> focus,
+            @Valid CreatorPreferences preferences,
             @Size(max = InputLimits.ID) String clientMessageId,
             Map<String, String> modelKeys) {
     }

@@ -126,6 +126,13 @@ public class AssistantPromptBuilder {
                 out.append(" [recipes: ").append(m.getRecipeRefs().stream()
                         .map(r -> "#" + r.recipeId() + " " + r.name()).collect(Collectors.joining(", "))).append(']');
             }
+            if (!user && m.getIdeas() != null && !m.getIdeas().isEmpty()) {
+                out.append(" [ideas: ").append(m.getIdeas().stream()
+                        .map(AssistantThread.RecipeIdea::title).collect(Collectors.joining("; "))).append(']');
+            }
+            if (!user && m.getDraft() != null) {
+                out.append(" [draft: ").append(m.getDraft().title()).append(']');
+            }
             if (!user && m.getApplied() != null) {
                 out.append(" [the user applied ").append(m.getApplied().suggestionIds().size()).append(" of these")
                         .append(m.getApplied().versionNumber() != null ? " as version " + m.getApplied().versionNumber() : "")

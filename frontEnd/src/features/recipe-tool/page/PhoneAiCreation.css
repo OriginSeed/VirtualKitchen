@@ -26,3 +26,122 @@
   min-height: 40px;
   flex-shrink: 0;
 }
+
+.phone-ai-bar.is-attention {
+  background: var(--flow-warning-soft, var(--flow-surface-muted));
+}
+
+/* Phones: the AI menu (PhoneAiMenu) — its button on the Recipe Process and in Edit steps, and its sheet. */
+
+.phone-ai-menu-btn.is-busy,
+.phone-ai-menu-header-btn.is-busy {
+  color: var(--flow-magic, var(--flow-accent));
+}
+
+.rp-button.phone-ai-menu-btn {
+  border-color: var(--flow-magic-border, var(--flow-border));
+  background: var(--flow-magic-soft, var(--flow-surface));
+  color: var(--flow-magic, var(--flow-text));
+}
+
+.phone-ai-menu-header-btn {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.phone-ai-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.phone-ai-menu-heading {
+  margin: 6px 8px 2px;
+  color: var(--flow-text-subtle, var(--flow-text-muted));
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.phone-ai-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--flow-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.phone-ai-menu-row:active,
+.phone-ai-menu-row:hover {
+  background: var(--flow-surface-muted);
+}
+
+.phone-ai-menu-row.is-highlight {
+  background: var(--flow-magic-soft, var(--flow-surface-muted));
+}
+
+.phone-ai-menu-icon {
+  flex-shrink: 0;
+  width: 28px;
+  font-size: 20px;
+  text-align: center;
+}
+
+.phone-ai-menu-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phone-ai-menu-text strong {
+  font-size: 15px;
+}
+
+.phone-ai-menu-text small {
+  color: var(--flow-text-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.phone-ai-menu-trailing {
+  flex-shrink: 0;
+  color: var(--flow-magic, var(--flow-accent));
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.phone-ai-menu-divider {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--flow-border);
+}
+
+.phone-ai-menu-credits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+  font-size: 14px;
+}
+
+.phone-ai-menu-credits.is-low strong {
+  color: var(--flow-warning, var(--flow-danger));
+}
+
+.phone-ai-menu-note {
+  margin: 0 8px 4px;
+  color: var(--flow-text-muted);
+  font-size: 12.5px;
+}

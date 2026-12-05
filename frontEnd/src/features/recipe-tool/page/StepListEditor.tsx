@@ -26,12 +26,20 @@ import { insertStep, moveStep, removeStep, stepChains, type StepChain } from '..
 import { getProcessReadingOrder } from '../model/processReadingOrder'
 import { useRecipeSession } from '../session/sessionContext'
 import { useRecipeReadiness } from '../session/useRecipeReadiness'
+import type { RecipeAiTaskType } from '../../../types/recipeAiWorkflow'
+import PhoneAiMenu from './PhoneAiMenu'
+import PhoneAiStatusBar from './PhoneAiStatusBar'
 import './StepListEditor.css'
+import './PhoneAiCreation.css'
 
 type StepListEditorProps = {
   recipeId: number
   onClose: () => void
   onMainProcessChanged: (mainProcessId: number) => void
+  /** Opens AI Recipe Creation (with `tasks` pre-ticked); adds the AI menu and AI status bar here. */
+  onOpenAi?: (tasks?: RecipeAiTaskType[]) => void
+  /** Opens the recipe's visuals. */
+  onOpenVisuals?: () => void
 }
 
 const newId = () => crypto.randomUUID()
@@ -75,7 +83,7 @@ const rowText = (node: ProcessNode) => {
  * follow the list order. Checks and branches are shown but need the canvas. Every change goes through the recipe
  * session, so undo, autosave and readiness work exactly as in the editor.
  */
-export default function StepListEditor({ recipeId, onClose, onMainProcessChanged }: StepListEditorProps) {
+export default function StepListEditor({ recipeId, onClose, onMainProcessChanged, onOpenAi, onOpenVisuals }: StepListEditorProps) {
   const session = useRecipeSession()
   const readiness = useRecipeReadiness()
   const confirm = useConfirm()
@@ -90,6 +98,8 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      // The AI menu sheet or an AI dialog over the list closes by itself.
+      if (document.querySelector('.vk-bottom-sheet-backdrop, .flow-canvas-export-modal-overlay')) return
       if (editing) setEditing(null)
       else onClose()
     }
@@ -285,10 +295,17 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
         <button type="button" className="step-list-header-btn" onClick={onClose}>Done</button>
         <h2>Edit steps</h2>
         <span className="step-list-header-actions">
+          {onOpenAi && onOpenVisuals && (
+            <PhoneAiMenu recipeId={recipeId} onOpenAi={onOpenAi} onOpenVisuals={onOpenVisuals} variant="header" />
+          )}
           <button type="button" className="step-list-header-btn" aria-label="Undo" disabled={!session?.canUndo} onClick={() => session?.undo()}>↶</button>
           <button type="button" className="step-list-header-btn" aria-label="Redo" disabled={!session?.canRedo} onClick={() => session?.redo()}>↷</button>
         </span>
       </header>
+
+      {onOpenAi && onOpenVisuals && (
+        <PhoneAiStatusBar recipeId={recipeId} onOpenAi={() => onOpenAi()} onOpenVisuals={onOpenVisuals} />
+      )}
 
       <div className="step-list-body">
         <section className="step-list-section" aria-label="Preparation">
@@ -312,6 +329,11 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
           )}
           {!main && (
             <button type="button" className="step-list-add" disabled={busy} onClick={() => void createMainWithStep()}>+ Add the first step</button>
+          )}
+          {(!main || mainChains.length === 0) && onOpenAi && (
+            <button type="button" className="step-list-add is-secondary" onClick={() => onOpenAi(['PROCESS'])}>
+              ✨ Or describe it and let AI write the steps
+            </button>
           )}
         </section>
       </div>

@@ -101,7 +101,7 @@ class AssistantServiceTest {
         catalog = mock(RecipeCatalogDigestService.class);
 
         service = new AssistantService(threads, recipeRepository, new HealthProfileService(profiles), recipeContext,
-                catalog, new AssistantPromptBuilder(), queue, resolver,
+                catalog, new AssistantPromptBuilder(), new RecipeCreatorPromptBuilder(), queue, resolver,
                 new AiJsonResponseSupport(mock(AiResponseService.class)));
 
         recipes.put(1L, recipe(1L, "Dal tadka", USER, Visibility.PRIVATE));
@@ -219,6 +219,90 @@ class AssistantServiceTest {
         assertThat(marked.getApplied().versionNumber()).isEqualTo(2);
         assertThatThrownBy(() -> service.markApplied(USER, 1L, reply.getId(), List.of("s9"), null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static final String DRAFT_JSON = """
+            {"title":"Hyderabadi chicken biryani","description":"Mild, layered dum biryani.","servings":4,"totalMinutes":75,
+             "ingredients":[{"name":"basmati rice","quantity":"2","unit":"cup","note":"soaked 30 min"},
+                            {"name":"chicken","quantity":"500","unit":"g","note":""}],
+             "steps":["Marinate the chicken in curd and spices for 30 minutes.","Parboil the rice.","Layer and cook on dum for 25 minutes."],
+             "tips":["Rest 10 minutes before serving."]}""";
+
+    @Test
+    void creatorIdeas_keepOnlyListedRecipesAsExisting_andSendPreferences() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("#1 | Dal tadka | mine",
+                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, List.of(), 3)), 1));
+        scripted.add("""
+                {"reply":"Three cosy ideas.","offTopic":false,"draft":[],"followUps":["Make the first one"],
+                 "ideas":[{"title":"Dal tadka","summary":"Lentils.","whyItFits":"Warm.","source":"EXISTING","recipeId":1},
+                          {"title":"Tomato soup","summary":"Soup.","whyItFits":"Rainy day.","source":"EXISTING","recipeId":99},
+                          {"title":"Masala khichdi","summary":"One pot.","whyItFits":"Quick.","source":"new","recipeId":0}]}""");
+
+        CreatorPreferences prefs = new CreatorPreferences("Dinner", "Rainy day", "Indian", 30, 2, null,
+                List.of("Vegetarian"), List.of("rice", "lentils"));
+        AssistantService.Exchange exchange = service.send(USER, AssistantScope.CREATE, null, "Something comforting",
+                null, prefs, "c1");
+
+        assertThat(exchange.reply().getIdeas()).extracting(AssistantThread.RecipeIdea::source, AssistantThread.RecipeIdea::recipeId)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("EXISTING", 1L),
+                        org.assertj.core.groups.Tuple.tuple("CLASSIC", null),
+                        org.assertj.core.groups.Tuple.tuple("NEW", null));
+        assertThat(exchange.reply().getDraft()).isNull();
+        assertThat(exchange.userMessage().getContext()).contains("Meal: Dinner", "Mood: Rainy day", "Have: rice, lentils");
+        assertThat(store.get(key(USER, AssistantScope.CREATE, null)).getMessages()).hasSize(2);
+        assertThat(requests).singleElement().satisfies(r -> {
+            assertThat(r.getResponseSchemaName()).isEqualTo(RecipeCreatorReplyOutput.SCHEMA_NAME);
+            assertThat(r.getOperation()).isEqualTo("RECIPE_CREATOR_CHAT");
+            assertThat(r.getSystemPrompt()).contains("recipe creator");
+            assertThat(r.getUserPrompt()).contains("- Time: up to 30 min").contains("#1 | Dal tadka").contains("Something comforting");
+        });
+    }
+
+    @Test
+    void creatorDraft_isShownAsTheCurrentDraftWhenRefining() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("", Map.of(), 0));
+        scripted.add("{\"reply\":\"Here it is.\",\"offTopic\":false,\"ideas\":[],\"followUps\":[],\"draft\":[" + DRAFT_JSON + "]}");
+        AssistantThread.Message first = service.send(USER, AssistantScope.CREATE, null, "Hyderabadi biryani please", null, null, "c2").reply();
+        assertThat(first.getDraft().title()).isEqualTo("Hyderabadi chicken biryani");
+        assertThat(first.getDraft().ingredients()).hasSize(2);
+
+        scripted.add("{\"reply\":\"Sure, chilli halved.\",\"offTopic\":false,\"ideas\":[],\"draft\":[],\"followUps\":[]}");
+        service.send(USER, AssistantScope.CREATE, null, "Less spicy", null, null, "c3");
+
+        assertThat(requests.get(1).getUserPrompt())
+                .contains("## Current draft: Hyderabadi chicken biryani")
+                .contains("- 2 cup basmati rice (soaked 30 min)")
+                .contains("1. Marinate the chicken")
+                .contains("Assistant: Here it is. [draft: Hyderabadi chicken biryani]");
+    }
+
+    @Test
+    void creatorOffTopic_dropsIdeasAndDraft() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("", Map.of(), 0));
+        scripted.add("{\"reply\":\"I can only help with recipes and cooking.\",\"offTopic\":true,"
+                + "\"ideas\":[{\"title\":\"x\",\"summary\":\"\",\"whyItFits\":\"\",\"source\":\"NEW\",\"recipeId\":0}],"
+                + "\"draft\":[" + DRAFT_JSON + "],\"followUps\":[]}");
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.CREATE, null, "Who won the match?", null, null, "c4").reply();
+
+        assertThat(reply.isOffTopic()).isTrue();
+        assertThat(reply.getIdeas()).isEmpty();
+        assertThat(reply.getDraft()).isNull();
+    }
+
+    @Test
+    void creatorDraftWithoutSteps_isRetried() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("", Map.of(), 0));
+        scripted.add("{\"reply\":\"Here.\",\"offTopic\":false,\"ideas\":[],\"followUps\":[],\"draft\":[{\"title\":\"Soup\","
+                + "\"description\":\"\",\"servings\":2,\"totalMinutes\":20,\"ingredients\":[{\"name\":\"tomato\",\"quantity\":\"4\",\"unit\":\"\",\"note\":\"\"}],"
+                + "\"steps\":[],\"tips\":[]}]}");
+        scripted.add("{\"reply\":\"Here.\",\"offTopic\":false,\"ideas\":[],\"followUps\":[],\"draft\":[" + DRAFT_JSON + "]}");
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.CREATE, null, "Soup", null, null, "c5").reply();
+
+        assertThat(reply.getDraft()).isNotNull();
+        assertThat(requests.get(1).getUserPrompt()).contains("the draft needs at least one step");
+        assertThat(requests.get(1).getOperation()).isEqualTo("RECIPE_CREATOR_CHAT_RETRY");
     }
 
     @Test
