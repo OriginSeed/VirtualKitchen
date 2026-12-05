@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import type { Recipe } from '../../api'
+import { Link, useNavigate } from 'react-router-dom'
+import type { Recipe, RecipeDraft } from '../../api'
 import { createRecipeFromFile, describeMissingAssets, EditRecipeDetailsModal, parseRecipeFile, summarizeRecipeFile, type RecipeFile } from '../recipe-tool'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import ListEnd from '../../shared/components/ListEnd'
 import { EmptyState, ErrorState, PageHeader, SkeletonGrid } from '../../shared/components/page'
-import { draftKeys } from '../../shared/drafts/draftStore'
+import { draftKeys, readDraft, writeDraft } from '../../shared/drafts/draftStore'
+import { useConfirm } from '../../shared/components/confirm/confirmContext'
+import { draftToCreateRecipe } from '@vk/core/recipe/creator/draftToCreateRecipe'
 import { useDraft } from '../../shared/drafts/useDraft'
 import { errorMessage } from '../../shared/errors'
 import { useIncrementalReveal } from '../../shared/hooks/useIncrementalReveal'
@@ -18,7 +20,7 @@ import RecipeToolbar from './components/RecipeToolbar'
 import { searchRecipes, sortRecipes, type RecipeSort } from './recipeListing'
 import { useRecipeLibrary, type RecipeScope } from './useRecipeLibrary'
 import { INPUT_LIMITS } from '../../shared/inputLimits'
-import AssistantDrawer from '../assistant/components/AssistantDrawer'
+import KitchenAssistantDrawer from '../assistant/components/KitchenAssistantDrawer'
 
 export type CreatedRecipe = {
   recipeId: number
@@ -94,10 +96,39 @@ export default function RecipeLibraryPage({
   const [visibilityLoading, setVisibilityLoading] = useState(false)
   const [addingRecipeId, setAddingRecipeId] = useState<number | null>(null)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const openCreateModal = () => {
     setCreateError(null)
     setCreateModalOpen(true)
+  }
+
+  // "Create this recipe" in the AI kitchen assistant: the create dialog opens prefilled for AI creation (on My
+  // Recipes; from Discover the draft is saved and My Recipes opens with the dialog).
+  const startCreateFromDraft = async (recipeDraft: RecipeDraft) => {
+    const saved = scope === 'mine' ? createDraft.value : readDraft<CreateRecipeDraft>(draftKeys.newRecipe())
+    const unsaved = saved && (saved.title?.trim() || saved.description?.trim() || saved.recipeText?.trim())
+    if (unsaved) {
+      const ok = await confirm({
+        eyebrow: 'New recipe',
+        title: 'Replace your unsaved new recipe?',
+        message: 'You started a new recipe earlier and haven’t created it yet. Replace what you typed there with this AI recipe?',
+        confirmLabel: 'Replace',
+        tone: 'default',
+      })
+      if (!ok) return
+    }
+    const next: CreateRecipeDraft = { ...EMPTY_CREATE_RECIPE_DRAFT, ...draftToCreateRecipe(recipeDraft), mode: 'ai' }
+    setAssistantOpen(false)
+    if (scope === 'mine') {
+      createDraft.setValue(next)
+      setRecipeFile(null)
+      openCreateModal()
+    } else {
+      writeDraft(draftKeys.newRecipe(), next)
+      navigate('/kitchen/recipes?create=1')
+    }
   }
 
   const source = scope === 'mine' ? library.recipes : library.globalRecipes
@@ -230,8 +261,8 @@ export default function RecipeLibraryPage({
           <>
             <button type="button" className="vk-btn vk-btn-secondary assistant-launch" onClick={() => setAssistantOpen((open) => !open)}
               aria-pressed={assistantOpen}
-              title="Ask AI about your recipes and the public ones: healthy picks, high-protein ideas, meal plans">
-              ✨ Ask AI
+              title="AI kitchen assistant: plan a new recipe with AI, or ask about your recipes and the public ones">
+              ✨ <span className="assistant-launch-full">AI Kitchen Assistant</span><span className="assistant-launch-short">AI</span>
             </button>
             {scope === 'mine' ? (
               <>
@@ -248,7 +279,8 @@ export default function RecipeLibraryPage({
       />
 
       {assistantOpen && (
-        <AssistantDrawer scope="GLOBAL" onClose={() => setAssistantOpen(false)} onOpenRecipe={onOpenRecipe} />
+        <KitchenAssistantDrawer onClose={() => setAssistantOpen(false)} onOpenRecipe={onOpenRecipe}
+          onStartCreate={(recipeDraft) => void startCreateFromDraft(recipeDraft)} />
       )}
 
       <RecipeToolbar

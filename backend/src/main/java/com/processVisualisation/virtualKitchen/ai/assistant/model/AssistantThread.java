@@ -58,7 +58,28 @@ public class AssistantThread {
         private List<String> followUps = new ArrayList<>();
         /** ASSISTANT: set once the user applied some of {@link #suggestions}. */
         private Applied applied;
+        /** ASSISTANT, creator thread only: recipe ideas that fit the request. */
+        private List<RecipeIdea> ideas = new ArrayList<>();
+        /** ASSISTANT, creator thread only: the whole recipe as it stands after this reply (null when none). */
+        private RecipeDraft draft;
+        /** ASSISTANT: true when the message was not about food or cooking and the reply declined it. */
+        private boolean offTopic;
         private Instant createdAt;
+    }
+
+    /**
+     * @param source   EXISTING (a recipe the user can open, see {@code recipeId}), CLASSIC (a well-known dish) or NEW
+     * @param recipeId the existing recipe, only for EXISTING
+     */
+    public record RecipeIdea(String id, String title, String summary, String whyItFits, String source, Long recipeId,
+                             String recipeName) {
+    }
+
+    public record RecipeDraft(String title, String description, Integer servings, Integer totalMinutes,
+                              List<DraftIngredient> ingredients, List<String> steps, List<String> tips) {
+    }
+
+    public record DraftIngredient(String name, String quantity, String unit, String note) {
     }
 
     /**

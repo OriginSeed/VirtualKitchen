@@ -1,13 +1,58 @@
 /**
  * Recipe assistant chat and the user's diet & health profile.
- * The assistant has one general thread (scope GLOBAL, over every recipe the user can open) and one thread per recipe
- * version (scope RECIPE). Sending a message runs one AI call and returns the reply.
+ * The assistant has one general thread (scope GLOBAL, over every recipe the user can open), one thread per recipe
+ * version (scope RECIPE) and one recipe creator thread (scope CREATE). Sending a message runs one AI call and returns
+ * the reply.
  */
 
 import { apiDelete, apiGet, apiPost, apiPut } from './client'
 import { API } from './endpoints'
 
-export type AssistantScope = 'GLOBAL' | 'RECIPE'
+/** GLOBAL: every recipe the user can open; RECIPE: one recipe version; CREATE: planning a new recipe. */
+export type AssistantScope = 'GLOBAL' | 'RECIPE' | 'CREATE'
+
+export type RecipeIdeaSource = 'EXISTING' | 'CLASSIC' | 'NEW'
+
+/** A recipe idea from the recipe creator. EXISTING ideas link a recipe the user can open. */
+export interface RecipeIdea {
+  id: string
+  title: string
+  summary: string | null
+  whyItFits: string | null
+  source: RecipeIdeaSource
+  recipeId: number | null
+  recipeName: string | null
+}
+
+export interface DraftIngredient {
+  name: string
+  quantity: string | null
+  unit: string | null
+  note: string | null
+}
+
+/** The whole recipe as the creator chat has worked it out so far. */
+export interface RecipeDraft {
+  title: string
+  description: string | null
+  servings: number | null
+  totalMinutes: number | null
+  ingredients: DraftIngredient[]
+  steps: string[]
+  tips: string[]
+}
+
+/** The options picked in the recipe creator, sent with every creator message. All optional. */
+export interface CreatorPreferences {
+  mealType?: string | null
+  mood?: string | null
+  style?: string | null
+  maxMinutes?: number | null
+  servings?: number | null
+  skill?: string | null
+  diet?: string[]
+  haveIngredients?: string[]
+}
 
 export type SuggestionKind = 'REDUCE' | 'REPLACE' | 'REMOVE' | 'ADD' | 'METHOD' | 'PORTION' | 'OTHER'
 
@@ -45,6 +90,12 @@ export interface AssistantMessage {
   recipeRefs: AssistantRecipeRef[]
   followUps: string[]
   applied: AssistantApplied | null
+  /** ASSISTANT, creator thread: recipe ideas. */
+  ideas?: RecipeIdea[]
+  /** ASSISTANT, creator thread: the recipe after this reply, or null. */
+  draft?: RecipeDraft | null
+  /** ASSISTANT: the message was not about food or cooking, and the reply declined it. */
+  offTopic?: boolean
   createdAt: string
 }
 
@@ -65,6 +116,8 @@ export interface SendAssistantMessage {
   recipeId?: number | null
   text: string
   focus?: string[]
+  /** CREATE only. */
+  preferences?: CreatorPreferences
   clientMessageId: string
   /** e.g. `{ TEXT_TO_TEXT: 'HIGH' }`; empty uses the account setting. */
   modelKeys?: Record<string, string>
