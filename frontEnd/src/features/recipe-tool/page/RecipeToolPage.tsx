@@ -22,7 +22,10 @@ import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import ReadinessIssuesSheet from './ReadinessIssuesSheet'
 import StepListEditor from './StepListEditor'
-import PhoneAiCreation from './PhoneAiCreation'
+import PhoneAiCreation, { type PhoneAiRequest } from './PhoneAiCreation'
+import PhoneAiMenu from './PhoneAiMenu'
+import RecipeStoryboardDialog from '../editor/components/RecipeStoryboardDialog'
+import type { RecipeAiTaskType } from '../../../types/recipeAiWorkflow'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
@@ -94,6 +97,11 @@ export default function RecipeToolPage({
   // Phones (no canvas): the step-list editor, over the Recipe Process.
   const [stepListOpen, setStepListOpen] = useState(false)
   const openIssuesSheet = useCallback(() => setIssuesSheetOpen(true), [])
+  // Phones (no canvas): AI Recipe Creation and the recipe's visuals, opened from the AI menu or the status bar.
+  const [aiRequest, setAiRequest] = useState<PhoneAiRequest | null>(null)
+  const openPhoneAi = useCallback((tasks?: RecipeAiTaskType[]) => setAiRequest({ tasks, token: Date.now() }), [])
+  const [visualsOpen, setVisualsOpen] = useState(false)
+  const openVisuals = useCallback(() => setVisualsOpen(true), [])
 
   // A step picked on the Recipe Process page: the editor opens on it (selected and centred).
   const [stepFocusRequest, setStepFocusRequest] = useState<{ processId: number; nodeId: string; token: number } | null>(null)
@@ -346,8 +354,14 @@ export default function RecipeToolPage({
           <PhoneAiCreation
             recipeId={recipeId}
             openOnStart={openAiCreationOnStart && editorUnsupported}
+            request={aiRequest}
+            onOpenVisuals={openVisuals}
             onMainProcessChanged={handleMainProcessChanged}
           />
+        )}
+
+        {visualsOpen && isOwner && !editorMounted && (
+          <RecipeStoryboardDialog recipeId={recipeId} onClose={() => setVisualsOpen(false)} />
         )}
 
         {editorMounted && isOwner && (
@@ -380,6 +394,10 @@ export default function RecipeToolPage({
             onOpenStep={editorUnsupported ? undefined : openStep}
             editorAvailable={!editorUnsupported}
             onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
+            aiMenu={isOwner && editorUnsupported && !editorMounted
+              ? <PhoneAiMenu recipeId={recipeId} onOpenAi={openPhoneAi} onOpenVisuals={openVisuals} />
+              : undefined}
+            onCreateWithAi={isOwner && editorUnsupported && !editorMounted ? () => openPhoneAi(['PROCESS']) : undefined}
           />
         )}
 
@@ -396,6 +414,8 @@ export default function RecipeToolPage({
             recipeId={recipeId}
             onClose={() => setStepListOpen(false)}
             onMainProcessChanged={handleMainProcessChanged}
+            onOpenAi={openPhoneAi}
+            onOpenVisuals={openVisuals}
           />
         )}
       </div>
