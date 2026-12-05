@@ -871,8 +871,8 @@
   min-height: 44px;
   align-items: center;
   gap: 0.6rem;
-  margin-top: 1rem;
-  padding: 0.65rem 0.8rem;
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.8rem;
   border: 1px dashed var(--flow-accent);
   border-radius: var(--flow-radius-md);
   background: transparent;
