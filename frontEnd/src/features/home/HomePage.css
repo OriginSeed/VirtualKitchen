@@ -1360,13 +1360,33 @@
     padding-bottom: 40px;
   }
 
+  /* Features: two compact cards side by side (one on very narrow phones, below). */
   .home-feature-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .home-card {
-    padding: 16px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .home-feature-grid .home-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+
+  .home-feature-grid .home-card h3 {
+    margin: 10px 0 4px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  .home-feature-grid .home-card p {
+    font-size: 12.5px;
+    line-height: 1.45;
   }
 
   /* The four steps as a 2 × 2 grid; the joining line only works on one row. */
@@ -1406,6 +1426,13 @@
 
   .home-card:hover {
     box-shadow: var(--flow-shadow-card);
+  }
+}
+
+/* Very narrow phones: one feature card per row so the descriptions stay readable. */
+@media (max-width: 339px) {
+  .home-feature-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
