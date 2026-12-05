@@ -89,14 +89,33 @@ export default function AssistantDrawer({
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const awaiting = isAwaitingReply(state)
 
-  const load = useCallback(() => {
+  // `isCurrent` says whether this chat is still the one showing: a thread that arrives after the user switched to
+  // the other mode's chat is ignored.
+  const load = useCallback((isCurrent: () => boolean = () => true) => {
     dispatch({ type: 'loading' })
     AssistantApi.getThread(scope, recipeId)
-      .then((thread) => dispatch({ type: 'loaded', thread }))
-      .catch((error) => dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to load the conversation') }))
+      .then((thread) => { if (isCurrent()) dispatch({ type: 'loaded', thread }) })
+      .catch((error) => {
+        if (isCurrent()) dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to load the conversation') })
+      })
   }, [scope, recipeId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let current = true
+    load(() => current)
+    return () => { current = false }
+  }, [load])
+
+  // Switching chat (the kitchen assistant's mode tabs) keeps the panel open; per-message choices start fresh.
+  const [shownChat, setShownChat] = useState(draftKey)
+  if (shownChat !== draftKey) {
+    setShownChat(draftKey)
+    setFocus([])
+    setRefining(false)
+  }
+  // The message box is disabled while a chat loads, so it takes focus once that chat is ready.
+  const chatReady = state.status === 'ready'
+  useEffect(() => { if (chatReady) inputRef.current?.focus() }, [draftKey, chatReady])
 
   useEffect(() => {
     const list = listRef.current
@@ -108,8 +127,6 @@ export default function AssistantDrawer({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-
-  useEffect(() => { inputRef.current?.focus() }, [])
 
   const send = useCallback(async (messageText: string, messageFocus: string[]) => {
     const trimmed = messageText.trim()
@@ -249,7 +266,7 @@ export default function AssistantDrawer({
         {state.status === 'error' && (
           <div className="assistant-empty" role="alert">
             <div>{state.loadError}</div>
-            <button type="button" className="vk-btn vk-btn-secondary" style={{ marginTop: 10 }} onClick={load}>Try again</button>
+            <button type="button" className="vk-btn vk-btn-secondary" style={{ marginTop: 10 }} onClick={() => load()}>Try again</button>
           </div>
         )}
         {state.status === 'ready' && state.messages.length === 0 && !state.outgoing && (

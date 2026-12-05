@@ -21,9 +21,9 @@ export default function KitchenAssistantDrawer({ onClose, onOpenRecipe, onStartC
     setMode(next)
     openKitchenAssistantIn(next)
   }
+  // No `key` per mode: the drawer stays mounted (no slide-in replay) and switches to the other mode's chat itself.
   return (
     <AssistantDrawer
-      key={mode}
       scope={mode}
       tabs={{ active: mode, onChange: changeMode }}
       onClose={onClose}
