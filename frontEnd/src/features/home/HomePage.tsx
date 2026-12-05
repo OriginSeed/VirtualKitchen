@@ -35,8 +35,8 @@ const STEPS = [
 const ORDER_STAGES = ['Confirm', 'Ingredients', 'Payment', 'Receipt', 'Tracking']
 
 const FAQS = [
-  { q: 'Do I need cooking or technical experience?', a: 'No. Start from scratch, add a public recipe from Discover to your kitchen, or describe a dish and let AI draft it for you.' },
-  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, visible in the AI menu. Bigger AI workflows show an estimate and wait for your approval before they run.' },
+  { q: 'Do I need cooking or technical experience?', a: 'No. Describe a dish and let AI create the flow (you can edit it by hand afterwards), plan one by chatting with the AI Kitchen Assistant, or add a public recipe from Discover to your kitchen.' },
+  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, visible in the editor’s AI Generate menu. You pick Low, Medium or High quality, each with its credit cost, and bigger AI workflows wait for your approval before they run.' },
   { q: 'Who can see my recipes?', a: 'You choose. Keep a recipe private in My Recipes, or publish it to Discover so others can view it and add it to their kitchen.' },
   { q: 'Can I order a recipe today?', a: 'Chef-prepared delivery is coming soon. Until then you can try a demo of the ordering flow: it checks your pantry, reserves what you already have and lets you shop for the rest, with simulated payment, preparation and delivery — nothing is cooked or charged.' },
   { q: 'What is the narrated walkthrough?', a: 'It turns your recipe flow into a step-by-step slideshow with captions that follow a spoken narration, so you can cook hands-free.' },

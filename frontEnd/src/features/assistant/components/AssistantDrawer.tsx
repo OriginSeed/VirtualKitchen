@@ -190,8 +190,7 @@ export default function AssistantDrawer({
   const resize = useDrawerResize()
   const title = scope === 'RECIPE' ? recipe?.name ?? 'This recipe' : creating ? 'Plan a new recipe' : 'All recipes'
   const qualityOptions = choices
-    ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT, choices.models.TEXT_TO_TEXT,
-      choices.effective.TEXT_TO_TEXT)
+    ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT)
     : null
 
   return (
@@ -199,7 +198,7 @@ export default function AssistantDrawer({
       className={`assistant-drawer${resize.dragging ? ' is-resizing' : ''}`}
       role="dialog"
       aria-modal="false"
-      aria-label={tabs ? 'AI kitchen assistant' : 'Recipe assistant'}
+      aria-label={tabs ? 'AI kitchen assistant' : 'Recipe chat'}
       style={{
         ...(keyboardInset > 0 ? { bottom: keyboardInset } : {}),
         ...(resize.width != null ? { width: resize.width } : {}),
@@ -208,7 +207,7 @@ export default function AssistantDrawer({
       {resize.handleProps && <div className="assistant-resize-handle" {...resize.handleProps} />}
       <div className="assistant-header">
         <div style={{ minWidth: 0 }}>
-          <div className="assistant-eyebrow">✨ {tabs ? 'AI kitchen assistant' : 'Recipe assistant'}</div>
+          <div className="assistant-eyebrow">{tabs ? '✨ AI kitchen assistant' : '💬 Recipe Chat'}</div>
           <h2 className="assistant-title" title={title}>{title}</h2>
         </div>
         <div className="assistant-header-actions">

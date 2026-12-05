@@ -3,6 +3,7 @@ package com.processVisualisation.virtualKitchen.auth.service;
 import com.processVisualisation.virtualKitchen.auth.dto.UserRequestDTO;
 import com.processVisualisation.virtualKitchen.auth.dto.UserResponseDTO;
 import com.processVisualisation.virtualKitchen.auth.dto.UserUpdateDTO;
+import com.processVisualisation.virtualKitchen.auth.exception.AuthException;
 import com.processVisualisation.virtualKitchen.auth.exception.UserNotFoundException;
 import com.processVisualisation.virtualKitchen.auth.mapper.UserMapper;
 import com.processVisualisation.virtualKitchen.auth.model.User;
@@ -14,6 +15,7 @@ import com.processVisualisation.virtualKitchen.auth.event.UserDeletedEvent;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -58,13 +60,13 @@ public class UserService {
      *
      * @param request the payload describing the account to create
      * @return the created user
-     * @throws RuntimeException if a user with the given email already exists
+     * @throws AuthException (409) if a user with the given email already exists
      */
     public UserResponseDTO createUser(UserRequestDTO request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
             log.warn("event=user_create_rejected reason=account_exists");
-            throw new RuntimeException("Email already exists");
+            throw new AuthException("An account with this email already exists", HttpStatus.CONFLICT);
         }
 
         User user = userMapper.toEntity(request);

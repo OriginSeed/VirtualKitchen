@@ -1,16 +1,7 @@
 import { useState } from 'react'
 import type { RecipeDraft } from '../../../api'
 import AssistantDrawer, { type KitchenAssistantMode } from './AssistantDrawer'
-
-const MODE_KEY = 'vk.kitchenAssistant.mode'
-
-const readMode = (): KitchenAssistantMode => {
-  try {
-    return window.localStorage.getItem(MODE_KEY) === 'GLOBAL' ? 'GLOBAL' : 'CREATE'
-  } catch {
-    return 'CREATE'
-  }
-}
+import { openKitchenAssistantIn, readKitchenAssistantMode } from '../model/kitchenAssistantMode'
 
 type Props = {
   onClose: () => void
@@ -25,14 +16,10 @@ type Props = {
  * the last mode used is remembered on this device.
  */
 export default function KitchenAssistantDrawer({ onClose, onOpenRecipe, onStartCreate }: Props) {
-  const [mode, setMode] = useState<KitchenAssistantMode>(readMode)
+  const [mode, setMode] = useState<KitchenAssistantMode>(readKitchenAssistantMode)
   const changeMode = (next: KitchenAssistantMode) => {
     setMode(next)
-    try {
-      window.localStorage.setItem(MODE_KEY, next)
-    } catch {
-      // Storage unavailable: the mode just isn't remembered.
-    }
+    openKitchenAssistantIn(next)
   }
   return (
     <AssistantDrawer

@@ -17,6 +17,9 @@ type Props = {
   onCreateHere?: (draft: CreateRecipeDraft) => void
   /** The page's unsaved new-recipe draft, when it holds one in state (else it is read from storage). */
   currentCreateDraft?: CreateRecipeDraft
+  /** Controlled open state, for pages that also open the drawer from elsewhere (New Recipe's "Prefer to chat?"). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 const hasContent = (draft: CreateRecipeDraft | undefined) =>
@@ -26,8 +29,16 @@ const hasContent = (draft: CreateRecipeDraft | undefined) =>
  * "✨ AI Kitchen Assistant": the page-header button that opens the assistant (plan a new recipe with AI, or ask
  * about recipes). "Create this recipe" on a draft opens the New Recipe dialog prefilled for AI creation.
  */
-export default function KitchenAssistantButton({ onOpenRecipe, onCreateHere, currentCreateDraft }: Props) {
-  const [open, setOpen] = useState(false)
+export default function KitchenAssistantButton({
+  onOpenRecipe, onCreateHere, currentCreateDraft, open: controlledOpen, onOpenChange,
+}: Props) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const open = controlledOpen ?? uncontrolledOpen
+  const setOpen = (next: boolean | ((current: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(open) : next
+    if (onOpenChange) onOpenChange(value)
+    else setUncontrolledOpen(value)
+  }
   const navigate = useNavigate()
   const confirm = useConfirm()
 

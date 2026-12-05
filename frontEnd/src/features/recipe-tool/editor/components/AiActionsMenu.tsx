@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { RecipeAiTaskType } from '../../../../types/recipeAiWorkflow'
 import { useAiCredit } from '../../workflow/components/AiCreditBadge'
 import { useJobsFinishedSignal } from '../../jobs/useJobTracker'
+import { IDLE_WORKFLOW_BADGE } from '../../workflow/model/workflowView'
 import ToolbarMenu, { MenuDivider, MenuHeading, MenuItem } from './ToolbarMenu'
 
 /**
@@ -26,7 +27,7 @@ type AiActionsMenuProps = {
 }
 
 /**
- * "✨ AI": every AI operation of the Recipe Editor in one menu, with the user's AI credit balance —
+ * "✨ AI Generate": every AI operation of the Recipe Editor in one menu, with the user's AI credit balance —
  * credits sit here because only these actions spend them. The button itself reflects what AI is
  * doing right now (AI Recipe Creation's badge, or a running generation/visuals job).
  */
@@ -40,23 +41,25 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
   const busyLabel = status?.badge
     ?? (generationProgress ? `✨ ${generationProgress.percent}%` : null)
     ?? (storyboard?.progress ? '✨ Visualizing…' : null)
-  const busy = busyLabel != null && busyLabel !== '✨ AI'
+  const busy = busyLabel != null && busyLabel !== IDLE_WORKFLOW_BADGE
   const buttonTitle = status?.title
     ? `AI Recipe Creation — ${status.title}`
     : generationProgress
       ? `Generating with AI — ${generationProgress.stageLabel}`
-      : (storyboard?.progress ? 'Visualizing the recipe' : 'AI actions')
+      : (storyboard?.progress ? 'Visualizing the recipe' : 'AI Generate: create the flow, visuals and narration, and track progress')
 
   return (
     <ToolbarMenu
-      ariaLabel="AI actions"
+      ariaLabel="AI Generate: flow, visuals, narration and progress"
       title={buttonTitle}
       placement="bottom-end"
       width={286}
       buttonClassName={`recipe-topbar-button is-ai${busy ? ' is-busy' : ''}`}
       label={
         <>
-          <span>{busy ? busyLabel : '✨ AI'}</span>
+          {busy ? <span>{busyLabel}</span> : (
+            <span>✨ <span className="recipe-topbar-label-long">AI Generate</span><span className="recipe-topbar-label-short">Generate</span></span>
+          )}
           {credits && (
             <span className={`recipe-topbar-ai-credits${credits.isLow ? ' is-low' : ''}`} title={credits.description}>
               ⚡{credits.credit.availableBalance}
@@ -80,7 +83,7 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
         )}
         {recipeActions && (
           <>
-            <MenuHeading>Run AI</MenuHeading>
+            <MenuHeading>Generate with AI</MenuHeading>
             <MenuItem
               icon="🧭"
               label="Create Flow from Text"
@@ -137,11 +140,15 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
               <strong>⚡ {credits.credit.availableBalance}</strong>
             </div>
             {/* Shown, not only in the tooltip: touch screens have no hover. */}
+            {/* Shown, not only in the tooltip: touch screens have no hover. */}
             {credits.isLow && (
-              <p className="recipe-toolbar-menu-note">
-                Running low: AI drops to a lower quality level. <Link to="/kitchen/credits">Buy credits</Link>
-              </p>
+              <p className="recipe-toolbar-menu-note">Running low: AI drops to a lower quality level.</p>
             )}
+            <div style={{ padding: '0 10px 8px' }}>
+              <Link className="vk-btn vk-btn-secondary vk-btn-sm" to="/kitchen/credits" style={{ width: '100%', justifyContent: 'center' }}>
+                ⚡ Buy credits
+              </Link>
+            </div>
           </>
         )}
       </>

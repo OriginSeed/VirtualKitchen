@@ -109,7 +109,7 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
       {choosingModels && (
         <ModelChoiceDialog
           title={imageUrl ? '✨ Fix this image' : '✨ Draw this step'}
-          description="The text model rewrites the image prompt from your feedback; the image model redraws it, using the current image as the reference when it can."
+          description="AI rewrites the image prompt from your feedback, then redraws the picture, using the current image as the reference when it can. Higher quality costs more credits."
           capabilities={FIX_MODELS}
           confirmLabel={imageUrl ? 'Fix image' : 'Draw image'}
           onCancel={() => setChoosingModels(false)}

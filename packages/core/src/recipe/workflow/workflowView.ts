@@ -204,6 +204,9 @@ export const workflowChipLabel = (workflow: RecipeAiWorkflowResponse) => {
   }
 }
 
+/** What {@link workflowBadge} returns when nothing needs showing: the AI button then shows its own idle label. */
+export const IDLE_WORKFLOW_BADGE = '✨ AI'
+
 /** The compact form of {@link workflowChipLabel}, for the sidebar's small AI button. */
 export const workflowBadge = (workflow: RecipeAiWorkflowResponse) => {
   switch (workflow.status) {
@@ -217,7 +220,7 @@ export const workflowBadge = (workflow: RecipeAiWorkflowResponse) => {
     case 'FAILED':
       return '⚠ AI'
     default:
-      return '✨ AI'
+      return IDLE_WORKFLOW_BADGE
   }
 }
 

@@ -1,7 +1,10 @@
 import { useEffect, useId } from 'react'
 import DraftRestoredNote from '../../../shared/drafts/DraftRestoredNote'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
-import type { CreateRecipeDraft, CreateRecipeMode } from './createRecipeDraft'
+import { RunModelSelects } from '../../recipe-tool/workflow/components/RunModelPicker'
+import { useRunModelChoices } from '../../recipe-tool/workflow/model/runModels'
+import { runModelCapabilities } from '../../recipe-tool/workflow/model/workflowSelection'
+import type { CreateRecipeDraft, CreateRecipeExtras, CreateRecipeMode } from './createRecipeDraft'
 
 /** The recipe file chosen for an import: its name and what it holds, or why it can't be used. */
 export type ChosenRecipeFile =
@@ -24,12 +27,18 @@ type CreateRecipeModalProps = {
   /** "Import from file": the file picked so far, and picking one. */
   chosenFile: ChosenRecipeFile | null
   onChooseFile: (file: File) => void
+  /** "Prefer to chat?": opens the AI kitchen assistant to create the recipe by chatting. */
+  onOpenAssistant?: () => void
 }
 
 const MODES: Array<{ value: CreateRecipeMode; icon: string; title: string; text: string }> = [
-  { value: 'ai', icon: '✨', title: 'Describe it for AI', text: 'Tell us the dish; AI drafts the steps for you to review.' },
-  { value: 'blank', icon: '🧩', title: 'Start from scratch', text: 'Build the steps yourself in the editor.' },
+  { value: 'ai', icon: '✨', title: 'Describe it for AI', text: 'AI creates the flow right away; you review it and can edit it by hand afterwards.' },
   { value: 'import', icon: '📥', title: 'Import from file', text: 'Create it from a recipe file someone exported.' },
+]
+
+const EXTRAS: Array<{ key: keyof CreateRecipeExtras; title: string; text: string }> = [
+  { key: 'NARRATION', title: 'Step narration', text: 'Each step read aloud' },
+  { key: 'VISUALS', title: 'Visuals', text: 'Pictures for the steps' },
 ]
 
 export default function CreateRecipeModal({
@@ -44,11 +53,12 @@ export default function CreateRecipeModal({
   onClearDraft,
   chosenFile,
   onChooseFile,
+  onOpenAssistant,
 }: CreateRecipeModalProps) {
   const id = useId()
-  // Phones: the editor isn't available. AI still drafts the steps (reviewed and approved as the Recipe Process list);
-  // a blank or imported recipe gets its steps on a tablet or computer.
+  // Phones: the editor isn't available. AI still creates the steps (reviewed and approved as the Recipe Process list).
   const editorUnsupported = useRecipeEditorUnsupported()
+  const qualityChoices = useRunModelChoices()
   // Escape closes the dialog wherever focus is (it may have left the dialog after a click).
   useEffect(() => {
     if (!open) return undefined
@@ -62,8 +72,9 @@ export default function CreateRecipeModal({
     return null
   }
 
-  const { title, description, mode, recipeText } = draft
+  const { title, description, mode, recipeText, extras, quality } = draft
   const hasContent = Boolean(title.trim() || description.trim() || recipeText.trim())
+  const qualityCapabilities = runModelCapabilities({ PROCESS: true, VISUALS: extras.VISUALS, NARRATION: extras.NARRATION })
 
   return (
     <div
@@ -94,7 +105,7 @@ export default function CreateRecipeModal({
             </h2>
 
             <p className="mt-1 text-sm text-[var(--flow-text-muted)]">
-              Give it a name, then choose how to build its cooking steps.
+              Name it and describe it, and AI creates the cooking flow for you.
             </p>
           </div>
 
@@ -171,30 +182,69 @@ export default function CreateRecipeModal({
             ))}
           </fieldset>
 
-          {editorUnsupported && mode !== 'ai' && (
-            <span className="mt-2 block text-[0.72rem] text-[var(--flow-text-muted)]" role="note">
-              Editing steps by hand needs a tablet or computer. You can create the recipe here and add its steps later
-              on a larger screen, or describe it for AI to draft them right here.
-            </span>
-          )}
-
           {mode === 'ai' && (
-            <label className="mt-4 block">
-              <div className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">
-                Describe the dish
-              </div>
+            <>
+              <label className="mt-4 block">
+                <div className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">
+                  Describe the dish and how you cook it
+                </div>
 
-              <textarea
-                value={recipeText}
-                onChange={e => onChange({ recipeText: e.target.value })}
-                placeholder="e.g. Classic garlic pasta for 2: spaghetti, garlic, olive oil, chilli flakes, parsley. Toast the garlic gently, toss with the pasta and some pasta water."
-                rows={4}
-                className="flow-editor-input resize-none"
-              />
+                <textarea
+                  value={recipeText}
+                  onChange={e => onChange({ recipeText: e.target.value })}
+                  placeholder="e.g. Classic garlic pasta for 2: spaghetti, garlic, olive oil, chilli flakes, parsley. Toast the garlic gently, toss with the pasta and some pasta water."
+                  rows={4}
+                  className="flow-editor-input resize-none"
+                />
+                <span className="mt-1 block text-[0.72rem] text-[var(--flow-text-muted)]">
+                  Ingredients, amounts and steps all help. AI starts on the flow as soon as you press Create.
+                </span>
+              </label>
+
+              <fieldset className="create-recipe-extras">
+                <legend className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">What should AI create?</legend>
+                <label className="create-recipe-extra is-checked is-fixed">
+                  <input type="checkbox" checked disabled aria-describedby={`${id}-flow-note`} />
+                  <span>
+                    <strong>Recipe flow</strong>
+                    <small id={`${id}-flow-note`}>Always created</small>
+                  </span>
+                </label>
+                {EXTRAS.map((extra) => (
+                  <label key={extra.key} className={`create-recipe-extra${extras[extra.key] ? ' is-checked' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={extras[extra.key]}
+                      disabled={loading}
+                      onChange={e => onChange({ extras: { ...extras, [extra.key]: e.target.checked } })}
+                    />
+                    <span>
+                      <strong>{extra.title}</strong>
+                      <small>{extra.text}</small>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
               <span className="mt-1 block text-[0.72rem] text-[var(--flow-text-muted)]">
-                Ingredients, amounts and how you cook it all help. You’ll see the cost and approve the draft before anything is applied.
+                {extras.VISUALS || extras.NARRATION
+                  ? 'You review the flow first. Visuals and narration are created after you approve it.'
+                  : 'You can add visuals or narration later from the editor’s AI Generate menu.'}
               </span>
-            </label>
+
+              {qualityChoices.data && (
+                <div className="create-recipe-quality">
+                  <div className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">AI quality</div>
+                  <RunModelSelects
+                    choices={qualityChoices.data}
+                    capabilities={qualityCapabilities}
+                    value={quality}
+                    disabled={loading}
+                    onChange={(next) => onChange({ quality: next })}
+                    note="Higher quality costs more credits. Account setting is your default from Account Settings."
+                  />
+                </div>
+              )}
+            </>
           )}
 
           {mode === 'import' && (
@@ -237,6 +287,16 @@ export default function CreateRecipeModal({
             </div>
           )}
 
+          {onOpenAssistant && (
+            <button type="button" className="create-recipe-chat" onClick={onOpenAssistant} disabled={loading}>
+              <span aria-hidden="true">💬</span>
+              <span>
+                <strong>Prefer to chat? Create it with the AI Kitchen Assistant</strong>
+                <small>Plan the dish together, then create it from the chat.</small>
+              </span>
+            </button>
+          )}
+
           {/* Lets Enter in a single-line field submit the form. */}
           <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
         </form>
@@ -259,9 +319,9 @@ export default function CreateRecipeModal({
           >
             {loading
               ? (mode === 'import' ? 'Importing...' : 'Creating...')
-              : editorUnsupported
-                ? (mode === 'ai' ? 'Create & start AI' : mode === 'import' ? 'Import recipe' : 'Create recipe')
-                : mode === 'ai' ? 'Create & open AI' : mode === 'import' ? 'Import & open editor' : 'Create & open editor'}
+              : mode === 'ai'
+                ? 'Create with AI'
+                : editorUnsupported ? 'Import recipe' : 'Import & open editor'}
             {!loading && <span aria-hidden="true">→</span>}
           </button>
         </div>

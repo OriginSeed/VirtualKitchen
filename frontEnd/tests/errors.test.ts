@@ -10,9 +10,14 @@ const failedRequest = (message: string, requestId?: unknown, status = 500, extra
 const noResponse = (code: 'NETWORK' | 'TIMEOUT') => Object.assign(new Error('raw'), { code })
 
 describe('errorMessage', () => {
-  it('appends the first 8 characters of the request id as a Ref', () => {
+  it('appends the first 8 characters of the request id as a Ref when the cause is not shown', () => {
+    const error = failedRequest('', '3f2a9c1d-77b0-4e21-9a3c-0123456789ab', 500)
+    assert.equal(errorMessage(error, 'Unable to save'), `${ERROR_TEXT.server} (Ref: 3f2a9c1d)`)
+  })
+
+  it('leaves out the Ref when the backend explained a refused request', () => {
     const error = failedRequest('Recipe name is required', '3f2a9c1d-77b0-4e21-9a3c-0123456789ab', 400)
-    assert.equal(errorMessage(error, 'Unable to save'), 'Recipe name is required (Ref: 3f2a9c1d)')
+    assert.equal(errorMessage(error, 'Unable to save'), 'Recipe name is required')
   })
 
   it('adds the Ref to the fallback when a validation error has no message', () => {
@@ -38,13 +43,37 @@ describe('errorMessage', () => {
     assert.equal(errorMessage(failedRequest('', 'abcdef1234', 502), 'x'), `${ERROR_TEXT.server} (Ref: abcdef12)`)
   })
 
-  it('maps each status to plain language', () => {
+  it('maps each status to plain language when the backend sent no usable message', () => {
+    assert.equal(errorMessage(failedRequest('', undefined, 401), 'x'), ERROR_TEXT.sessionExpired)
     assert.equal(errorMessage(failedRequest('Unauthorized', undefined, 401), 'x'), ERROR_TEXT.sessionExpired)
     assert.equal(errorMessage(failedRequest('Forbidden', undefined, 403), 'x'), ERROR_TEXT.forbidden)
-    assert.equal(errorMessage(failedRequest('recipe 42 missing', undefined, 404), 'x'), ERROR_TEXT.notFound)
-    assert.equal(errorMessage(failedRequest('revision 3 != 4', undefined, 409), 'x'), ERROR_TEXT.conflict)
+    assert.equal(errorMessage(failedRequest('', undefined, 404), 'x'), ERROR_TEXT.notFound)
+    assert.equal(errorMessage(failedRequest('', undefined, 409), 'x'), ERROR_TEXT.conflict)
     assert.equal(errorMessage(failedRequest('', undefined, 413), 'x'), ERROR_TEXT.tooLarge)
     assert.equal(errorMessage(failedRequest('', undefined, 418), 'Unable to save'), 'Unable to save')
+  })
+
+  it('shows what actually went wrong when the backend says so (auth and every other 4xx)', () => {
+    assert.equal(errorMessage(failedRequest('Invalid email or password', undefined, 401, { code: 'UNAUTHORIZED' }), 'x'),
+      'Invalid email or password')
+    assert.equal(errorMessage(failedRequest('An account with this email already exists', undefined, 409, { code: 'CONFLICT' }), 'x'),
+      'An account with this email already exists')
+    assert.equal(errorMessage(failedRequest('No account found with this email', undefined, 404), 'x'),
+      'No account found with this email')
+    assert.equal(errorMessage(failedRequest('Only the owner can edit this recipe.', undefined, 403), 'x'),
+      'Only the owner can edit this recipe.')
+    assert.equal(errorMessage(failedRequest('Please verify your email before signing in', undefined, 403, { code: 'EMAIL_NOT_VERIFIED' }), 'x'),
+      'Please verify your email before signing in')
+    assert.equal(errorMessage(failedRequest('Too many verification codes requested. Try again later.', undefined, 429, { code: 'RATE_LIMITED' }), 'x'),
+      'Too many verification codes requested. Try again later.')
+  })
+
+  it('shows a dependency failure message, but never technical text', () => {
+    assert.equal(errorMessage(failedRequest('Unable to send verification email. Please try again.', undefined, 502), 'x'),
+      'Unable to send verification email. Please try again.')
+    assert.equal(errorMessage(failedRequest('IllegalStateException: boom', undefined, 409), 'x'), ERROR_TEXT.conflict)
+    assert.equal(errorMessage(failedRequest('see https://x.io/trace', undefined, 404), 'x'), ERROR_TEXT.notFound)
+    assert.equal(errorMessage(failedRequest('', undefined, 400, { code: 'EMAIL_NOT_VERIFIED' }), 'x'), ERROR_TEXT.emailNotVerified)
   })
 
   it('says how long to wait when rate limited', () => {
@@ -60,16 +89,29 @@ describe('errorMessage', () => {
     assert.equal(errorMessage(failedRequest('You already have several AI tasks running.', undefined, 429, { code: 'AI_BUSY' }), 'x'),
       'You already have several AI tasks running.')
     assert.equal(errorMessage(failedRequest('Gemini said 500', undefined, 500, { code: 'AI_UNAVAILABLE' }), 'x'), ERROR_TEXT.aiUnavailable)
-    assert.equal(errorMessage(failedRequest('raw', undefined, 413, { code: 'PAYLOAD_TOO_LARGE' }), 'x'), ERROR_TEXT.tooLarge)
+    assert.equal(errorMessage(failedRequest('', undefined, 413, { code: 'PAYLOAD_TOO_LARGE' }), 'x'), ERROR_TEXT.tooLarge)
+    assert.equal(errorMessage(failedRequest('Images can be at most 10 MB.', undefined, 413, { code: 'PAYLOAD_TOO_LARGE' }), 'x'),
+      'Images can be at most 10 MB.')
     // An unverified account says so, instead of the generic 403 "no access" / 409 "changed elsewhere" text.
-    assert.equal(errorMessage(failedRequest('raw', undefined, 403, { code: 'EMAIL_NOT_VERIFIED' }), 'x'), ERROR_TEXT.emailNotVerified)
-    assert.equal(errorMessage(failedRequest('raw', undefined, 409, { code: 'EMAIL_NOT_VERIFIED' }), 'x'), ERROR_TEXT.emailNotVerified)
+    assert.equal(errorMessage(failedRequest('', undefined, 403, { code: 'EMAIL_NOT_VERIFIED' }), 'x'), ERROR_TEXT.emailNotVerified)
+    assert.equal(errorMessage(failedRequest('', undefined, 409, { code: 'EMAIL_NOT_VERIFIED' }), 'x'), ERROR_TEXT.emailNotVerified)
   })
 
   it('explains requests that never reached the server', () => {
     assert.equal(errorMessage(noResponse('NETWORK'), 'x'), ERROR_TEXT.network)
     assert.equal(errorMessage(noResponse('TIMEOUT'), 'x'), ERROR_TEXT.timeout)
     assert.equal(errorMessage(new TypeError('Failed to fetch'), 'x'), ERROR_TEXT.network)
+  })
+
+  it('says "offline" only when the device is offline', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true })
+    try {
+      assert.equal(errorMessage(noResponse('NETWORK'), 'x'), ERROR_TEXT.offline)
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor)
+      else delete (globalThis as { navigator?: unknown }).navigator
+    }
   })
 })
 

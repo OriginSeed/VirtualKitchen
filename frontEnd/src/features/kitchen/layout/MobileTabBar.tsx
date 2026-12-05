@@ -12,7 +12,9 @@ interface MobileTabBarProps {
   onLogout: () => void
 }
 
-type SheetItem = { key: string; icon: string; label: string; hint: string; onSelect: () => void; danger?: boolean }
+type SheetItem = {
+  key: string; icon: string; label: string; hint: string; onSelect: () => void; danger?: boolean; highlight?: boolean
+}
 
 /** "Me": the account menu as a bottom sheet — settings, credits, theme, feedback, admin and log out. */
 function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => void; onLogout: () => void }) {
@@ -26,8 +28,8 @@ function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => 
   }
 
   const items: SheetItem[] = [
-    { key: 'settings', icon: '⚙️', label: 'Account settings', hint: 'AI models, narration voice, diet and privacy', onSelect: () => go('/kitchen/settings') },
-    { key: 'credits', icon: '✨', label: 'AI credits', hint: 'See your balance or buy more', onSelect: () => go('/kitchen/credits') },
+    { key: 'credits', icon: '⚡', label: 'Buy AI credits', hint: 'See your balance and top up', highlight: true, onSelect: () => go('/kitchen/credits') },
+    { key: 'settings', icon: '⚙️', label: 'Account settings', hint: 'AI quality, narration voice, diet and privacy', onSelect: () => go('/kitchen/settings') },
     {
       key: 'theme',
       icon: theme === 'dark' ? '☀️' : '🌙',
@@ -76,7 +78,7 @@ function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => 
         <button
           key={item.key}
           type="button"
-          className={`profile-menu-item mobile-sheet-item${item.danger ? ' profile-menu-logout' : ''}`}
+          className={`profile-menu-item mobile-sheet-item${item.danger ? ' profile-menu-logout' : ''}${item.highlight ? ' profile-menu-buy' : ''}`}
           onClick={item.onSelect}
         >
           <span className="profile-menu-item-icon" aria-hidden="true">{item.icon}</span>
@@ -84,6 +86,7 @@ function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => 
             <strong>{item.label}</strong>
             <small>{item.hint}</small>
           </span>
+          {item.highlight && <span className="profile-menu-buy-cta" aria-hidden="true">Buy</span>}
         </button>
       ))}
     </BottomSheet>

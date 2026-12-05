@@ -2,7 +2,10 @@ package com.processVisualisation.virtualKitchen.auth.security;
 
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.storage.FileSystemNarrationAudioStorage;
 import com.processVisualisation.virtualKitchen.billing.RazorpayWebhookController;
+import com.processVisualisation.virtualKitchen.common.web.ErrorCode;
+import com.processVisualisation.virtualKitchen.common.web.ErrorResponse;
 import com.processVisualisation.virtualKitchen.common.web.RateLimitFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -15,11 +18,13 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.http.MediaType;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -168,12 +173,30 @@ public class SecurityConfig {
                 // 4b. Per-client rate limits, once the user (if any) is known
                 .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class)
 
-                // 5. Answer unauthenticated requests with a plain 401. Not HTTP Basic: its
+                // 5. Answer unauthenticated (401) and forbidden (403) requests with the standard JSON error body, so
+                // the app can show what happened instead of a generic message. Not HTTP Basic: its
                 // WWW-Authenticate challenge pops a browser login (e.g. from Swagger) that no
                 // real account can pass, since users authenticate only via JWT.
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, failure) -> writeError(response,
+                                HttpStatus.UNAUTHORIZED, "Your session has expired or you're not signed in. Please sign in again.",
+                                ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, failure) -> writeError(response,
+                                HttpStatus.FORBIDDEN, "You don't have permission to do that.", ErrorCode.FORBIDDEN)));
 
         return http.build();
+    }
+
+    /** Writes the standard {@link ErrorResponse} JSON (security answers before Spring MVC's converters run). */
+    private static void writeError(HttpServletResponse response, HttpStatus status, String message, ErrorCode code)
+            throws IOException {
+        if (response.isCommitted()) {
+            return;
+        }
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(ErrorResponse.of(status, status.getReasonPhrase(), message, code).toJson());
     }
 
     /**

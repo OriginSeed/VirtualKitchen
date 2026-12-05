@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RecipeAiWorkflowApi } from '../../../../api/recipeAiWorkflowApi'
 import type { RecipeAiTaskType, RecipeAiWorkflowEstimate, RecipeAiWorkflowResponse } from '../../../../types/recipeAiWorkflow'
 import { isWorkflowOpen } from '../../jobs/jobTracker'
@@ -42,7 +42,14 @@ import { useRecipeEditorUnsupported } from '../../../../shared/hooks/useViewport
 import { INPUT_LIMITS } from '../../../../shared/inputLimits'
 import CharCounter from '../../../../shared/components/CharCounter'
 
-type AiRecipeCreationDraft = { selection: WorkflowTaskSelection; recipeText: string }
+type AiRecipeCreationDraft = {
+  selection: WorkflowTaskSelection
+  recipeText: string
+  /** Quality picked in the New Recipe dialog (seedAiRecipeCreation). */
+  runModels?: RunModels
+  /** Set by seedAiRecipeCreation: start the run as soon as the dialog opens, without a second click. */
+  autoStart?: boolean
+}
 
 type RecipeAiCreationModalProps = {
   recipeId: number
@@ -173,7 +180,7 @@ function TaskSelectionStep({ recipeId, willReplaceMain, initialTasks, busy, erro
   const [touched, setTouched] = useState(false)
   const confirmDiscard = useConfirmDiscard()
   // Models for this run only; '' keeps the account setting. Priced in the estimate, charged when the run goes.
-  const [runModels, setRunModels] = useState<RunModels>({})
+  const [runModels, setRunModels] = useState<RunModels>(() => draft.value.runModels ?? {})
   // Steps that already have images/narration: keep them (default) or regenerate and replace them.
   const [overwriteExisting, setOverwriteExisting] = useState(false)
   // Visuals/narration on the cook's own flow: let AI refine it first (on by default; reviewed before it applies).
@@ -232,6 +239,17 @@ function TaskSelectionStep({ recipeId, willReplaceMain, initialTasks, busy, erro
     // Without a process to generate there is no text to keep: the selection has done its job.
     if (started && !selection.PROCESS) draft.clear()
   }
+
+  // Just created from the New Recipe dialog: start right away, once. The flag is cleared first so a reload or a
+  // failed start shows the normal form (with the error) instead of starting again.
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (autoStarted.current || !draft.value.autoStart || busy) return
+    autoStarted.current = true
+    draft.setValue((current) => ({ ...current, autoStart: false }))
+    void handleCreate()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the dialog opens with a seeded draft
+  }, [])
 
   const complete = isCompleteExperience(selection)
 
