@@ -63,7 +63,7 @@ def quote_sheet(name):
 # Cell helpers
 # --------------------------------------------------------------------------
 # style ids (see STYLES_XML cellXfs order)
-S_DEFAULT, S_HEADER, S_BODY, S_TITLE, S_LABEL, S_PCT, S_CENTER, S_INPUT, S_NUM = range(9)
+S_DEFAULT, S_HEADER, S_BODY, S_TITLE, S_LABEL, S_PCT, S_CENTER, S_INPUT, S_NUM, S_PLAIN_HEADER = range(10)
 
 
 def cell_str(ref, value, style):
@@ -265,7 +265,7 @@ STYLES_XML = (
     '<top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom>'
     '<diagonal/></border></borders>'
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="9">'
+    '<cellXfs count="10">'
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
     '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
     '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
@@ -282,6 +282,8 @@ STYLES_XML = (
     '<alignment vertical="top" wrapText="1"/></xf>'
     '<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1">'
     '<alignment horizontal="center"/></xf>'
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">'
+    '<alignment vertical="top" wrapText="1"/></xf>'
     '</cellXfs>'
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
     '<dxfs count="5">'
@@ -414,7 +416,50 @@ def build(path, title, sheets_data):
         print("   %-32s %4d" % (s["sheet"], len(s["cases"])))
 
 
+# --------------------------------------------------------------------------
+# Simple version: 6 plain columns, no colours, filters or summary
+# --------------------------------------------------------------------------
+SIMPLE_COLUMNS = [("S.No", 6), ("Test Case Name", 36), ("Description", 40),
+                  ("Test Steps", 55), ("Expected Result", 50), ("Pass/Fail", 11)]
+
+
+def simple_sheet_xml(sheet):
+    out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+           'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+           '<dimension ref="A1:F%d"/>' % (len(sheet["cases"]) + 1),
+           '<sheetViews><sheetView workbookViewId="0"/></sheetViews>',
+           '<sheetFormatPr defaultRowHeight="15"/><cols>']
+    for i, (_, w) in enumerate(SIMPLE_COLUMNS):
+        out.append('<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i + 1, i + 1, w))
+    out.append('</cols><sheetData><row r="1">')
+    out.append("".join(cell_str(col_letter(i) + "1", h, S_PLAIN_HEADER)
+                       for i, (h, _) in enumerate(SIMPLE_COLUMNS)))
+    out.append('</row>')
+    for n, c in enumerate(sheet["cases"], start=1):
+        r = n + 1
+        desc = c.get("desc") or ("Verify " + c["name"][0].lower() + c["name"][1:])
+        vals = [None, c["name"], desc, numbered(c["steps"]), bulleted(c["expected"]), ""]
+        cells = [cell_num("A%d" % r, n, S_BODY)]
+        cells += [cell_str("%s%d" % (col_letter(i), r), v, S_BODY) for i, v in enumerate(vals) if i > 0]
+        out.append('<row r="%d">%s</row>' % (r, "".join(cells)))
+    out.append('</sheetData>')
+    out.append('<pageMargins left="0.5" right="0.5" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>')
+    out.append('</worksheet>')
+    return "".join(out)
+
+
+def build_simple(path, sheets_data):
+    validate(sheets_data)
+    write_workbook(path, [(s["sheet"], simple_sheet_xml(s), None) for s in sheets_data])
+    print("Wrote %s (%d sheets, %d cases)" % (
+        os.path.basename(path), len(sheets_data), sum(len(s["cases"]) for s in sheets_data)))
+
+
 def main():
+    build_simple(os.path.join(HERE, "Simple_Smoke_Tests.xlsx"), cases_smoke.SHEETS)
+    build_simple(os.path.join(HERE, "Simple_Full_Tests.xlsx"),
+                 cases_a.SHEETS + cases_b.SHEETS + cases_c.SHEETS)
     build(os.path.join(HERE, "Smoke_Overview.xlsx"),
           "VirtualKitchen - Smoke / Overview Test Run", cases_smoke.SHEETS)
     build(os.path.join(HERE, "Full_Regression.xlsx"),

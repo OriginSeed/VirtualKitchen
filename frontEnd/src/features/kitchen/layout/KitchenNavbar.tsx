@@ -72,11 +72,19 @@ function ProfileMenu({ user, onNavigate, onFeedback, onLogout }: {
       <div className="profile-menu-divider" />
 
       <div className="profile-menu-section">
+        <button type="button" role="menuitem" className="profile-menu-item profile-menu-buy" onClick={() => onNavigate('/kitchen/credits')}>
+          <span className="profile-menu-item-icon" aria-hidden="true">⚡</span>
+          <span>
+            <strong>Buy AI credits</strong>
+            <small>Top up for recipes, visuals and narration</small>
+          </span>
+          <span className="profile-menu-buy-cta" aria-hidden="true">Buy</span>
+        </button>
         <button type="button" role="menuitem" className="profile-menu-item" onClick={() => onNavigate('/kitchen/settings')}>
           <span className="profile-menu-item-icon" aria-hidden="true">⚙️</span>
           <span>
             <strong>Account settings</strong>
-            <small>AI models, narration voice and credits</small>
+            <small>AI quality, narration voice and credits</small>
           </span>
         </button>
         <button type="button" role="menuitem" className="profile-menu-item" onClick={onFeedback}>

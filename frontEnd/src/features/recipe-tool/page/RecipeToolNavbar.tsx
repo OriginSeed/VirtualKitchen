@@ -135,7 +135,7 @@ export default function RecipeToolNavbar({
       ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
       : []),
     ...(compact && onOpenAssistant
-      ? [{ label: assistantOpen ? '✨ Close Ask AI' : '✨ Ask AI about this recipe', onSelect: onOpenAssistant }]
+      ? [{ label: assistantOpen ? '💬 Close Recipe Chat' : '💬 Recipe Chat (ask about this recipe)', onSelect: onOpenAssistant }]
       : []),
     ...(compact && onToggleVisibility && !isPublic
       ? [{ label: '🌐 Publish', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
@@ -229,10 +229,12 @@ export default function RecipeToolNavbar({
             onClick={onOpenAssistant}
             className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
             aria-pressed={assistantOpen}
-            title="Ask AI about this recipe: questions, healthier versions, substitutions"
-            aria-label="Ask AI about this recipe"
+            title="Recipe Chat: ask AI about this recipe — questions, healthier versions, substitutions"
+            aria-label="Recipe Chat: ask AI about this recipe"
           >
-            <span aria-hidden>✨</span><span className="hidden xl:inline"> Ask AI</span>
+            <span aria-hidden>💬</span>
+            <span className="hidden lg:inline xl:hidden"> Chat</span>
+            <span className="hidden xl:inline"> Recipe Chat</span>
           </button>
         )}
         {!compact && onToggleVisibility && !isPublic && (

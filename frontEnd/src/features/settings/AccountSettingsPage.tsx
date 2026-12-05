@@ -97,17 +97,19 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
         </section>
       )}
 
-      <section className="account-settings-card">
-        <h2>AI credits</h2>
-        {credits.data
-          ? (
-            <p>
-              <strong>⚡ {credits.data.availableBalance}</strong> available · credits never expire
-              {credits.data.reservedBalance > 0 && <> · {credits.data.reservedBalance} held by running requests</>}
-            </p>
-          )
-          : <p className="account-settings-muted">{credits.error ?? 'Loading…'}</p>}
-        <p><Link to="/kitchen/credits">Buy credits</Link></p>
+      <section className="account-settings-card account-settings-credits">
+        <div className="account-settings-credits-info">
+          <h2>AI credits</h2>
+          {credits.data
+            ? (
+              <p>
+                <strong>⚡ {credits.data.availableBalance}</strong> available · credits never expire
+                {credits.data.reservedBalance > 0 && <> · {credits.data.reservedBalance} held by running requests</>}
+              </p>
+            )
+            : <p className="account-settings-muted">{credits.error ?? 'Loading…'}</p>}
+        </div>
+        <Link className="vk-btn vk-btn-primary account-settings-buy" to="/kitchen/credits">⚡ Buy credits</Link>
       </section>
 
       <section className="account-settings-card">

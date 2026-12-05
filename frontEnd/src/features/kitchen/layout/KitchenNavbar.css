@@ -545,6 +545,49 @@
 
 
 /* =========================================================
+   Buy credits: highlighted as an action, not a plain row
+   ========================================================= */
+
+.profile-menu-buy {
+  border: 1px solid var(--flow-accent);
+  background: var(--flow-accent-soft, rgba(99, 102, 241, 0.1));
+}
+
+.profile-menu-buy:hover:not(:disabled),
+.profile-menu-buy:focus-visible {
+  background: var(--flow-accent-soft, rgba(99, 102, 241, 0.16));
+  box-shadow: inset 0 0 0 1px var(--flow-accent);
+}
+
+.profile-menu-buy .profile-menu-item-icon {
+  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary, #8b5cf6));
+  color: #fff;
+}
+
+.profile-menu-buy strong {
+  color: var(--flow-accent-strong);
+}
+
+/* The text sits second here (the "Buy" pill is last), so stack the title over its hint explicitly. */
+.profile-menu-buy > span:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.profile-menu-buy-cta {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--flow-accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* =========================================================
    Logout
    ========================================================= */
 

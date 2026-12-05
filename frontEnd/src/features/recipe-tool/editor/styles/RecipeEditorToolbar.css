@@ -141,6 +141,14 @@
   opacity: 0.7;
 }
 
+/* "✨ AI Generate" shortens to "✨ Generate" where the top bar is tight (tablets, narrow windows). */
+.recipe-topbar-label-short { display: none; }
+@media (max-width: 1100px) {
+  .recipe-topbar-label-long { display: none; }
+  .recipe-topbar-label-short { display: inline; }
+}
+.recipe-topbar-button.is-ai { white-space: nowrap; }
+
 .recipe-topbar-button.is-primary {
   padding: 0 14px;
   border-color: var(--flow-accent);

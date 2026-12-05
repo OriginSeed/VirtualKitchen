@@ -27,6 +27,14 @@
   border-radius: var(--flow-radius-md);
   background: var(--flow-surface);
 }
+/* AI credits: the balance with a primary "Buy credits" action beside it (stacked, full-width on phones). */
+.account-settings-credits { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; }
+.account-settings-credits-info { min-width: 0; flex: 1 1 16rem; }
+.account-settings-credits-info h2 { margin-bottom: 0.25rem; }
+.account-settings-buy { flex-shrink: 0; min-height: 44px; justify-content: center; text-decoration: none; }
+@media (max-width: 640px) {
+  .account-settings-buy { width: 100%; }
+}
 .account-settings-field { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.85rem; max-width: 28rem; }
 .account-settings-label { font-size: 0.875rem; font-weight: 500; }
 .account-settings-field .is-saving { opacity: 0.6; pointer-events: none; }

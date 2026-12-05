@@ -239,11 +239,19 @@ export async function apiGetBlob(endpoint: string): Promise<Blob> {
   } catch (error) {
     throw new NetworkError('NETWORK', { cause: error })
   }
-  if (response.status === 401 && token) {
-    expireSession()
-  }
   if (!response.ok) {
-    throw new ApiError('', response.status, response.headers.get('X-Request-ID') ?? undefined)
+    // Keep the backend's message and code, like request() does, so the user sees what actually went wrong.
+    const errorData: { message?: unknown; code?: unknown } = await response.json().catch(() => ({}))
+    if (response.status === 401 && token && (errorData.code == null || errorData.code === 'UNAUTHORIZED')) {
+      expireSession()
+    }
+    throw new ApiError(
+      typeof errorData.message === 'string' ? errorData.message : '',
+      response.status,
+      response.headers.get('X-Request-ID') ?? undefined,
+      typeof errorData.code === 'string' ? errorData.code : undefined,
+      parseRetryAfter(response.headers.get('Retry-After')),
+    )
   }
   return response.blob()
 }

@@ -47,29 +47,25 @@ export function modelOptions(models: ModelDefinition[]): ModelOption[] {
 
 /**
  * Options for choosing the quality of one run: first "Account setting", which keeps the user's level (named with its
- * price), then each level. Admins (`models` given) also get every enabled model, to run on one specific model.
- * Values are a level name ("HIGH") or a model key; the backend accepts both in the run's `modelKeys`.
+ * price), then each level with its credit cost. Never names a model: every AI call site offers Low / Medium / High
+ * only (admins pin specific models in Account Settings, not per run). Values are a level name ("HIGH") or ''.
  */
 export function runQualityOptions(
   tiers: QualityTiersView | null | undefined,
   capability: AiCapability,
   effectiveLevel: QualityLevel | null | undefined,
-  models: ModelDefinition[] = [],
-  effectiveModelKey?: string | null,
 ): ModelOption[] {
   const levels = levelsFor(tiers, capability)
   const current = levels.find(level => level.level === effectiveLevel)
-  const pinned = models.find(model => model.key === effectiveModelKey)
   const accountLabel = current
     ? `Account setting (${QUALITY_LABELS[current.level]} · ${levelPriceLabel(current)})`
-    : pinned ? `Account setting (${pinned.displayName} · ${creditLabel(pinned)})` : 'Account setting'
+    : 'Account setting'
   return [
     { value: '', label: accountLabel },
     ...levels.map(level => ({
       value: level.level,
-      label: `${QUALITY_LABELS[level.level]} quality · ${levelPriceLabel(level)}${level.available ? '' : ' (unavailable)'}`,
+      label: `${QUALITY_LABELS[level.level]} · ${levelPriceLabel(level)}${level.available ? '' : ' (unavailable)'}`,
     })),
-    ...models.map(model => ({ value: model.key, label: `Model: ${model.displayName} · ${creditLabel(model)}` })),
   ]
 }
 

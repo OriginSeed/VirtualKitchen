@@ -2,11 +2,14 @@
 const REQUEST_REF_LENGTH = 8
 
 /**
- * What users read for each kind of failure. Raw backend text, HTTP status codes and exception names never reach
- * the screen: the backend's message is only shown for validation failures (400/422), which it writes for users.
+ * What users read for each kind of failure when the backend didn't say what went wrong. The backend writes its
+ * error messages for users (GlobalExceptionHandler), so a 4xx answer with a plain-language message shows that
+ * message ("Invalid email or password", "An account with this email already exists"); these texts are the
+ * fallbacks for answers without one. HTTP status codes, exception names and technical text never reach the screen.
  */
 export const ERROR_TEXT = {
-  network: "Can't reach the server. Check your internet connection and try again.",
+  offline: "You're offline. Check your internet connection and try again.",
+  network: "We couldn't reach the server. It may be restarting or temporarily down. Please try again in a moment.",
   timeout: 'This is taking longer than expected. Please try again.',
   sessionExpired: 'Your session has expired. Please sign in again.',
   forbidden: "You don't have access to this.",
@@ -47,41 +50,68 @@ const numberProp = (error: unknown, key: string): number | undefined => {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+/** No response at all: offline when the device says so, else the server couldn't be reached (down, CORS, DNS). */
+const unreachableText = (): string =>
+  typeof navigator !== 'undefined' && navigator.onLine === false ? ERROR_TEXT.offline : ERROR_TEXT.network
+
+/** Signs that a backend message is technical rather than written for users: exception names, codes, URLs, traces. */
+const TECHNICAL_MESSAGE = /[A-Za-z]+(Exception|Error)\b|\bHTTP\b|\bstatus\s*[=:]?\s*\d{3}\b|https?:\/\/|\bat [a-z]+\.[a-z]|[{}]/
+
+/** Bare HTTP reason phrases ("Unauthorized", "Not Found"…) say nothing the generic text doesn't say better. */
+const REASON_PHRASE = /^(bad request|unauthorized|forbidden|not found|conflict|internal server error|bad gateway|service unavailable|unprocessable entity|too many requests|payload too large|method not allowed)\.?$/i
+
+const looksTechnical = (text: string) => text.length > 300 || TECHNICAL_MESSAGE.test(text) || REASON_PHRASE.test(text)
+
+/** The backend's own message, when it sent one written for users. */
+const userMessageOf = (error: unknown): string | undefined => {
+  const message = error instanceof Error ? error.message.trim() : ''
+  return message && !looksTechnical(message) ? message : undefined
+}
+
 /**
  * The plain-language text for a caught error, before the Ref suffix. ApiError / NetworkError (api/client.ts) are
  * recognised by their `status`, `code` and `retryAfterSeconds`; any other Error keeps its own message (those are
  * written in the frontend), and anything else gets `fallback`.
+ *
+ * For an answer from the server, the backend's message says what actually went wrong, so it is shown whenever the
+ * request was refused (4xx) or a service it depends on failed (502/503: "Unable to send verification email").
+ * Generic text is used only when there is no usable message: a bare 401 from security (session expired), a 500.
  */
 const friendlyText = (error: unknown, fallback: string): string => {
   const code = stringProp(error, 'code')
   const status = numberProp(error, 'status')
+  const backendMessage = status !== undefined ? userMessageOf(error) : undefined
 
   switch (code) {
-    case 'NETWORK': return ERROR_TEXT.network
+    case 'NETWORK': return unreachableText()
     case 'TIMEOUT': return ERROR_TEXT.timeout
     // The backend writes "busy" messages for users (e.g. "You already have several AI tasks running...").
-    case 'AI_BUSY': return error instanceof Error && error.message ? error.message : ERROR_TEXT.aiBusy
+    case 'AI_BUSY': return backendMessage ?? ERROR_TEXT.aiBusy
     case 'AI_UNAVAILABLE': return ERROR_TEXT.aiUnavailable
-    case 'RATE_LIMITED': return rateLimitedText(numberProp(error, 'retryAfterSeconds'))
-    case 'PAYLOAD_TOO_LARGE': return ERROR_TEXT.tooLarge
-    case 'EMAIL_NOT_VERIFIED': return ERROR_TEXT.emailNotVerified
+    case 'RATE_LIMITED': {
+      const wait = rateLimitedText(numberProp(error, 'retryAfterSeconds'))
+      return backendMessage && numberProp(error, 'retryAfterSeconds') === undefined ? backendMessage : wait
+    }
+    case 'PAYLOAD_TOO_LARGE': return backendMessage ?? ERROR_TEXT.tooLarge
+    case 'EMAIL_NOT_VERIFIED': return backendMessage ?? ERROR_TEXT.emailNotVerified
   }
 
   if (status !== undefined) {
-    const backendMessage = error instanceof Error && error.message ? error.message : undefined
-    if (status === 400 || status === 422) return backendMessage ?? fallback
+    if (status === 429) return rateLimitedText(numberProp(error, 'retryAfterSeconds'))
+    if (status >= 400 && status < 500 && backendMessage) return backendMessage
+    if ((status === 502 || status === 503) && backendMessage) return backendMessage
+    if (status === 400 || status === 422) return fallback
     if (status === 401) return ERROR_TEXT.sessionExpired
     if (status === 403) return ERROR_TEXT.forbidden
     if (status === 404) return ERROR_TEXT.notFound
     if (status === 409) return ERROR_TEXT.conflict
     if (status === 413) return ERROR_TEXT.tooLarge
-    if (status === 429) return rateLimitedText(numberProp(error, 'retryAfterSeconds'))
     if (status >= 500) return ERROR_TEXT.server
     return fallback
   }
 
   // The browser's own wording for a request that never got an answer.
-  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return ERROR_TEXT.network
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return unreachableText()
   return error instanceof Error && error.message ? error.message : fallback
 }
 
@@ -94,7 +124,10 @@ const friendlyText = (error: unknown, fallback: string): string => {
 export const errorMessage = (error: unknown, fallback: string): string => {
   const message = friendlyText(error, fallback)
   const requestId = stringProp(error, 'requestId')
-  return requestId ? `${message} (Ref: ${requestId.slice(0, REQUEST_REF_LENGTH)})` : message
+  // "Invalid email or password" already says what to do; a Ref only helps when the cause isn't shown.
+  const status = numberProp(error, 'status')
+  const explained = status !== undefined && status < 500 && message === userMessageOf(error)
+  return requestId && !explained ? `${message} (Ref: ${requestId.slice(0, REQUEST_REF_LENGTH)})` : message
 }
 
 /** Signs that a stored job failure is technical text: exception names, status codes, URLs, JSON, provider names. */

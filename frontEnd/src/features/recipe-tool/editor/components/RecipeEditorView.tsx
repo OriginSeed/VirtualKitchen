@@ -423,7 +423,7 @@ export default function RecipeEditorView({
         onAiEditApplied?.()
       }
     } catch (error) {
-      notifyError(error instanceof ProcessEditConflictError ? error.message : 'Unable to apply this change.')
+      notifyError(error instanceof ProcessEditConflictError ? error.message : errorMessage(error, 'Unable to apply this change.'))
       if (!(error instanceof ProcessEditConflictError)) console.error('Unable to apply the AI edit:', error)
     }
     finishPendingEdit(jobId)

@@ -28,8 +28,7 @@ export function RunModelSelects({ choices, capabilities, value, onChange, disabl
             disabled={disabled}
             onChange={(event) => onChange({ ...value, [capability]: event.target.value })}
           >
-            {runQualityOptions(choices.tiers, capability, choices.effectiveLevels[capability],
-              choices.models[capability], choices.effective[capability]).map((option) => (
+            {runQualityOptions(choices.tiers, capability, choices.effectiveLevels[capability]).map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
@@ -45,7 +44,7 @@ export function RunModelSelects({ choices, capabilities, value, onChange, disabl
 const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 
 /**
- * Asks which models to use before an AI action that has no form of its own starts (Generate Step Visuals, a
+ * Asks which AI quality to use before an AI action that has no form of its own starts (Generate Step Visuals, a
  * retry). Nothing is started until the user confirms; Esc, Cancel or the backdrop cancel.
  */
 export function ModelChoiceDialog({ title, description, capabilities, initial = {}, existing, confirmLabel, onConfirm, onCancel }: {

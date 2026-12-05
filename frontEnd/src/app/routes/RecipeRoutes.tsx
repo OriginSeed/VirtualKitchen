@@ -18,9 +18,9 @@ const useOpenCreatedRecipe = () => {
   const navigate = useNavigate()
   // Phones have no editor: a new recipe opens as its Recipe Process, where AI Recipe Creation also runs.
   const view = useRecipeEditorUnsupported() ? 'process' : 'editor'
-  return ({ recipeId, mode, recipeText }: CreatedRecipe) => {
+  return ({ recipeId, mode, recipeText, extras, quality }: CreatedRecipe) => {
     if (mode === 'ai' && recipeText) {
-      seedAiRecipeCreation(recipeId, recipeText)
+      seedAiRecipeCreation(recipeId, recipeText, extras ?? { VISUALS: true, NARRATION: true }, quality)
       navigate(`${recipeToolPath(recipeId, view)}?start=ai`)
     } else {
       navigate(recipeToolPath(recipeId, view))

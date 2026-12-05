@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Recipe } from '../../api'
-import { createRecipeFromFile, describeMissingAssets, EditRecipeDetailsModal, parseRecipeFile, summarizeRecipeFile, type RecipeFile } from '../recipe-tool'
+import {
+  aiRecipeText, createRecipeFromFile, describeMissingAssets, EditRecipeDetailsModal, parseRecipeFile, summarizeRecipeFile,
+  type RecipeFile,
+} from '../recipe-tool'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import ListEnd from '../../shared/components/ListEnd'
 import { EmptyState, ErrorState, PageHeader, SkeletonGrid } from '../../shared/components/page'
@@ -12,20 +15,29 @@ import { useIncrementalReveal } from '../../shared/hooks/useIncrementalReveal'
 import '../../styles/flow-ui.css'
 import ConfirmVisibilityModal from './components/ConfirmVisibilityModal'
 import CreateRecipeModal, { type ChosenRecipeFile } from './components/CreateRecipeModal'
-import { EMPTY_CREATE_RECIPE_DRAFT, type CreateRecipeDraft, type CreateRecipeMode } from './components/createRecipeDraft'
+import {
+  EMPTY_CREATE_RECIPE_DRAFT, normalizeCreateRecipeDraft,
+  type CreateRecipeDraft, type CreateRecipeExtras, type CreateRecipeMode,
+} from './components/createRecipeDraft'
+import type { RunModels } from '../recipe-tool/workflow/model/workflowSelection'
 import RecipeCard from './components/RecipeCard'
 import RecipeToolbar from './components/RecipeToolbar'
 import { searchRecipes, sortRecipes, type RecipeSort } from './recipeListing'
 import { useRecipeLibrary, type RecipeScope } from './useRecipeLibrary'
 import { INPUT_LIMITS } from '../../shared/inputLimits'
 import KitchenAssistantButton from './components/KitchenAssistantButton'
+import { openKitchenAssistantIn } from '../assistant/model/kitchenAssistantMode'
 
 export type CreatedRecipe = {
   recipeId: number
   title: string
   mode: CreateRecipeMode
-  /** The dish described for AI (empty for a blank start). */
+  /** What AI reads to create the flow: name, description and the dish described (empty for an import). */
   recipeText: string
+  /** Visuals / narration to create after the generated flow is approved (AI start only). */
+  extras?: CreateRecipeExtras
+  /** AI quality picked for this run (AI start only). */
+  quality?: RunModels
 }
 
 type RecipeLibraryPageProps = {
@@ -69,7 +81,9 @@ export default function RecipeLibraryPage({
   // The create-recipe form keeps what was typed until the recipe is created, so closing the dialog
   // or leaving the page doesn't lose it.
   const createDraft = useDraft<CreateRecipeDraft>(draftKeys.newRecipe(), EMPTY_CREATE_RECIPE_DRAFT)
-  const draft = { ...EMPTY_CREATE_RECIPE_DRAFT, ...createDraft.value }
+  const draft = normalizeCreateRecipeDraft(createDraft.value)
+  // The AI kitchen assistant drawer, which the create dialog's "Prefer to chat?" opens in its recipe creator.
+  const [assistantOpen, setAssistantOpen] = useState(false)
   // "+ New recipe" from anywhere lands here with a request to open the dialog.
   const [seenCreateRequest, setSeenCreateRequest] = useState(createRequestKey)
   const [createModalOpen, setCreateModalOpen] = useState(createRequestKey != null && scope === 'mine')
@@ -191,18 +205,24 @@ export default function RecipeLibraryPage({
       await handleImport(recipeFile.doc)
       return
     }
-    if (draft.mode === 'ai' && !draft.recipeText.trim()) {
-      setCreateError('Describe the dish for the AI, or choose “Start from scratch”.')
+    if (!draft.recipeText.trim()) {
+      setCreateError('Describe the dish and how you cook it, so AI can create its flow. Or chat with the AI Kitchen Assistant below.')
       return
     }
     try {
       setCreating(true)
       setCreateError(null)
       const title = draft.title.trim()
-      const recipeId = await library.createRecipe(title, draft.description.trim())
+      const description = draft.description.trim()
+      const recipeId = await library.createRecipe(title, description)
       setCreateModalOpen(false)
       createDraft.clear()
-      onCreateRecipe?.({ recipeId, title, mode: draft.mode, recipeText: draft.mode === 'ai' ? draft.recipeText.trim() : '' })
+      onCreateRecipe?.({
+        recipeId, title, mode: 'ai',
+        recipeText: aiRecipeText({ title, description, recipeText: draft.recipeText }),
+        extras: draft.extras,
+        quality: draft.quality,
+      })
     } catch (error) {
       setCreateError(errorMessage(error, 'Unable to create recipe'))
     } finally {
@@ -236,7 +256,8 @@ export default function RecipeLibraryPage({
           <>
             <KitchenAssistantButton onOpenRecipe={onOpenRecipe}
               onCreateHere={scope === 'mine' ? createFromAssistant : undefined}
-              currentCreateDraft={scope === 'mine' ? createDraft.value : undefined} />
+              currentCreateDraft={scope === 'mine' ? draft : undefined}
+              open={assistantOpen} onOpenChange={setAssistantOpen} />
             {scope === 'mine' ? (
               <>
                 <Link className="vk-btn vk-btn-secondary" to="/kitchen/discover">🌍 Discover</Link>
@@ -345,6 +366,12 @@ export default function RecipeLibraryPage({
         onClearDraft={createDraft.clear}
         chosenFile={recipeFile?.chosen ?? null}
         onChooseFile={(file) => void chooseRecipeFile(file)}
+        onOpenAssistant={scope === 'mine' ? () => {
+          setCreateModalOpen(false)
+          setCreateError(null)
+          openKitchenAssistantIn('CREATE')
+          setAssistantOpen(true)
+        } : undefined}
       />
 
       <EditRecipeDetailsModal

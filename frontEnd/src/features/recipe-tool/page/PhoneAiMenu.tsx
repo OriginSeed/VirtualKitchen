@@ -6,7 +6,7 @@ import { isTrackedJobActive, isWorkflowOpen, storyboardJobKey, workflowJobKey } 
 import { useJobsFinishedSignal, useTrackedJob } from '../jobs/useJobTracker'
 import { storyboardProgressBadge } from '../model/storyboardView'
 import { useAiCredit } from '../workflow/components/AiCreditBadge'
-import { workflowBadge, workflowHeadline } from '../workflow/model/workflowView'
+import { IDLE_WORKFLOW_BADGE, workflowBadge, workflowHeadline } from '../workflow/model/workflowView'
 
 type PhoneAiMenuProps = {
   recipeId: number
@@ -21,7 +21,7 @@ type PhoneAiMenuProps = {
 type MenuEntry = { icon: string; label: string; description: string; trailing?: string | null; onSelect: () => void }
 
 /**
- * Phones: the editor's "✨ AI" menu as a bottom sheet — the running AI Recipe Creation first, then Create Flow from
+ * Phones: the editor's "✨ AI Generate" menu as a bottom sheet — the running AI Recipe Creation first, then Create Flow from
  * Text, Visualize, Narration, Do Everything and View Visuals, with the AI credit balance. The button shows what AI
  * is doing right now. ("Edit Process with AI" needs the canvas; Ask AI covers changes on phones.)
  */
@@ -35,7 +35,7 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant
   const workflowShown = workflow != null
     && (isWorkflowOpen(workflow) || workflow.status === 'PARTIALLY_COMPLETED' || workflow.status === 'FAILED')
   const badge = workflowShown ? workflowBadge(workflow) : visualsProgress ? '✨ Visualizing…' : null
-  const busy = badge != null && badge !== '✨ AI'
+  const busy = badge != null && badge !== IDLE_WORKFLOW_BADGE
 
   const run = (action: () => void) => () => {
     setOpen(false)
@@ -73,15 +73,15 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant
         className={variant === 'header'
           ? `step-list-header-btn phone-ai-menu-header-btn${busy ? ' is-busy' : ''}`
           : `rp-button phone-ai-menu-btn${busy ? ' is-busy' : ''}`}
-        aria-label={busy ? `AI: ${badge}` : 'AI actions'}
+        aria-label={busy ? `AI Generate: ${badge}` : 'AI Generate: flow, visuals, narration and progress'}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        {busy ? badge : variant === 'header' ? '✨ AI' : <><span aria-hidden>✨</span> AI</>}
+        {busy ? badge : variant === 'header' ? '✨ Generate' : <><span aria-hidden>✨</span> AI Generate</>}
       </button>
 
       {open && (
-        <BottomSheet title="AI" onClose={() => setOpen(false)}>
+        <BottomSheet title="✨ AI Generate" onClose={() => setOpen(false)}>
           <div className="phone-ai-menu">
             {workflowShown && (
               <>
@@ -96,7 +96,7 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant
                 <hr className="phone-ai-menu-divider" />
               </>
             )}
-            <p className="phone-ai-menu-heading">Run AI</p>
+            <p className="phone-ai-menu-heading">Generate with AI</p>
             {entries.map((entry) => <MenuRow key={entry.label} {...entry} />)}
             <hr className="phone-ai-menu-divider" />
             <MenuRow
@@ -114,10 +114,12 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant
                   <strong>⚡ {credits.credit.availableBalance}</strong>
                 </div>
                 {credits.isLow && (
-                  <p className="phone-ai-menu-note">
-                    Running low: AI drops to a lower quality level. <Link to="/kitchen/credits">Buy credits</Link>
-                  </p>
+                  <p className="phone-ai-menu-note">Running low: AI drops to a lower quality level.</p>
                 )}
+                <Link className="vk-btn vk-btn-secondary" to="/kitchen/credits"
+                  style={{ width: '100%', minHeight: 44, justifyContent: 'center', marginTop: 8 }}>
+                  ⚡ Buy credits
+                </Link>
               </>
             )}
           </div>
