@@ -8,7 +8,7 @@ export default function ShopFilters({
   ) => void
 }) {
   return (
-    <div className="shop-filters">
+    <div className="shop-filters vk-chip-row">
       <button
         className={`shop-filter-btn ${
           filter === 'all' ? 'active' : ''

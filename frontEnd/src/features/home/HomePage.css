@@ -1346,23 +1346,37 @@
   }
 
   .home-hero {
-    padding-top: 48px;
-    padding-bottom: 64px;
+    padding-top: 28px;
+    padding-bottom: 40px;
   }
 
   .home-hero-copy > p {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .home-section,
   .home-cta {
-    padding-top: 64px;
-    padding-bottom: 64px;
+    padding-top: 40px;
+    padding-bottom: 40px;
   }
 
-  .home-feature-grid,
-  .home-steps {
+  .home-feature-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .home-card {
+    padding: 16px;
+  }
+
+  /* The four steps as a 2 × 2 grid; the joining line only works on one row. */
+  .home-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .home-steps::before {
+    display: none;
   }
 
   .home-order-track li {

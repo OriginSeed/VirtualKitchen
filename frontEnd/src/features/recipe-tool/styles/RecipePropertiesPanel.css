@@ -302,3 +302,45 @@
   background: #fffbeb;
   color: #92400e;
 }
+
+/* Phones (the step form opened as a full-screen sheet): tighter gutters and spacing, finger-sized fields and
+   entry buttons. */
+@media (max-width: 640px) {
+  .flow-properties-header {
+    padding: 10px 12px 8px;
+  }
+
+  .flow-properties-content {
+    padding: 4px 12px 12px;
+  }
+
+  .flow-properties-field {
+    margin-bottom: 10px;
+  }
+
+  .flow-properties-label {
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+
+  .flow-properties-input,
+  .flow-properties-textarea {
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+
+  .flow-properties-actions {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+
+  .flow-properties-action-btn {
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .flow-action-on-entry-btn {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}

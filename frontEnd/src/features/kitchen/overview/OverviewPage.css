@@ -312,11 +312,105 @@ a.overview-stat:hover {
   }
 }
 
-@media (max-width: 480px) {
-  .overview-hero {
-    padding: 18px;
+/* Phones: tighter cards and rows; the first-visit steps stay two-up as small tiles. */
+@media (max-width: 640px) {
+  .overview-grid {
+    gap: 10px;
   }
 
+  .overview-card {
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .overview-card-header {
+    padding: 10px 12px 0;
+  }
+
+  .overview-card-body {
+    padding: 8px 12px 12px;
+  }
+
+  .overview-stats {
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 6px;
+  }
+
+  .overview-stat {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .overview-stat strong {
+    font-size: 20px;
+  }
+
+  .overview-recipe-list,
+  .overview-order-list {
+    gap: 2px;
+  }
+
+  .overview-recipe,
+  .overview-order {
+    gap: 10px;
+    padding: 6px;
+  }
+
+  .overview-recipe-thumb {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Over the bottom-right corner of the 40px thumbnail (6px padding + 1px border). */
+  .overview-recipe-zoom.image-zoom-button {
+    left: 29px;
+  }
+
+  .overview-order-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .overview-hero {
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 14px;
+    border-radius: var(--flow-radius-lg);
+  }
+
+  .overview-hero h2 {
+    font-size: 18px;
+  }
+
+  .overview-hero-copy p {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .overview-hero-actions {
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .overview-hero-steps {
+    gap: 6px;
+  }
+
+  .overview-hero-steps li {
+    gap: 6px;
+    padding: 8px;
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  .overview-hero-steps strong {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 359px) {
   .overview-hero-steps {
     grid-template-columns: minmax(0, 1fr);
   }

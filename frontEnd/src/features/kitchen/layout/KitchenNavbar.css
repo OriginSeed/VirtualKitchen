@@ -665,8 +665,8 @@
 @media (max-width: 640px) {
   .kitchen-navbar {
     grid-template-columns: auto 1fr;
-    min-height: 60px;
-    padding: 0 12px;
+    min-height: 52px;
+    padding: 0 var(--vk-page-gutter);
   }
 
   .navbar-navigation {
