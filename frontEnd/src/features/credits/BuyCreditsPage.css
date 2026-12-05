@@ -83,6 +83,21 @@
 .buy-credits-status.is-partially_refunded,
 .buy-credits-status.is-disputed { background: var(--flow-warning-soft); color: var(--flow-warning); }
 
+/* Phones: the kitchen body gives the gutter; packs sit two-up as compact tiles. */
+@media (max-width: 640px) {
+  .buy-credits { padding: 0 0 1.5rem; gap: 0.625rem; }
+  .buy-credits h1 { font-size: 1.25rem; }
+  .buy-credits h2 { margin-bottom: 0.5rem; }
+  .buy-credits-card { padding: 0.75rem; border-radius: 12px; }
+  .buy-credits-balance strong { font-size: 1.5rem; }
+  .buy-credits-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .buy-credits-pack { padding: 0.625rem; gap: 0.15rem; }
+  .buy-credits-pack-label { font-size: 0.7rem; }
+  .buy-credits-pack-credits { font-size: 1.15rem; }
+  .buy-credits-pack-price { font-size: 0.875rem; }
+  .buy-credits-buy { min-height: 40px; }
+}
+
 @media (max-width: 480px) {
   .buy-credits-history li { grid-template-columns: minmax(0, 1fr) auto; }
   .buy-credits-history li > span:nth-child(2) { display: none; }

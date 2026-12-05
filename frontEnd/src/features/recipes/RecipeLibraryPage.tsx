@@ -206,7 +206,7 @@ export default function RecipeLibraryPage({
       return
     }
     if (!draft.recipeText.trim()) {
-      setCreateError('Describe the dish and how you cook it, so AI can create its flow. Or chat with the AI Kitchen Assistant below.')
+      setCreateError('Describe the dish and how you cook it, so AI can create its flow. Or chat with the AI Kitchen Assistant above.')
       return
     }
     try {

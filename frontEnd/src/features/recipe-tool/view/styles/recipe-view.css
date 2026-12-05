@@ -1155,52 +1155,200 @@ button.rp-continuation:hover {
   }
 }
 
-@media (max-width: 600px) {
+/* Phones: a compact reading layout. Narrow gutters, small step numbers on a thin rail, step images as a
+   thumbnail beside the instruction (tap to zoom) instead of a full-width picture, and tighter type. */
+@media (max-width: 640px) {
   .rp-container {
-    padding: 16px 16px 56px;
-    gap: 32px;
+    padding: 12px 12px 40px;
+    gap: 18px;
+  }
+
+  .rp-page-actions {
+    margin-bottom: -10px;
   }
 
   .rp-hero {
-    padding: 18px;
+    gap: 12px;
+    padding: 12px;
     border-radius: var(--flow-radius-lg);
   }
 
+  .rp-hero-media {
+    aspect-ratio: 16 / 9;
+    max-height: 200px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .rp-hero-text {
+    gap: 8px;
+  }
+
+  .rp-eyebrow {
+    font-size: 11px;
+  }
+
+  .rp-hero-title {
+    font-size: 22px;
+  }
+
+  .rp-hero-description {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Stats and section links: one swipeable row each. */
+  .rp-hero-stats,
+  .rp-jump-nav {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rp-hero-stats::-webkit-scrollbar,
+  .rp-jump-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rp-stat {
+    flex-shrink: 0;
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    box-shadow: none;
+  }
+
+  .rp-jump-link {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    border-color: var(--flow-border);
+    font-size: 12px;
+  }
+
+  .rp-section {
+    gap: 10px;
+  }
+
+  .rp-section-title {
+    gap: 8px;
+    font-size: 19px;
+  }
+
+  .rp-section-title-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+
+  .rp-section-subtitle {
+    font-size: 12.5px;
+  }
+
+  .rp-empty-card {
+    padding: 20px 14px;
+  }
+
   .rp-timeline-item {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 12px;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+    padding-bottom: 12px;
   }
 
   .rp-timeline-item::before {
-    left: 19px;
-    top: 40px;
+    left: 13px;
+    top: 28px;
   }
 
   .rp-step-number {
-    width: 40px;
-    height: 40px;
-    font-size: 17px;
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+    box-shadow: 0 0 0 3px var(--flow-bg);
   }
 
   .rp-timeline-item.is-check .rp-step-number {
-    font-size: 15px;
+    font-size: 12px;
+    box-shadow: 0 0 0 3px var(--flow-bg);
+  }
+
+  .rp-card {
+    border-radius: 12px;
   }
 
   .rp-step-body,
   .rp-check-card {
-    padding: 16px;
+    gap: 6px;
+    padding: 12px;
   }
 
   .rp-step-heading {
-    font-size: 17px;
+    font-size: 15px;
   }
 
   .rp-step-instruction {
-    font-size: 15.5px;
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   .rp-check-question {
-    font-size: 18px;
+    font-size: 16px;
+  }
+
+  /* Step image: a small square beside the text, top-right. */
+  .rp-step-card.has-image {
+    grid-template-columns: minmax(0, 1fr) 76px;
+    align-items: start;
+  }
+
+  .rp-step-card.has-image .rp-step-media {
+    order: 1;
+    min-height: 0;
+    aspect-ratio: 1;
+    margin: 12px 12px 0 0;
+    border-radius: 10px;
+  }
+
+  .rp-step-card.has-image .rp-step-body {
+    padding-right: 10px;
+  }
+
+  .rp-outcomes {
+    gap: 6px;
+  }
+
+  .rp-outcome {
+    padding: 8px 10px;
+  }
+
+  .rp-look-for {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .rp-steps {
+    gap: 12px;
+  }
+
+  .rp-outcome-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+
+  .rp-flow-points {
+    gap: 6px;
+  }
+
+  .rp-flow-point-text {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .rp-flow-point-note {
+    font-size: 12.5px;
   }
 
   /* Stages: one swipeable row of chips; the header keeps title and count, the summary wraps below. The right
@@ -1224,27 +1372,55 @@ button.rp-continuation:hover {
   }
 
   .rp-part-title {
-    font-size: 18px;
+    font-size: 16px;
   }
 
+  /* Ingredients: two compact columns. */
   .rp-ingredients {
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .rp-ingredient {
-    padding: 12px;
-    gap: 10px;
+    padding: 8px;
+    gap: 8px;
+    border-radius: 10px;
   }
 
   .rp-ingredient-icon {
-    width: 40px;
-    height: 40px;
-    font-size: 22px;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    font-size: 16px;
+  }
+
+  .rp-ingredient-name {
+    font-size: 13px;
+  }
+
+  .rp-ingredient-amount,
+  .rp-ingredient-prep {
+    font-size: 12px;
   }
 
   .rp-nutrition-card {
-    padding: 16px;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .rp-nutrition-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .rp-nutrient {
+    padding: 8px;
+  }
+
+  .rp-macro-legend {
+    gap: 8px 12px;
+    font-size: 12px;
   }
 }
 
@@ -1312,13 +1488,15 @@ button.rp-continuation:hover {
   background: var(--flow-surface-muted);
 }
 
-@media (max-width: 560px) {
+/* Phones: the picture stays a small thumbnail beside the point (tap to zoom) rather than a full-width image. */
+@media (max-width: 640px) {
   .rp-flow-point.has-image > .rp-flow-point-row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 8px;
   }
 
   .rp-flow-point-media {
-    max-width: 280px;
+    aspect-ratio: 1;
   }
 }
 
@@ -1356,9 +1534,10 @@ button.rp-continuation:hover {
   color: var(--rp-accent-strong);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .rp-flow-group-row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 8px;
   }
 }
 

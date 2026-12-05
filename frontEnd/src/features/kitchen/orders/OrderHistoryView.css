@@ -329,3 +329,87 @@
     justify-content: space-between;
   }
 }
+
+/* Phones: compact order cards. The header shows title, date and status chips side by side; item rows tighten. */
+@media (max-width: 640px) {
+  .order-history-header {
+    margin-bottom: 12px;
+  }
+
+  .order-history-header h2 {
+    margin-bottom: 2px;
+    font-size: 20px;
+  }
+
+  .order-history-header p {
+    font-size: 13px;
+  }
+
+  .order-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .order-tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .order-history-list {
+    gap: 8px;
+  }
+
+  .order-card {
+    padding: 10px 12px;
+  }
+
+  .order-card-header {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .order-card-header h3,
+  .recipe-order-main h3 {
+    font-size: 15px;
+  }
+
+  .order-status-block {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .status-badge {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .order-items {
+    gap: 4px;
+  }
+
+  .order-item-row {
+    gap: 4px 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .order-card-footer {
+    margin-top: 8px;
+    padding-top: 8px;
+    font-size: 15px;
+  }
+
+  .recipe-order-card {
+    gap: 8px;
+  }
+
+  .recipe-order-amount {
+    font-size: 15px;
+  }
+}

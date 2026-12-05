@@ -59,8 +59,17 @@
   gap: 10px;
 }
 
+@media (max-width: 640px) {
+  .vk-page-header { gap: 10px; margin-bottom: 12px; }
+  .vk-page-eyebrow { margin-bottom: 2px; font-size: 0.62rem; }
+  .vk-page-title { font-size: 20px; }
+  .vk-page-subtitle { margin-top: 2px; font-size: 13px; line-height: 18px; }
+  .vk-page-actions { gap: 8px; }
+  .vk-page-actions .vk-btn { min-height: 2.25rem; padding: 0.4rem 0.75rem; font-size: 0.78rem; }
+  .vk-state { min-height: 200px; padding: 1.75rem 1rem; }
+}
+
 @media (max-width: 480px) {
-  .vk-page-title { font-size: 24px; }
   .vk-page-actions { width: 100%; }
 }
 
@@ -240,6 +249,19 @@
 @keyframes vk-skeleton-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
+}
+
+/* Phones: compact 2-up placeholders (the shop grid's own 3-up rule is in ShopView.css). */
+@media (max-width: 640px) {
+  .vk-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--vk-card-gap);
+  }
+
+  .vk-skeleton-card { border-radius: 12px; }
+  .vk-skeleton-block { height: auto; aspect-ratio: 1; }
+  .vk-skeleton-body { gap: 6px; padding: 8px; }
+  .vk-skeleton-line { height: 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

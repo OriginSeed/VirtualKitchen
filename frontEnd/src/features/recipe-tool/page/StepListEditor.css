@@ -236,3 +236,65 @@
 .step-list-add:disabled {
   opacity: 0.5;
 }
+
+/* Compact density: more steps per screen while rows and buttons stay finger-sized. */
+.step-list-header {
+  min-height: 50px;
+}
+
+.step-list-header h2 {
+  font-size: 16px;
+}
+
+.step-list-body {
+  padding: 10px 10px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.step-list-section + .step-list-section {
+  margin-top: 16px;
+}
+
+.step-list-chain {
+  margin-bottom: 10px;
+}
+
+.step-list-chain-title {
+  margin: 6px 4px 4px;
+  font-size: 14px;
+}
+
+.step-list-row {
+  border-radius: 10px;
+}
+
+.step-list-row-main {
+  min-height: 50px;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.step-list-number {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.step-list-text strong {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-list-move button {
+  width: 40px;
+  min-height: 25px;
+  font-size: 14px;
+}
+
+.step-list-add {
+  min-height: 44px;
+  margin-top: 6px;
+  border-radius: 10px;
+}

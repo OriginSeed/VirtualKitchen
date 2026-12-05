@@ -34,6 +34,12 @@
 .account-settings-buy { flex-shrink: 0; min-height: 44px; justify-content: center; text-decoration: none; }
 @media (max-width: 640px) {
   .account-settings-buy { width: 100%; }
+  /* The kitchen body already gives the page its gutter. */
+  .account-settings { padding: 0 0 1.5rem; gap: 0.625rem; }
+  .account-settings h1 { font-size: 1.25rem; }
+  .account-settings h2 { margin-bottom: 0.5rem; }
+  .account-settings-card { padding: 0.75rem; border-radius: 12px; }
+  .account-settings-field { margin-top: 0.625rem; }
 }
 .account-settings-field { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.85rem; max-width: 28rem; }
 .account-settings-label { font-size: 0.875rem; font-weight: 500; }

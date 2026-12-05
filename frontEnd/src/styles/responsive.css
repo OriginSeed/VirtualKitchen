@@ -37,6 +37,32 @@
   display: none;
 }
 
+/* ---------- Phone density ----------
+   Phones get a tighter page gutter and card gap; compact phone layouts read these instead of fixed values. */
+@media (max-width: 640px) {
+  :root {
+    --vk-page-gutter: 12px;
+    --vk-card-gap: 8px;
+  }
+}
+
+/* Single-row strip of filter chips that scrolls sideways instead of wrapping onto more lines. */
+.vk-chip-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.vk-chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.vk-chip-row > * {
+  flex: 0 0 auto;
+}
+
 /* ---------- Touch screens ---------- */
 @media (pointer: coarse) {
   /* iOS zooms the page into any focused field under 16px. */

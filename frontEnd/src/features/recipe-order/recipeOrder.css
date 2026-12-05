@@ -1649,4 +1649,34 @@ p.ro-muted {
   .ro-link-btn {
     min-height: 40px;
   }
+
+  /* Compact density: the same 12px rhythm as the rest of the phone app. */
+  .ro-shell {
+    gap: 12px;
+  }
+
+  .ro-stack,
+  .ro-columns {
+    gap: 10px;
+  }
+
+  .ro-card {
+    padding: 12px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .ro-card-title {
+    margin-bottom: 8px;
+    font-size: 0.95rem;
+  }
+
+  .ro-title {
+    margin: 2px 0 4px;
+    font-size: 1.15rem;
+  }
+
+  .ro-current-step-media {
+    height: 140px;
+  }
 }

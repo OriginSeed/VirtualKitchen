@@ -92,7 +92,7 @@ export default function CreateRecipeModal({
         aria-labelledby={`${id}-title`}
       >
         <div className="recipe-modal-header">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="mb-1 text-[0.7rem] font-bold uppercase tracking-[0.14em] text-[var(--flow-accent)]">
               New recipe
             </div>
@@ -107,6 +107,16 @@ export default function CreateRecipeModal({
             <p className="mt-1 text-sm text-[var(--flow-text-muted)]">
               Name it and describe it, and AI creates the cooking flow for you.
             </p>
+
+            {onOpenAssistant && (
+              <button type="button" className="create-recipe-chat" onClick={onOpenAssistant} disabled={loading}>
+                <span aria-hidden="true">💬</span>
+                <span>
+                  <strong>Prefer to chat? Create it with the AI Kitchen Assistant</strong>
+                  <small>Plan the dish together, then create it from the chat.</small>
+                </span>
+              </button>
+            )}
           </div>
 
           <button
@@ -285,16 +295,6 @@ export default function CreateRecipeModal({
             <div className="recipe-form-error" role="alert">
               {error}
             </div>
-          )}
-
-          {onOpenAssistant && (
-            <button type="button" className="create-recipe-chat" onClick={onOpenAssistant} disabled={loading}>
-              <span aria-hidden="true">💬</span>
-              <span>
-                <strong>Prefer to chat? Create it with the AI Kitchen Assistant</strong>
-                <small>Plan the dish together, then create it from the chat.</small>
-              </span>
-            </button>
           )}
 
           {/* Lets Enter in a single-line field submit the form. */}

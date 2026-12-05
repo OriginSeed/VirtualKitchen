@@ -469,6 +469,57 @@
   text-align: center;
 }
 
+/* Phones show a short "Add" label (see the phone block below). */
+.shop-add-short {
+  display: none;
+}
+
+/* In the cart: − qty + stepper. It shows the quantity, so the "in cart" chip is not needed. */
+.shop-stepper {
+  display: flex;
+  min-height: 38px;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: var(--flow-radius-md);
+  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
+  color: #fff;
+}
+
+.shop-stepper + .shop-cart-chip {
+  display: none;
+}
+
+.shop-stepper-btn {
+  flex: 0 0 auto;
+  min-width: 40px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shop-stepper-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.shop-stepper-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+.shop-stepper-qty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 
 /* =========================================================
    Loading / error / empty
@@ -869,17 +920,34 @@
    Responsive
    ========================================================= */
 
-@media (max-width: 700px) {
+/* Phones: a dense, quick-commerce style catalog. Three small tiles per row (square image, 2-line name, price and a
+   compact ADD / − qty + control); the type label and description are left out since the filter chips say the type. */
+@media (max-width: 640px) {
   .shop-page {
-    padding: 18px 14px;
+    padding: 0;
+    background: transparent;
+  }
+
+  .shop-resume-banner {
+    gap: 6px 10px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
   }
 
   .shop-header {
-    align-items: flex-start;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .shop-eyebrow,
+  .shop-subtitle {
+    display: none;
   }
 
   .shop-header h1 {
-    font-size: 26px;
+    font-size: 20px;
   }
 
   .shop-cart-label {
@@ -887,7 +955,8 @@
   }
 
   .shop-cart-button {
-    width: 44px;
+    width: 40px;
+    min-height: 40px;
     justify-content: center;
     padding: 0;
   }
@@ -900,47 +969,144 @@
     border: 2px solid var(--flow-surface);
   }
 
-  .shop-grid {
-    grid-template-columns:
-      repeat(auto-fill, minmax(190px, 1fr));
-    gap: 12px;
+  .shop-search-wrapper {
+    margin-bottom: 8px;
+  }
+
+  .shop-search-input {
+    height: 40px;
+    padding: 0 38px;
+    box-shadow: none;
+  }
+
+  .shop-search-icon {
+    left: 12px;
+  }
+
+  .shop-filters {
+    margin-bottom: 8px;
+  }
+
+  .shop-filter-btn {
+    padding: 6px 12px;
+  }
+
+  .shop-results-count {
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+
+  .shop-grid,
+  .shop-view .vk-skeleton-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--vk-card-gap);
+  }
+
+  .shop-card {
+    min-height: 0;
+    padding: 6px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .shop-card.is-in-cart {
+    border-color: var(--flow-accent);
+  }
+
+  .shop-card-icon {
+    height: auto;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 9px;
+    font-size: 28px;
+  }
+
+  .shop-card-type,
+  .shop-card-description,
+  .shop-cart-chip {
+    display: none;
+  }
+
+  .shop-card-title {
+    display: -webkit-box;
+    /* Always two lines tall so prices and buttons line up across a row. */
+    min-height: calc(2 * 1.3em);
+    margin: 6px 0 0;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .shop-card-bottom {
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 0 0;
+  }
+
+  .shop-card-price {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .shop-add-button {
+    position: relative;
+    min-height: 30px;
+    border: 1.5px solid var(--flow-accent);
+    border-radius: 8px;
+    background: var(--flow-accent-soft);
+    color: var(--flow-accent-strong);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* Taller invisible tap area than the drawn button. */
+  .shop-add-button::before,
+  .shop-stepper-btn::before {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+
+  .shop-add-full {
+    display: none;
+  }
+
+  .shop-add-short {
+    display: inline;
+  }
+
+  .shop-stepper {
+    min-height: 30px;
+    overflow: visible;
+    border-radius: 8px;
+  }
+
+  .shop-stepper-btn {
+    position: relative;
+    min-width: 34px;
+    font-size: 16px;
+  }
+
+  .shop-stepper-qty {
+    font-size: 12px;
+  }
+}
+
+/* Very narrow phones: two tiles per row so names stay readable. */
+@media (max-width: 359px) {
+  .shop-grid,
+  .shop-view .vk-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 480px) {
-  .shop-header {
-    gap: 12px;
-  }
-
-  .shop-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .shop-card {
-    min-height: 260px;
-  }
-
-  .shop-card-icon {
-    height: 90px;
-    font-size: 34px;
-  }
-
-  .shop-card-title {
-    font-size: 14px;
-  }
-
-  .shop-card-description {
-    font-size: 11px;
-  }
-
-  .shop-card-price {
-    font-size: 16px;
-  }
-
-  .shop-add-button {
-    font-size: 11px;
-  }
-
   .cart-drawer {
     width: 100%;
   }
@@ -1014,6 +1180,35 @@
 
   .cart-drawer-footer {
     padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cart-drawer-header h2 {
+    font-size: 18px;
+  }
+
+  .cart-drawer-body {
+    padding: 10px 12px;
+  }
+
+  .cart-items {
+    gap: 8px;
+  }
+
+  .cart-item {
+    padding: 10px;
+  }
+
+  .cart-item-controls,
+  .cart-item-pricing {
+    margin-top: 8px;
+  }
+
+  .cart-item-pricing {
+    padding-top: 6px;
+  }
+
+  .checkout-button {
+    margin-top: 10px;
   }
 }
 

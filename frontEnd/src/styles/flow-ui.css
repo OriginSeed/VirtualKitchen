@@ -680,25 +680,159 @@
    Responsive
    ========================================================= */
 
+/* Phones: two compact recipe cards per row (square image, 2-line title, one meta line). The description is left
+   out at this size; the ⋯ menu, visibility badge and zoom stay as small overlays on the image. */
 @media (max-width: 640px) {
   .recipe-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .recipe-card {
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  .recipe-card-image,
+  .recipe-card-zoom-anchor {
+    aspect-ratio: 1;
+  }
+
+  .recipe-card-image {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .recipe-card-logo {
+    width: 44px;
+    height: 44px;
+  }
+
+  .recipe-card-body {
+    gap: 2px;
+    padding: 8px;
+  }
+
+  .recipe-card-body h3 {
+    display: -webkit-box;
+    font-size: 13px;
+    line-height: 1.3;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .recipe-card-description {
+    display: none;
+  }
+
+  .recipe-card-meta {
+    overflow: hidden;
+    padding-top: 2px;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Visibility: icon only. */
+  .recipe-card-visibility {
+    top: 6px;
+    left: 6px;
+    gap: 0;
+    padding: 3px 5px;
+    font-size: 0;
+  }
+
+  .recipe-card-visibility > span {
+    font-size: 11px;
+  }
+
+  .recipe-card .recipe-card-actions {
+    top: 4px;
+    right: 4px;
+  }
+
+  .recipe-card-zoom-anchor .image-zoom-button {
+    bottom: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+  }
+
+  /* Smaller drawn buttons; ActionMenu.css keeps a larger invisible tap area on touch screens. */
+  .recipe-card-actions .action-menu-trigger {
+    width: 28px;
+    height: 28px;
+    font-size: 0.95rem;
+  }
+
+  .recipe-card-footer {
+    min-height: 0;
+    padding: 6px 8px 8px;
+  }
+
+  .recipe-card-order-button {
+    width: 100%;
+    min-height: 32px;
+    justify-content: center;
+    padding: 0.25rem 0.5rem;
+    font-size: 11px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .recipe-tab-button {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .recipe-search-input {
+    height: 2.5rem;
+    box-shadow: none;
+  }
+
+  .recipe-empty-state {
+    min-height: 220px;
+    padding: 2rem 1rem;
   }
 
   .recipe-modal-header {
-    padding: 1.25rem;
+    padding: 1rem 0.875rem 0.75rem;
   }
 
   .recipe-modal-body {
-    padding: 1.25rem;
+    padding: 0.875rem;
   }
 
   .recipe-modal-footer {
-    padding: 0.75rem 1.25rem 1.25rem;
+    gap: 0.5rem;
+    padding: 0.625rem 0.875rem 0.875rem;
   }
 
   .recipe-modal-footer button {
     flex: 1;
+  }
+
+  /* Create recipe: tighter option cards. */
+  .create-recipe-modes,
+  .create-recipe-extras,
+  .create-recipe-quality {
+    margin-top: 0.75rem;
+  }
+
+  .create-recipe-mode {
+    gap: 0.5rem;
+    padding: 0.6rem;
+  }
+
+  .create-recipe-extra {
+    padding: 0.5rem 0.6rem;
+  }
+}
+
+/* Very narrow phones: one card per row reads better than two squeezed ones. */
+@media (max-width: 339px) {
+  .recipe-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -772,7 +906,8 @@
   line-height: 1.05rem;
 }
 
-@media (max-width: 480px) {
+/* Narrow phones: the two modes as compact full-width rows. */
+@media (max-width: 400px) {
   .create-recipe-modes {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -871,8 +1006,8 @@
   min-height: 44px;
   align-items: center;
   gap: 0.6rem;
-  margin-top: 1rem;
-  padding: 0.65rem 0.8rem;
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.8rem;
   border: 1px dashed var(--flow-accent);
   border-radius: var(--flow-radius-md);
   background: transparent;

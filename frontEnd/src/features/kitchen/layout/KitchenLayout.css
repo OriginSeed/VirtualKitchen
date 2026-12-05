@@ -43,3 +43,10 @@
     padding: 20px 16px;
   }
 }
+
+/* Phones: one narrow gutter around every page; pages don't add their own. */
+@media (max-width: 640px) {
+  .kitchen-body {
+    padding: var(--vk-page-gutter) var(--vk-page-gutter) 16px;
+  }
+}

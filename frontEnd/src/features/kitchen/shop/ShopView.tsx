@@ -135,17 +135,24 @@ export default function ShopView({ userId, onOrderPlaced, resumeRecipeOrder, ini
                 {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
               </div>
               <div className="shop-grid">
-                {visibleItems.map((item) => (
-                  <ShopCard
-                    key={`${item.itemType}-${item.id}`}
-                    item={item}
-                    inCart={cart.lineFor(item)}
-                    onAdd={() => {
-                      checkout.resetMessages()
-                      cart.add(item)
-                    }}
-                  />
-                ))}
+                {visibleItems.map((item) => {
+                  const line = cart.lineFor(item)
+                  return (
+                    <ShopCard
+                      key={`${item.itemType}-${item.id}`}
+                      item={item}
+                      inCart={line}
+                      onAdd={() => {
+                        checkout.resetMessages()
+                        cart.add(item)
+                      }}
+                      onDecrement={line ? () => {
+                        checkout.resetMessages()
+                        cart.setQuantity(line, line.quantity - 1)
+                      } : undefined}
+                    />
+                  )
+                })}
               </div>
               <ListEnd
                 hasMore={hasMoreItems}

@@ -18,7 +18,7 @@ export default function RecipeToolbar({
   placeholder = 'Search recipes...',
 }: RecipeToolbarProps) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-3 flex flex-col gap-2 sm:mb-6 sm:gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="relative min-w-0 flex-1 sm:max-w-xl">
         <span
           className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--flow-text-muted)]"
