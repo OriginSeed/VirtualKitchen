@@ -24,6 +24,7 @@ import SuggestionPicker, { type ApplyTarget } from './SuggestionPicker'
 import CreatorOptionsPanel from './CreatorOptionsPanel'
 import RecipeIdeaCards from './RecipeIdeaCards'
 import RecipeDraftCard from './RecipeDraftCard'
+import { useDrawerResize } from './useDrawerResize'
 import './assistant.css'
 
 export type AssistantRecipe = {
@@ -185,6 +186,8 @@ export default function AssistantDrawer({
   const latestDraftId = [...state.messages].reverse().find((m) => m.draft)?.id ?? null
   // Phones: lift the panel's bottom above the on-screen keyboard so the message box stays visible (iOS).
   const keyboardInset = useKeyboardInset()
+  // Desktop: drag the left edge to widen the panel (never narrower than the default).
+  const resize = useDrawerResize()
   const title = scope === 'RECIPE' ? recipe?.name ?? 'This recipe' : creating ? 'Plan a new recipe' : 'All recipes'
   const qualityOptions = choices
     ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT, choices.models.TEXT_TO_TEXT,
@@ -193,12 +196,16 @@ export default function AssistantDrawer({
 
   return (
     <aside
-      className="assistant-drawer"
+      className={`assistant-drawer${resize.dragging ? ' is-resizing' : ''}`}
       role="dialog"
       aria-modal="false"
       aria-label={tabs ? 'AI kitchen assistant' : 'Recipe assistant'}
-      style={keyboardInset > 0 ? { bottom: keyboardInset } : undefined}
+      style={{
+        ...(keyboardInset > 0 ? { bottom: keyboardInset } : {}),
+        ...(resize.width != null ? { width: resize.width } : {}),
+      }}
     >
+      {resize.handleProps && <div className="assistant-resize-handle" {...resize.handleProps} />}
       <div className="assistant-header">
         <div style={{ minWidth: 0 }}>
           <div className="assistant-eyebrow">✨ {tabs ? 'AI kitchen assistant' : 'Recipe assistant'}</div>

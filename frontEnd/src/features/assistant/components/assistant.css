@@ -26,6 +26,41 @@
   .assistant-drawer { animation: none; }
 }
 
+/* Left-edge handle: drag to widen the panel (desktop only; it never gets narrower than the default). */
+.assistant-resize-handle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.assistant-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 3px;
+  height: 44px;
+  border-radius: 3px;
+  background: var(--flow-border-strong);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s, background 0.15s, height 0.15s;
+}
+
+.assistant-drawer:hover .assistant-resize-handle::after { opacity: 0.7; }
+.assistant-resize-handle:hover::after,
+.assistant-resize-handle:focus-visible::after,
+.assistant-drawer.is-resizing .assistant-resize-handle::after { height: 100%; background: var(--flow-accent); opacity: 1; }
+.assistant-resize-handle:focus-visible { outline: none; }
+
+/* While dragging: no text selection or animation, and the resize cursor everywhere. */
+.assistant-drawer.is-resizing { animation: none; user-select: none; cursor: ew-resize; }
+
 .assistant-header {
   display: flex;
   align-items: flex-start;
