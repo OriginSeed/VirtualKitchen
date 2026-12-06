@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { ADMIN_BASE, ADMIN_SECTIONS } from './adminSections'
+import { PhoneBackLink } from '../../../shared/components/page'
 import './admin.css'
 
 /**
@@ -9,6 +10,7 @@ import './admin.css'
 export default function AdminLayout() {
   return (
     <div className="admin-area">
+      <PhoneBackLink to="/kitchen" label="Kitchen" />
       <nav className="admin-subnav" aria-label="Admin features">
         <span className="admin-subnav-title">Admin</span>
         {ADMIN_SECTIONS.map(section => (

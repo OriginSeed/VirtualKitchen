@@ -8,6 +8,7 @@ import {
   type CreditPurchaseStatus,
 } from '../../api'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
+import { PhoneBackLink } from '../../shared/components/page'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
 import { loadRazorpayCheckout, openRazorpayCheckout } from './razorpayCheckout'
@@ -106,6 +107,7 @@ export default function BuyCreditsPage() {
   return (
     <div className="buy-credits">
       <header>
+        <PhoneBackLink to="/kitchen" label="Home" />
         <h1>AI credits</h1>
         <p className="buy-credits-muted">
           Credits pay for AI features like process generation, step images and narration. They never expire.

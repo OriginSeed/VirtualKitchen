@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AiApi, type AiCapability, type AiPreferences, type ModelDefinition, type QualityLevel } from '../../api'
 import SearchableSelect from '../../shared/components/SearchableSelect'
+import { PhoneBackLink } from '../../shared/components/page'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
@@ -83,6 +84,7 @@ export default function AccountSettingsPage({ account }: { account?: AccountSumm
   return (
     <div className="account-settings">
       <header>
+        <PhoneBackLink to="/kitchen" label="Home" />
         <h1>Account settings</h1>
         <p className="account-settings-muted">Your account, and the quality of the AI your recipes use. Higher quality costs more credits per request.</p>
       </header>

@@ -129,6 +129,7 @@ export default function RecipeOrderPage({ orderId, view, userId }: RecipeOrderPa
     return (
       <div className="ro-page">
         <div className="ro-shell">
+          <Link to="/kitchen/orders" className="ro-back">← All orders</Link>
           <div className="ro-card ro-state" role="status">Loading order…</div>
         </div>
       </div>

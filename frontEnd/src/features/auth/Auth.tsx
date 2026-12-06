@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { User } from '../../types/User'
 import { ApiError, AuthenticationApi, KitchenApi } from '../../api'
 import type { Kitchen } from '../../types/kitchen'
@@ -16,6 +17,11 @@ interface LoginPageProps {
   initialMode?: 'signup' | 'login'
   /** Shown above the form, e.g. why the user has to sign in again. */
   notice?: string
+  /**
+   * The sign-in page of its own (/auth) rather than a dialog over a page: a tap beside the card doesn't close it,
+   * and a "Back to home" link sits under the card.
+   */
+  standalone?: boolean
 }
 
 type View =
@@ -49,7 +55,7 @@ const isTab = (view: View): view is AuthDraft['view'] => view === 'signup' || vi
 /** Deeper steps belong to the tab they started from (a reset or code login starts from Login). */
 const tabOf = (view: View): AuthDraft['view'] => (isTab(view) ? view : view === 'verify-signup-otp' ? 'signup' : 'login')
 
-export default function Auth({ onLoginSuccess, onClose, initialMode, notice }: LoginPageProps) {
+export default function Auth({ onLoginSuccess, onClose, initialMode, notice, standalone = false }: LoginPageProps) {
   const [initialDraft] = useState(() => readDraft<Partial<AuthDraft>>(draftKeys.auth()))
   // The button the visitor pressed decides the tab ("Log in" opens Log in, "Get started" Sign up). A step left half
   // done is resumed only when it belongs to that same tab (e.g. the sign-up code after "Get started").
@@ -261,7 +267,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice }: L
   return (
     <div
       className="auth-overlay"
-      onClick={onClose ? (event) => {
+      onClick={onClose && !standalone ? (event) => {
         if (event.target === event.currentTarget) {
           onClose()
         }
@@ -609,6 +615,10 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice }: L
               Back to login
             </button>
           </div>
+        )}
+
+        {standalone && (
+          <Link to="/" className="auth-home-link">← Back to home</Link>
         )}
       </div>
     </div>

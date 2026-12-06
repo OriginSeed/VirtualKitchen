@@ -112,7 +112,7 @@ export default function RecipeToolNavbar({
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
   const { openFeedback } = useFeedback()
-  // Phones: the bar keeps the version, readiness, Recipe Chat, Cook mode and the ⋯ menu; Back, the recipe's details,
+  // Phones: the bar keeps Back, the version, readiness, Recipe Chat, Cook mode and the ⋯ menu; the recipe's details,
   // Order and Publish / Share move into the menu (AI Generate and Print sit above the recipe's title).
   const compact = useViewport().width <= PHONE_MAX_WIDTH
   const editorUnsupported = useRecipeEditorUnsupported()
@@ -146,18 +146,15 @@ export default function RecipeToolNavbar({
       ? [{ label: '🔒 Make private', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
     { label: '🐞 Report a problem', onSelect: () => openFeedback({ source: 'recipe_tool', type: 'BUG', recipeId: recipe.id }) },
-    ...(compact ? [{ label: '← Back to recipes', onSelect: onBack }] : []),
     ...(onDeleteRecipe ? [{ label: '🗑️ Delete recipe', onSelect: onDeleteRecipe, danger: true }] : []),
   ]
 
   return (
     <div className="recipe-tool-navbar rt-navbar">
       <div className="rt-navbar-left">
-        {!compact && (
-        <button type="button" onClick={onBack} className="rt-button" title="Back to your recipes">
+        <button type="button" onClick={onBack} className="rt-button" title="Back to your recipes" aria-label="Back to your recipes">
           ← <span className="hidden xl:inline">Back</span>
         </button>
-        )}
 
         {!compact && (
         <button

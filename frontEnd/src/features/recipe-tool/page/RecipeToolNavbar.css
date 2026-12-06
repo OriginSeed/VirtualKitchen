@@ -443,7 +443,7 @@
     transform: rotate(180deg);
   }
 
-  /* Back, the recipe chip and the tabs aren't on the phone bar, so the right group holds Chat, Cook mode and ⋯. */
+  /* The recipe chip and the tabs aren't on the phone bar, so the right group holds Chat, Cook mode and ⋯. */
   .rt-navbar-center:empty {
     display: none;
   }
