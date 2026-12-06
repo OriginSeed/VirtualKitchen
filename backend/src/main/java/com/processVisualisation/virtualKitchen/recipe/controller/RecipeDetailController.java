@@ -8,6 +8,7 @@ import com.processVisualisation.virtualKitchen.recipe.dto.NutritionInfoDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.ProcessResponseDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeDetailResponseDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeIngredientDTO;
+import com.processVisualisation.virtualKitchen.recipe.dto.RecipeOwnerNotesUpdateDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeThumbnailDTO;
 import com.processVisualisation.virtualKitchen.recipe.service.RecipeTemplateService;
 import com.processVisualisation.virtualKitchen.recipe.service.RecipeThumbnailService;
@@ -99,6 +100,22 @@ public class RecipeDetailController {
             @RequestBody NutritionInfoDTO nutrition
     ) {
         return build(recipeService.updateNutrition(recipeId, currentUserId(), nutrition), "updated");
+    }
+
+    /**
+     * Sets the owner's tips for people cooking the recipe ("Chef's notes"); blank removes them. Requires the
+     * caller to own the recipe.
+     *
+     * @param recipeId the id of the recipe to update
+     * @param dto      the new notes
+     * @return an ApiResponse wrapping the updated recipe's detail view
+     */
+    @PutMapping("/owner-notes")
+    public ApiResponse<RecipeDetailResponseDTO> updateOwnerNotes(
+            @PathVariable Long recipeId,
+            @Valid @RequestBody RecipeOwnerNotesUpdateDTO dto
+    ) {
+        return build(recipeService.updateOwnerNotes(recipeId, currentUserId(), dto.getNotes()), "updated");
     }
 
     /**

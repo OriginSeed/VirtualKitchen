@@ -112,7 +112,8 @@ export default function RecipeToolNavbar({
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
   const { openFeedback } = useFeedback()
-  // Phones: Order, Ask AI and Publish / Share move into the ⋯ menu so the bar fits.
+  // Phones: the bar keeps the version, readiness, Recipe Chat, Cook mode and the ⋯ menu; Back, the recipe's details,
+  // Order and Publish / Share move into the menu (AI Generate and Print sit above the recipe's title).
   const compact = useViewport().width <= PHONE_MAX_WIDTH
   const editorUnsupported = useRecipeEditorUnsupported()
 
@@ -134,29 +135,31 @@ export default function RecipeToolNavbar({
     ...(compact && onOrderRecipe
       ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
       : []),
-    ...(compact && onOpenAssistant
-      ? [{ label: assistantOpen ? '💬 Close Recipe Chat' : '💬 Recipe Chat (ask about this recipe)', onSelect: onOpenAssistant }]
-      : []),
     ...(compact && onToggleVisibility && !isPublic
       ? [{ label: '🌐 Publish', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
     ...(compact && isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
     ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
+    ...(compact ? [{ label: showDetails ? '🍳 Hide recipe details' : '🍳 Recipe details', onSelect: () => setShowDetails((value) => !value) }] : []),
     ...(session?.canEdit && !session.loading ? [{ label: '⤓ Export recipe', onSelect: () => void exportRecipe() }] : []),
     ...(onToggleVisibility && isPublic
       ? [{ label: '🔒 Make private', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
       : []),
     { label: '🐞 Report a problem', onSelect: () => openFeedback({ source: 'recipe_tool', type: 'BUG', recipeId: recipe.id }) },
+    ...(compact ? [{ label: '← Back to recipes', onSelect: onBack }] : []),
     ...(onDeleteRecipe ? [{ label: '🗑️ Delete recipe', onSelect: onDeleteRecipe, danger: true }] : []),
   ]
 
   return (
     <div className="recipe-tool-navbar rt-navbar">
       <div className="rt-navbar-left">
+        {!compact && (
         <button type="button" onClick={onBack} className="rt-button" title="Back to your recipes">
           ← <span className="hidden xl:inline">Back</span>
         </button>
+        )}
 
+        {!compact && (
         <button
           type="button"
           onClick={() => setShowDetails((value) => !value)}
@@ -174,6 +177,13 @@ export default function RecipeToolNavbar({
           </span>
           <span aria-hidden className="rt-chevron">▾</span>
         </button>
+        )}
+
+        {compact && readOnly && (
+          <span className="rt-readonly" title="This is someone else's recipe — add it to your kitchen to edit it">
+            <span aria-hidden>👀</span> Read only
+          </span>
+        )}
 
         {!readOnly && view && onRecipeChange && (
           <RecipeVersionSwitcher recipe={recipe} view={view} onRecipeChange={onRecipeChange} />
@@ -184,7 +194,7 @@ export default function RecipeToolNavbar({
       </div>
 
       <div className="rt-navbar-center">
-        {readOnly ? (
+        {compact ? null : readOnly ? (
           <span className="rt-readonly" title="This is someone else's recipe — add it to your kitchen to edit it">
             <span aria-hidden>👀</span><span className="hidden sm:inline"> Read only</span>
           </span>
@@ -208,6 +218,18 @@ export default function RecipeToolNavbar({
               )
             })}
           </div>
+        )}
+        {onOpenAssistant && compact && (
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
+            aria-pressed={assistantOpen}
+            title="Recipe Chat: ask AI about this recipe"
+            aria-label="Recipe Chat: ask AI about this recipe"
+          >
+            <span aria-hidden>💬</span>
+          </button>
         )}
         {cookMode.available && (
           <button

@@ -12,8 +12,8 @@ import ToolbarMenu, { MenuDivider, MenuHeading, MenuItem } from './ToolbarMenu'
 export type RecipeAiActions = {
   /** Opens AI Recipe Creation; `tasks` pre-ticks what AI should create (it shows its progress instead while one runs). */
   onOpenAiCreation: (tasks?: RecipeAiTaskType[]) => void
-  /** Opens "Edit with AI" for the open process — omitted while it has nothing to edit. */
-  onOpenAiEdit?: () => void
+  /** Opens "Create or edit flow with AI": one dialog with "Override with new flow" and "Edit current flow" tabs. */
+  onOpenAiFlow: () => void
   /** AI Recipe Creation's state while it needs showing (running, waiting for approval, needs attention). */
   status?: { badge: string; title: string } | null
   /** An AI generation/edit job running for this recipe. */
@@ -86,19 +86,11 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             <MenuHeading>Generate with AI</MenuHeading>
             <MenuItem
               icon="🧭"
-              label="Create Flow from Text"
-              description="Turn your recipe text into steps, with a spoken summary per step"
-              onSelect={() => recipeActions.onOpenAiCreation(['PROCESS'])}
+              label="Create or Edit Flow"
+              description="Replace the flow with a new one from text, or describe a change to the current one"
+              trailing={generationProgress ? `${generationProgress.percent}%` : undefined}
+              onSelect={recipeActions.onOpenAiFlow}
             />
-            {recipeActions.onOpenAiEdit && (
-              <MenuItem
-                icon="✏️"
-                label="Edit Process with AI"
-                description="Describe a change to this process"
-                trailing={generationProgress ? `${generationProgress.percent}%` : undefined}
-                onSelect={recipeActions.onOpenAiEdit}
-              />
-            )}
             <MenuItem
               icon="🎞️"
               label="Visualize"

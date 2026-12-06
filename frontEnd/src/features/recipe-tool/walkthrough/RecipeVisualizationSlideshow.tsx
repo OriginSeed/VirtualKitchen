@@ -12,6 +12,7 @@ import CookTimerPanel from './CookTimerPanel'
 import { useCookTimers } from './useCookTimers'
 import { useWakeLock } from '../../../shared/hooks/useWakeLock'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
+import { nextStageView, stageKeyFor, type StageView } from './slideshowStage'
 import './RecipeVisualizationSlideshow.css'
 import '../styles/modals.css'
 
@@ -214,10 +215,13 @@ export default function RecipeVisualizationSlideshow({
     onReachEnd?.()
   }, [hasSteps, index, steps.length, onReachEnd])
 
-  // Slide direction follows the index change, whoever caused it (buttons or auto-advance).
-  const [view, setView] = useState({ index, direction: 'next' as 'next' | 'prev' })
-  if (view.index !== index) {
-    setView({ index, direction: index > view.index ? 'next' : 'prev' })
+  // Steps showing the same image share one stage (see stageKeyFor): the image holds and only the text moves on.
+  // The stage slides in only when its image changes, in the direction of the index change (buttons or auto-advance).
+  const stageKey = currentStep ? stageKeyFor(currentStep) : `index:${index}`
+  const [view, setView] = useState<StageView>({ index, stageKey, direction: 'next', heldImage: false })
+  const nextView = nextStageView(view, index, stageKey)
+  if (nextView !== view) {
+    setView(nextView)
   }
 
   useEffect(() => {
@@ -310,8 +314,8 @@ export default function RecipeVisualizationSlideshow({
         ) : (
           <>
             <div
-              key={currentStep?.id ?? index}
-              className={`recipe-slideshow-stage recipe-slideshow-stage-${view.direction}`}
+              key={stageKey}
+              className={`recipe-slideshow-stage recipe-slideshow-stage-${nextView.direction}`}
               onPointerDown={onSwipeStart}
               onPointerUp={onSwipeEnd}
               onPointerCancel={() => { swipeStart.current = null }}
@@ -327,7 +331,11 @@ export default function RecipeVisualizationSlideshow({
                 />
               )}
 
-              <div className="recipe-slideshow-caption">
+              <div
+                // Per step: while the image holds, the step's details still fade in fresh.
+                key={currentStep?.id ?? index}
+                className={`recipe-slideshow-caption${nextView.heldImage ? ' recipe-slideshow-text-enter' : ''}`}
+              >
                 <div className="recipe-slideshow-step-label">
                   {currentStep?.label ?? `Step ${currentStep?.stepNumber ?? index + 1} of ${steps.length}`}
                 </div>

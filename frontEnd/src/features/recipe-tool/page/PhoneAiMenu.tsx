@@ -14,6 +14,8 @@ type PhoneAiMenuProps = {
   onOpenAi: (tasks?: RecipeAiTaskType[]) => void
   /** Opens the recipe's visuals. */
   onOpenVisuals: () => void
+  /** Opens "Create or edit flow with AI" (Override with new flow / Edit current flow), as on a computer. */
+  onOpenFlow: () => void
   /** The button's look: a page button (Recipe Process) or a compact header button (Edit steps). */
   variant?: 'page' | 'header'
 }
@@ -21,11 +23,11 @@ type PhoneAiMenuProps = {
 type MenuEntry = { icon: string; label: string; description: string; trailing?: string | null; onSelect: () => void }
 
 /**
- * Phones: the editor's "✨ AI Generate" menu as a bottom sheet — the running AI Recipe Creation first, then Create Flow from
- * Text, Visualize, Narration, Do Everything and View Visuals, with the AI credit balance. The button shows what AI
- * is doing right now. ("Edit Process with AI" needs the canvas; Ask AI covers changes on phones.)
+ * Phones: the editor's "✨ AI Generate" menu as a bottom sheet — the running AI Recipe Creation first, then Create or
+ * Edit Flow, Visualize, Narration, Do Everything and View Visuals, with the AI credit balance. The button shows what AI
+ * is doing right now.
  */
-export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant = 'page' }: PhoneAiMenuProps) {
+export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, onOpenFlow, variant = 'page' }: PhoneAiMenuProps) {
   const [open, setOpen] = useState(false)
   const credits = useAiCredit(useJobsFinishedSignal())
   const workflow = useTrackedJob(workflowJobKey(recipeId))?.job ?? null
@@ -44,9 +46,9 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, variant
 
   const entries: MenuEntry[] = [
     {
-      icon: '🧭', label: 'Create Flow from Text',
-      description: 'Turn your recipe text into steps, with a spoken summary per step',
-      onSelect: run(() => onOpenAi(['PROCESS'])),
+      icon: '🧭', label: 'Create or Edit Flow',
+      description: 'Replace the flow with a new one from text, or describe a change to the current one',
+      onSelect: run(onOpenFlow),
     },
     {
       icon: '🎞️', label: 'Visualize',

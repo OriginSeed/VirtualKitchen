@@ -92,6 +92,7 @@ public class RecipeTemplateMapper {
                 .nutrition(toNutritionDTO(pt.getNutrition()))
                 .derivedNutrition(pt.getDerivedNutrition())
                 .preparationNotes(pt.getPreparationNotes())
+                .ownerNotes(pt.getOwnerNotes())
                 .mainProcessId(pt.getMainProcessId())
                 .processRevision(pt.getProcessRevision() != null ? pt.getProcessRevision() : 0L)
                 .createdAt(pt.getCreatedAt())

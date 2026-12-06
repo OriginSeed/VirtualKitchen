@@ -1,0 +1,332 @@
+/* Recipe Process: Chef's notes + ratings & comments (RecipeFeedbackSection). Uses recipe-view.css tokens. */
+
+.rf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+  border: 1px solid var(--flow-border);
+  box-shadow: var(--rp-card-shadow);
+}
+
+.rf-notes {
+  background: var(--rp-accent-soft);
+  border-color: var(--rp-accent-border);
+}
+
+.rf-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rf-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--flow-text);
+}
+
+.rf-notes-text {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  font-size: 14.5px;
+  color: var(--flow-text);
+}
+
+.rf-muted {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 13px;
+}
+
+.rf-small-button {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+.rf-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rp-accent-border);
+  background: var(--rp-accent-soft);
+  font-size: 13px;
+  color: var(--flow-text);
+}
+
+/* ---------- forms ---------- */
+
+.rf-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rf-review-form,
+.rf-mine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--flow-radius-md, 12px);
+  border: 1px dashed var(--rp-accent-border);
+  background: var(--rp-accent-soft);
+}
+
+.rf-mine-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rp-accent-strong);
+}
+
+.rf-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 80px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--flow-border-strong);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.rf-textarea:focus {
+  outline: 2px solid var(--rp-accent);
+  outline-offset: 1px;
+}
+
+.rf-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rf-form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rf-count {
+  font-size: 12px;
+}
+
+.rf-error {
+  margin: 0;
+  color: var(--rp-no);
+  font-size: 13px;
+}
+
+.rf-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- stars ---------- */
+
+.rf-star-input {
+  display: flex;
+  gap: 2px;
+}
+
+.rf-star-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-border-strong);
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.rf-star-button.is-on {
+  color: #f59e0b;
+}
+
+.rf-star-button:hover {
+  transform: scale(1.12);
+}
+
+.rf-star-button:focus-visible {
+  outline: 2px solid var(--rp-accent);
+}
+
+.rf-stars {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.rf-stars-sm {
+  font-size: 14px;
+}
+
+.rf-stars-md {
+  font-size: 18px;
+}
+
+.rf-stars-base {
+  color: var(--flow-border-strong);
+}
+
+.rf-stars-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  color: #f59e0b;
+}
+
+/* ---------- list ---------- */
+
+.rf-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rf-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--flow-border);
+}
+
+.rf-list-item:first-child {
+  border-top: none;
+}
+
+.rf-review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.rf-review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rf-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--rp-accent-gradient);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rf-review-author {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--flow-text);
+}
+
+.rf-date {
+  font-size: 12px;
+}
+
+.rf-review-comment {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--flow-text);
+}
+
+.rf-icon-button {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--flow-border);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.rf-icon-button:hover {
+  border-color: var(--rp-no-border);
+  background: var(--rp-no-soft);
+}
+
+/* ---------- phones ---------- */
+
+@media (max-width: 640px) {
+  .rf-card {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .rf-form-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .rf-form-actions .rp-button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .rf-star-input {
+    justify-content: space-between;
+    max-width: 260px;
+  }
+}
+
+@media print {
+  .rf-review-form,
+  .rf-mine .rf-form-actions,
+  .rf-icon-button,
+  .rf-small-button {
+    display: none;
+  }
+}

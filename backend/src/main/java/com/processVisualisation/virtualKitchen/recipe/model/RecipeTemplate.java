@@ -64,6 +64,12 @@ public class RecipeTemplate {
      */
     private String preparationNotes;
 
+    /**
+     * The owner's own tips for people cooking this recipe ("Chef's notes"), shown to every reader on the
+     * recipe's process view. Null when the owner has written none. Not carried into other users' copies.
+     */
+    private String ownerNotes;
+
     /** The id of this recipe's top-level (type MAIN) {@link Process}. Null until migrated/created. */
     private Long mainProcessId;
 

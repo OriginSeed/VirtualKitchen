@@ -40,6 +40,8 @@ public class RecipeDetailResponseDTO {
     private com.processVisualisation.virtualKitchen.recipe.model.DerivedNutrition derivedNutrition;
     /** The recipe's own default preparation guidance; null means the application's default text. */
     private String preparationNotes;
+    /** The owner's tips for people cooking this recipe ("Chef's notes"); null if none. */
+    private String ownerNotes;
     private Long mainProcessId;
     /** The recipe's current process revision (see {@code RecipeTemplate.processRevision}); 0 if never saved. */
     private Long processRevision;

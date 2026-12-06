@@ -6,7 +6,8 @@ import { useNotifications } from '../../../../shared/components/notifications/no
 import RecipeProcessEditor from './RecipeProcessEditor'
 import RecipeProcessSidebar, { type ProcessIssueCounts } from './RecipeProcessSidebar'
 import RecipeReadinessPanel from './RecipeReadinessPanel'
-import RecipeProcessGenerationModal, { type PendingProcessEdit } from './RecipeProcessGenerationModal'
+import type { PendingProcessEdit } from './RecipeProcessGenerationModal'
+import AiFlowDialog, { type AiFlowTab } from './AiFlowDialog'
 import { useRecipeSession } from '../../session/sessionContext'
 import { useRecipeReadiness } from '../../session/useRecipeReadiness'
 import type { ReadinessIssue } from '../../model/recipeReadiness'
@@ -20,6 +21,7 @@ import { generationJobKey, isTrackedJobActive, isWorkflowOpen, storyboardJobKey,
 import { useJobTracker, useTrackedJob } from '../../jobs/useJobTracker'
 import RecipeAiCreationModal from '../../workflow/components/RecipeAiCreationModal'
 import { useGeneratedProcessApplier } from '../../workflow/useGeneratedProcessApplier'
+import { EDIT_STAGE_LABELS, GENERATION_STAGE_LABELS } from '../../workflow/useAiProcessEdit'
 import RecipeStoryboardDialog from './RecipeStoryboardDialog'
 import RefineReviewDialog from './RefineReviewDialog'
 import { storyboardProgressBadge } from '../../model/storyboardView'
@@ -31,20 +33,6 @@ import type { RecipeAiActions } from './AiActionsMenu'
 import { errorMessage } from '../../../../shared/errors'
 import { friendlyJobError } from '../../../../shared/errors'
 
-const GENERATION_STAGE_LABELS: Record<string, string> = {
-  QUEUED: 'Queued…',
-  BUILDING_PROMPT: 'Reading your recipe…',
-  CALLING_MODEL: 'Asking the AI to structure it…',
-  VALIDATING_RESPONSE: 'Checking the result…',
-  RETRYING: 'Retrying with feedback…',
-  COMPLETED: 'Done',
-}
-
-const EDIT_STAGE_LABELS: Record<string, string> = {
-  ...GENERATION_STAGE_LABELS,
-  BUILDING_PROMPT: 'Reading your flow…',
-  CALLING_MODEL: 'Asking the AI for the change…',
-}
 
 /** How long the nodes an applied AI edit touched stay highlighted on the canvas. */
 const EDIT_HIGHLIGHT_MS = 4000
@@ -97,7 +85,8 @@ export default function RecipeEditorView({
   const [selectedProcessId, setSelectedProcessId] = useState<number | null>(null)
   const [ancestorTrail, setAncestorTrail] = useState<RecipeProcessBreadcrumbEntry[]>([])
   const [creatingMainProcess, setCreatingMainProcess] = useState(false)
-  const [showGenerationModal, setShowGenerationModal] = useState(false)
+  // "Create or edit flow with AI" (AiFlowDialog): which of its tabs is open, or null when it's closed.
+  const [aiFlowTab, setAiFlowTab] = useState<AiFlowTab | null>(null)
   // AI generation state lives in the app-level JobTracker (keyed by recipe), so it survives
   // leaving the recipe tool and reloads; only the start request itself is local.
   const jobTracker = useJobTracker()
@@ -120,7 +109,8 @@ export default function RecipeEditorView({
   const [openedReviewFor, setOpenedReviewFor] = useState<string | null>(null)
   if (awaitingReviewId && awaitingReviewId !== openedReviewFor) {
     setOpenedReviewFor(awaitingReviewId)
-    setShowAiCreation(true)
+    // Already on show in the combined dialog's "Override with new flow" tab.
+    if (aiFlowTab !== 'create') setShowAiCreation(true)
   }
   const [startingGeneration, setStartingGeneration] = useState<'CREATE' | 'EDIT' | null>(null)
   const generating = startingGeneration != null || isTrackedJobActive(generationJob)
@@ -167,7 +157,7 @@ export default function RecipeEditorView({
   const [openedForEditJobId, setOpenedForEditJobId] = useState<string | null>(null)
   if (pendingEdit && pendingEdit.jobId !== openedForEditJobId) {
     setOpenedForEditJobId(pendingEdit.jobId)
-    setShowGenerationModal(true)
+    setAiFlowTab('edit')
   }
 
   const generationError = generationJob && !isTrackedJobActive(generationJob)
@@ -295,22 +285,6 @@ export default function RecipeEditorView({
 
   const existingMain = processes.find((process) => process.type === 'MAIN') ?? null
 
-  /**
-   * Starts (or joins the already-running) AI generation of a MAIN process (+ subprocesses where
-   * meaningful) from free-form recipe text. The job runs in the background and is followed by the
-   * app-level JobTracker, so the user can close the modal, switch processes or leave the tool; the
-   * effect below loads the result once it's ready, whenever that is.
-   */
-  const runGeneration = useCallback(async (recipeText: string, modelKeys: RunModels) => {
-    if (generating) return
-    setStartingGeneration('CREATE')
-    try {
-      await jobTracker.startGeneration(recipeId, { mode: 'CREATE', recipeText, modelKeys })
-    } finally {
-      setStartingGeneration(null)
-    }
-  }, [generating, jobTracker, recipeId])
-
   // The process an AI edit would change: the one open on the canvas, once it has something to edit.
   const editTarget = selectedProcessId != null ? (session?.getProcess(selectedProcessId) ?? null) : null
   const editableTarget = editTarget && editTarget.nodes.length > 0 ? editTarget : null
@@ -353,7 +327,7 @@ export default function RecipeEditorView({
     }
     writeDraft(draftKeys.aiEdit(recipeId), aiEditRequest.instruction)
     setQueuedAiEdit({ instruction: aiEditRequest.instruction, token: aiEditRequest.token })
-    setShowGenerationModal(true)
+    setAiFlowTab('edit')
   }
   useEffect(() => {
     if (!queuedAiEdit || startedAiEditTokenRef.current === queuedAiEdit.token || !session || session.loading) return
@@ -382,7 +356,8 @@ export default function RecipeEditorView({
       setAncestorTrail([])
       setSelectedProcessId(mainProcessId)
       if (createdMain) onMainProcessChanged(mainProcessId)
-      setShowGenerationModal(false)
+      // The "Override with new flow" tab stays open: it goes on to show the workflow's review and approval.
+      setAiFlowTab((tab) => (tab === 'edit' ? null : tab))
     },
   })
 
@@ -415,7 +390,7 @@ export default function RecipeEditorView({
       setAncestorTrail([])
       setSelectedProcessId(processId)
       setHighlightedNodeIds(new Set(applied.changedNodeIds))
-      setShowGenerationModal(false)
+      setAiFlowTab(null)
       clearDraft(draftKeys.aiEdit(recipeId))
       notifySuccess(`${edit.summary} Use Undo to revert it.`)
       if (assistantEditRef.current) {
@@ -546,10 +521,14 @@ export default function RecipeEditorView({
 
   // Every AI action lives in the top bar's "✨ AI" menu (AiActionsMenu); the canvas adds its own
   // per-process "Generate Step Visuals". Readers get none of the recipe-level ones, as before.
+  // The combined dialog opens on whatever is in progress; otherwise on editing when there is a flow to edit.
+  const defaultAiFlowTab: AiFlowTab = pendingEdit || runningMode === 'EDIT'
+    ? 'edit'
+    : (workflow && isWorkflowOpen(workflow)) || generating || !editableTarget ? 'create' : 'edit'
   const aiActions: RecipeAiActions | undefined = isOwner
     ? {
       onOpenAiCreation: openAiCreation,
-      onOpenAiEdit: editableTarget ? () => setShowGenerationModal(true) : undefined,
+      onOpenAiFlow: () => setAiFlowTab(defaultAiFlowTab),
       status: aiStatus && { badge: aiStatus.badge, title: aiStatus.title },
       generationProgress,
       storyboard: {
@@ -581,26 +560,25 @@ export default function RecipeEditorView({
     />
   )
 
-  const generationModal = showGenerationModal && (
-    <RecipeProcessGenerationModal
-      onClose={() => setShowGenerationModal(false)}
-      onGenerate={runGeneration}
-      onEdit={runEdit}
-      isGenerating={generating}
-      runningMode={runningMode}
-      progress={generationProgress}
-      jobError={generationError}
-      willReplaceMain={existingMain != null}
-      editTargetName={editableTarget?.name ?? null}
-      selectedStepLabel={selectedStepLabel}
-      pendingEdit={pendingEditReview}
-      onApplyEdit={handleApplyEdit}
-      onDiscardEdit={handleDiscardEdit}
-      allowCreate={false}
-      draftKey={draftKeys.aiEdit(recipeId)}
-      onRequestCreate={() => {
-        setShowGenerationModal(false)
-        openAiCreation()
+  const generationModal = aiFlowTab && (
+    <AiFlowDialog
+      recipeId={recipeId}
+      tab={aiFlowTab}
+      onTabChange={setAiFlowTab}
+      onClose={() => setAiFlowTab(null)}
+      willReplaceMain={existingMain != null && existingMain.nodes.length > 0}
+      edit={{
+        onEdit: runEdit,
+        isGenerating: generating,
+        runningMode,
+        progress: generationProgress,
+        jobError: generationError,
+        editTargetName: editableTarget?.name ?? null,
+        selectedStepLabel,
+        pendingEdit: pendingEditReview,
+        onApplyEdit: handleApplyEdit,
+        onDiscardEdit: handleDiscardEdit,
+        draftKey: draftKeys.aiEdit(recipeId),
       }}
     />
   )

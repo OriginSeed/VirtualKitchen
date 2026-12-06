@@ -453,6 +453,8 @@ export interface RecipeDetail {
   derivedNutrition?: DerivedNutrition | null
   /** The recipe's own default preparation guidance; null/absent means the app's default text. */
   preparationNotes?: string | null
+  /** The owner's tips for people cooking this recipe ("Chef's notes"); null/absent when there are none. */
+  ownerNotes?: string | null
   mainProcessId?: number | null
   /** Optimistic-concurrency counter of the recipe-level process save (0 until first saved). */
   processRevision?: number
