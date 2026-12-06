@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import CartBadge from './CartBadge'
+import { PhoneBackLink } from '../../../../shared/components/page'
 
 export default function ShopHeader({
   cartCount,
@@ -13,6 +14,7 @@ export default function ShopHeader({
   return (
     <header className="shop-header">
       <div>
+        <PhoneBackLink to="/kitchen/hub" label="Kitchen" />
         <div className="shop-eyebrow">Virtual Kitchen</div>
 
         <h1>Shop</h1>

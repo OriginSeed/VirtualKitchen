@@ -129,6 +129,7 @@ export default function OverviewPage({ userId, userName, kitchenId, onOpenRecipe
   return (
     <div className="vk-page overview-page">
       <PageHeader
+        back={{ to: '/', label: 'Home page' }}
         eyebrow="My Kitchen"
         title={`${greetingFor(new Date().getHours())}${name ? `, ${name}` : ''}`}
         subtitle="Pick up where you left off, or start something new."

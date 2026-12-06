@@ -243,6 +243,7 @@ export default function InventoryView({
   return (
     <div className="inventory-view">
       <PageHeader
+        back={{ to: '/kitchen/hub', label: 'Kitchen' }}
         eyebrow="Pantry"
         title={COPY[filter].title}
         subtitle={COPY[filter].subtitle}

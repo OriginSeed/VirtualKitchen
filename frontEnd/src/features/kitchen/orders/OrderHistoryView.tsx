@@ -167,6 +167,7 @@ export default function OrderHistoryView({ userId }: OrderHistoryViewProps) {
   return (
     <div className="order-history-view">
       <PageHeader
+        back={{ to: '/kitchen/hub', label: 'Kitchen' }}
         eyebrow="My Kitchen"
         title="Orders"
         subtitle="Your recipe orders and shop orders, with their totals, payment status and progress."

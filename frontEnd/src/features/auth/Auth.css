@@ -50,6 +50,25 @@
   background: var(--flow-border);
 }
 
+/* The standalone sign-in page (/auth): the way home under the form. */
+.auth-home-link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  color: var(--flow-text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-home-link:hover,
+.auth-home-link:focus-visible {
+  color: var(--flow-accent);
+  text-decoration: underline;
+}
+
 .auth-icon {
   width: 64px;
   height: 64px;

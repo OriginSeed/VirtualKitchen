@@ -249,6 +249,7 @@ export default function RecipeLibraryPage({
   return (
     <div className="vk-page flow-editor-shell">
       <PageHeader
+        back={{ to: '/kitchen', label: 'Home' }}
         eyebrow={copy.eyebrow}
         title={copy.title}
         subtitle={copy.subtitle}

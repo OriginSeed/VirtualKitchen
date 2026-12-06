@@ -57,7 +57,7 @@ export default function KitchenHubPage({ userId, kitchenId }: KitchenHubPageProp
 
   return (
     <div className="vk-page kitchen-hub">
-      <PageHeader eyebrow="My Kitchen" title="Kitchen" subtitle="Your pantry, shopping and orders." />
+      <PageHeader eyebrow="My Kitchen" title="Kitchen" subtitle="Your pantry, shopping and orders." back={{ to: '/kitchen', label: 'Home' }} />
       {summary && summary.reserved > 0 && (
         <p className="kitchen-hub-note">
           {plural(summary.reserved, 'pantry item')} partly held for a recipe order.

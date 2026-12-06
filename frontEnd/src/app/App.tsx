@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AiAnalyticsPage from '../features/admin/ai-analytics/AiAnalyticsPage'
 import AiEvaluationPage from '../features/admin/ai-evaluation/AiEvaluationPage'
 import FeedbackInboxPage from '../features/admin/feedback/FeedbackInboxPage'
@@ -81,11 +81,21 @@ function AuthRoute({ signedIn, notice, onLoginSuccess }: {
   onLoginSuccess: (user: User, kitchen: Kitchen) => void
 }) {
   const [params] = useSearchParams()
+  const navigate = useNavigate()
   const from = params.get(RETURN_PARAM)
   if (signedIn) return <Navigate to={returnPathOr(from)} replace />
   const mode = params.get('mode')
+  // ✕ goes back where the visitor came from inside the app, or else to the home page. The page they were sent
+  // here from needs sign-in, so going back to it would only land here again: home it is.
+  const close = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0 && !from) navigate(-1)
+    else navigate('/', { replace: true })
+  }
   return (
     <Auth
+      standalone
+      onClose={close}
       onLoginSuccess={onLoginSuccess}
       // Someone sent here from a page (or an expired session) already has an account.
       initialMode={mode === 'signup' || mode === 'login' ? mode : from || notice ? 'login' : undefined}

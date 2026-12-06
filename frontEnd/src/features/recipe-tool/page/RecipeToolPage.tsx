@@ -273,8 +273,10 @@ export default function RecipeToolPage({
 
   if (loading) {
     return (
-      <div className="flex h-full w-full items-center justify-center" role="status" style={{ color: 'var(--flow-text-muted)' }}>
-        Loading recipe…
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: 'var(--flow-text-muted)' }}>
+        <span role="status">Loading recipe…</span>
+        {/* Phones hide the kitchen bars here: keep a way back while the recipe loads. */}
+        <button type="button" className="vk-btn vk-btn-ghost vk-btn-sm" onClick={() => onBack(true)}>← Back to recipes</button>
       </div>
     )
   }

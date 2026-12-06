@@ -73,6 +73,39 @@
   .vk-page-actions { width: 100%; }
 }
 
+/* ---------- Phone back link (PhoneBackLink) ---------- */
+
+.vk-phone-back {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .vk-phone-back {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    gap: 6px;
+    margin: -4px 0 6px -4px;
+    padding: 0 8px 0 4px;
+    border-radius: 8px;
+    color: var(--flow-text-muted);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .vk-phone-back:hover,
+  .vk-phone-back:focus-visible {
+    background: var(--flow-surface-muted);
+    color: var(--flow-accent);
+  }
+
+  .vk-phone-back:focus-visible {
+    outline: 2px solid var(--flow-accent);
+    outline-offset: 1px;
+  }
+}
+
 /* ---------- Buttons ---------- */
 
 .vk-btn {
