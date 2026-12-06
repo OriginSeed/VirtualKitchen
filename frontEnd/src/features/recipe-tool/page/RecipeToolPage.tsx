@@ -391,6 +391,7 @@ export default function RecipeToolPage({
             isOwner={isOwner}
             addToMyRecipes={addToMyRecipes}
             onNutritionSaved={handleNutritionSaved}
+            onOwnerNotesSaved={(ownerNotes) => patchRecipe({ ownerNotes })}
             onOpenStep={editorUnsupported ? undefined : openStep}
             editorAvailable={!editorUnsupported}
             onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}

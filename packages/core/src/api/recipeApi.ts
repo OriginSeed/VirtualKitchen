@@ -129,6 +129,13 @@ export const RecipeDetailApi = {
   },
 
   /**
+   * Set the owner's tips for people cooking the recipe ("Chef's notes"); null or blank removes them. Requires ownership.
+   */
+  async updateOwnerNotes(recipeId: number, notes: string | null): Promise<RecipeDetail> {
+    return apiPut<RecipeDetail>(API.recipeDetail.ownerNotes(recipeId), { notes })
+  },
+
+  /**
    * Copies the images and narration audio a recipe file links to into this recipe, as its own files. Each
    * file is copied or reported alone; the call only fails as a whole when the recipe isn't the caller's.
    */

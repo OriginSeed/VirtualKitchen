@@ -89,11 +89,7 @@ const subtleText = { fontSize: 11.5, color: 'var(--flow-text-subtle)' }
  * Uses the same modal chrome and progress styling as RecipeProcessGenerationModal.
  */
 export default function RecipeAiCreationModal({ recipeId, onClose, willReplaceMain, initialTasks }: RecipeAiCreationModalProps) {
-  const ai = useRecipeAiWorkflow(recipeId)
-  const { workflow } = ai
-  // A finished workflow keeps showing its summary until the user moves on.
-  const [startingOver, setStartingOver] = useState(false)
-  const showSelection = !workflow || (startingOver && !isWorkflowOpen(workflow))
+  const workflow = useRecipeAiWorkflow(recipeId).workflow
 
   return (
     <div className="flow-canvas-export-modal-overlay" onClick={onClose}>
@@ -116,33 +112,47 @@ export default function RecipeAiCreationModal({ recipeId, onClose, willReplaceMa
         </div>
 
         <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
-          {showSelection ? (
-            <TaskSelectionStep
-              recipeId={recipeId}
-              willReplaceMain={willReplaceMain}
-              initialTasks={initialTasks}
-              busy={ai.busy === 'start'}
-              error={ai.error}
-              onCreate={async (request) => {
-                if (workflow && !isWorkflowOpen(workflow)) await ai.dismiss()
-                const started = await ai.start(request)
-                if (started) setStartingOver(false)
-                return started
-              }}
-              onCancel={onClose}
-            />
-          ) : (
-            <WorkflowStatusStep
-              recipeId={recipeId}
-              workflow={workflow}
-              ai={ai}
-              onClose={onClose}
-              onStartOver={() => setStartingOver(true)}
-            />
-          )}
+          <RecipeAiCreationContent recipeId={recipeId} onClose={onClose} willReplaceMain={willReplaceMain} initialTasks={initialTasks} />
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The body of AI Recipe Creation without its modal chrome: choosing what to create, then the workflow's progress
+ * and approval. The editor's combined "Create or edit flow with AI" dialog shows it as its "Override with new flow" tab.
+ */
+export function RecipeAiCreationContent({ recipeId, onClose, willReplaceMain, initialTasks }: RecipeAiCreationModalProps) {
+  const ai = useRecipeAiWorkflow(recipeId)
+  const { workflow } = ai
+  // A finished workflow keeps showing its summary until the user moves on.
+  const [startingOver, setStartingOver] = useState(false)
+  const showSelection = !workflow || (startingOver && !isWorkflowOpen(workflow))
+
+  return showSelection ? (
+    <TaskSelectionStep
+      recipeId={recipeId}
+      willReplaceMain={willReplaceMain}
+      initialTasks={initialTasks}
+      busy={ai.busy === 'start'}
+      error={ai.error}
+      onCreate={async (request) => {
+        if (workflow && !isWorkflowOpen(workflow)) await ai.dismiss()
+        const started = await ai.start(request)
+        if (started) setStartingOver(false)
+        return started
+      }}
+      onCancel={onClose}
+    />
+  ) : (
+    <WorkflowStatusStep
+      recipeId={recipeId}
+      workflow={workflow}
+      ai={ai}
+      onClose={onClose}
+      onStartOver={() => setStartingOver(true)}
+    />
   )
 }
 

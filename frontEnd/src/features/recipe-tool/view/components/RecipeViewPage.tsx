@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { RecipeStoryboardApi } from '../../../../api'
+import { RecipeReviewApi, RecipeStoryboardApi } from '../../../../api'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import { storyboardJobKey } from '../../jobs/jobTracker'
 import { useTrackedJob } from '../../jobs/useJobTracker'
@@ -16,6 +16,7 @@ import RecipeIngredientsList from './RecipeIngredientsList'
 import RecipeNutritionPanel from './RecipeNutritionPanel'
 import RecipeStepsTimeline from './RecipeStepsTimeline'
 import RecipeStoryboardSection from './RecipeStoryboardSection'
+import RecipeFeedbackSection from './RecipeFeedbackSection'
 import AddToMyRecipesButton from '../../page/AddToMyRecipesButton'
 import type { AddToMyRecipes } from '../../page/useAddToMyRecipes'
 
@@ -25,6 +26,8 @@ type RecipeViewPageProps = {
   /** Readers of someone else's public recipe: adding it to their kitchen (or opening the copy they have). */
   addToMyRecipes?: AddToMyRecipes | null
   onNutritionSaved: (nutrition: NutritionInfo | null, derived?: DerivedNutrition | null) => void
+  /** The owner saved (or removed) their Chef's notes. */
+  onOwnerNotesSaved: (notes: string | null) => void
   /** Opens one step in the editor (owners only). */
   onOpenStep?: (processId: number, nodeId: string) => void
   /** False on phones: the editor needs a tablet or computer, so links into it are left out. */
@@ -42,6 +45,7 @@ const ANCHORS = {
   steps: 'recipe-steps',
   storyboard: 'recipe-storyboard',
   nutrition: 'recipe-nutrition',
+  feedback: 'recipe-feedback',
 }
 
 /**
@@ -51,7 +55,7 @@ const ANCHORS = {
  * editor's latest content, including edits that haven't been saved yet.
  */
 export default function RecipeViewPage({
-  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOpenStep, editorAvailable = true, onEditSteps, aiMenu, onCreateWithAi,
+  recipe, isOwner, addToMyRecipes, onNutritionSaved, onOwnerNotesSaved, onOpenStep, editorAvailable = true, onEditSteps, aiMenu, onCreateWithAi,
 }: RecipeViewPageProps) {
   const session = useRecipeSession()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
@@ -62,6 +66,8 @@ export default function RecipeViewPage({
   const storyboardJob = useTrackedJob(storyboardJobKey(recipe.id))
   const finishedStoryboardId = storyboardJob?.job.status === 'COMPLETED' ? storyboardJob.job.jobId : ''
   const storyboard = useApiData(`recipe-storyboard:${recipe.id}:${finishedStoryboardId}`, () => RecipeStoryboardApi.getLatest(recipe.id)).data
+  const reviews = useApiData(`recipe-reviews:${recipe.id}`, () => RecipeReviewApi.list(recipe.id))
+  const reviewSummary = reviews.data
 
   const presentation = useMemo(
     () => (session && !session.loading ? buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? []) : null),
@@ -124,6 +130,12 @@ export default function RecipeViewPage({
             { id: ANCHORS.ingredients, label: '🥕 Ingredients' },
             { id: ANCHORS.steps, label: '👩‍🍳 Steps' },
             { id: ANCHORS.nutrition, label: '📊 Nutrition' },
+            {
+              id: ANCHORS.feedback,
+              label: reviewSummary && reviewSummary.count > 0
+                ? `⭐ ${reviewSummary.average.toFixed(1)} (${reviewSummary.count})`
+                : '💬 Feedback',
+            },
           ]}
         />
 
@@ -187,6 +199,17 @@ export default function RecipeViewPage({
             onSaved={onNutritionSaved}
           />
         </section>
+
+        <RecipeFeedbackSection
+          anchorId={ANCHORS.feedback}
+          recipeId={recipe.id}
+          isOwner={isOwner}
+          ownerNotes={recipe.ownerNotes}
+          onOwnerNotesSaved={onOwnerNotesSaved}
+          reviews={reviewSummary}
+          reviewsError={reviews.error}
+          onReviewsChanged={(summary) => reviews.mutate(() => summary)}
+        />
       </div>
 
       {cookMode.element}

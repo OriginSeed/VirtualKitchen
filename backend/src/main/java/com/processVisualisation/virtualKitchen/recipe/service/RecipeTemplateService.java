@@ -193,6 +193,28 @@ public class RecipeTemplateService {
     }
 
     /**
+     * Sets the owner's tips for people cooking a recipe ("Chef's notes"), after verifying the requesting user
+     * owns it. Blank text removes them.
+     *
+     * @param id     the id of the recipe
+     * @param userId the id of the user requesting the change, used for ownership verification
+     * @param notes  the new tips; null or blank to remove them
+     * @return the updated recipe detail
+     * @throws java.util.NoSuchElementException if no template exists with the given id
+     * @throws RecipeAccessDeniedException if userId does not own the template
+     */
+    public RecipeDetailResponseDTO updateOwnerNotes(Long id, Long userId, String notes) {
+        RecipeTemplate pt = repo.findById(id).orElseThrow();
+        requireOwner(pt, userId);
+        pt.setOwnerNotes(notes == null || notes.isBlank() ? null : notes.strip());
+        RecipeTemplate saved = repo.save(pt);
+        log.info("event=recipe_owner_notes_updated recipeId={} userId={} cleared={} length={}",
+                saved.getId(), userId, saved.getOwnerNotes() == null,
+                saved.getOwnerNotes() == null ? 0 : saved.getOwnerNotes().length());
+        return mapper.toDetailDTO(saved);
+    }
+
+    /**
      * Deletes a whole recipe — every one of its versions and their processes — after verifying the requesting
      * user owns it. (Deleting a single version is {@code RecipeVersionService.delete}.)
      *

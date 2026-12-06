@@ -127,6 +127,7 @@ public class RecipeVersionService {
             if (copiedFrom != null) {
                 version.setNutrition(RecipeContentCopies.cloneNutrition(copiedFrom.getNutrition()));
                 version.setPreparationNotes(copiedFrom.getPreparationNotes());
+                version.setOwnerNotes(copiedFrom.getOwnerNotes());
             }
             // Saved before its processes: ProcessValidator requires each process's recipe to exist.
             saved = repo.save(version);

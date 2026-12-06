@@ -130,6 +130,49 @@
   cursor: not-allowed;
 }
 
+/* --- "Create or edit flow with AI" (AiFlowDialog): two tabs in one popup --- */
+.recipe-ai-flow-dialog {
+  width: 620px;
+}
+
+.recipe-ai-flow-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--flow-border);
+}
+
+.recipe-ai-flow-tabs-row {
+  padding: 12px 18px 0;
+}
+
+.recipe-ai-flow-tabs .recipe-ai-mode-option {
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+.recipe-ai-flow-tabs .recipe-ai-mode-option:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .recipe-ai-flow-dialog {
+    width: 100%;
+  }
+
+  .recipe-ai-flow-tabs-row {
+    padding: 10px 12px 0;
+  }
+
+  .recipe-ai-flow-tabs .recipe-ai-mode-option {
+    min-height: 44px;
+    font-size: 12px;
+  }
+}
+
 .recipe-ai-edit-review {
   border: 1px solid var(--flow-magic-border);
   border-radius: var(--flow-radius-md);

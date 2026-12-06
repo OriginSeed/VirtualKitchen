@@ -103,6 +103,14 @@ export const API = {
     nutrition: (recipeId: number) => `/api/v1/recipes/${recipeId}/nutrition`,
     mainProcess: (recipeId: number) => `/api/v1/recipes/${recipeId}/main-process`,
     importAssets: (recipeId: number) => `/api/v1/recipes/${recipeId}/assets/import`,
+    ownerNotes: (recipeId: number) => `/api/v1/recipes/${recipeId}/owner-notes`,
+  },
+
+  // Readers' ratings and comments on a recipe.
+  recipeReviews: {
+    list: (recipeId: number) => `/api/v1/recipes/${recipeId}/reviews`,
+    mine: (recipeId: number) => `/api/v1/recipes/${recipeId}/reviews/mine`,
+    byId: (recipeId: number, reviewId: string) => `/api/v1/recipes/${recipeId}/reviews/${encodeURIComponent(reviewId)}`,
   },
 
   // A recipe's versions; `recipeId` is any version's own id.

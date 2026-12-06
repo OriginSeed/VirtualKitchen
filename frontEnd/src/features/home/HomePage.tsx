@@ -16,30 +16,36 @@ type Props = {
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
+// Eight cards: four per row on wide screens, two per row on tablets and phones.
 const FEATURES = [
-  { icon: '🧩', title: 'Recipe editor', text: 'Build a recipe by hand: Preparation flows and a Main process, each step edited in its own card with a Description and an Expected result. Autosave and undo keep it safe.' },
-  { icon: '✦', title: 'Build with AI', text: 'Describe a dish and AI drafts the whole recipe, or ask it to continue or tweak the one you have. You review before anything changes.' },
-  { icon: '✍️', title: 'Easy step building', text: 'Type @ to tag ingredients, amounts and equipment in a step. Titles are written for you from the action, so building a recipe stays quick.' },
-  { icon: '▶', title: 'Visuals & narration', text: 'See an image for each preparation and play the recipe as a narrated, captioned walkthrough, so every step is clear.' },
-  { icon: '🥕', title: 'Ingredients & nutrition', text: 'Pick quantities from a real ingredient catalog and see the nutrition of the whole recipe.' },
-  { icon: '📚', title: 'Recipe library', text: 'Keep your own recipes, browse public recipes in Discover, read any of them and add a copy to your kitchen to make it yours.' },
+  { icon: '✦', title: 'AI recipe creation', text: 'Describe a dish and AI drafts the whole flow. Prefer control? Build it by hand or import a recipe file.' },
+  { icon: '💬', title: 'Kitchen Assistant', text: 'Chat to plan a recipe (“less spicy, for 6”) or ask questions across every recipe in your kitchen.' },
+  { icon: '🧩', title: 'Visual editor', text: 'Preparation flows and a Main process, @ tagging, checks and branches, with autosave and undo. Phones get a simple step list.' },
+  { icon: '✏️', title: 'Edit with AI', text: 'Refine, extend or rewrite the flow you already have. You review every change before it is applied.' },
+  { icon: '👩‍🍳', title: 'Cook mode', text: 'A narrated, captioned walkthrough with an ingredient checklist scaled to your servings, step timers and the screen kept on.' },
+  { icon: '🥕', title: 'Nutrition & health', text: 'Real ingredient catalog and recipe nutrition, plus a diet and allergy profile the AI takes into account.' },
+  { icon: '⭐', title: 'Discover, share & rate', text: 'Publish to Discover, share a link, rate and comment on recipes, and add any of them to your kitchen.' },
+  { icon: '🗂️', title: 'Versions & pantry', text: 'Keep versions of a recipe, export it as a file, and track the ingredients and equipment you have at home.' },
 ]
 
 const STEPS = [
-  { title: 'Create', text: 'Add Preparation and Main steps, tag ingredients with @ and set quantities.' },
-  { title: 'Refine with AI', text: 'Generate a flow from a sentence or extend the one you have.' },
-  { title: 'Visualize', text: 'Play it back as a narrated, step-by-step walkthrough.' },
-  { title: 'Cook or order', text: 'Cook it yourself in cook mode — or, soon, have our chefs prepare and deliver it.' },
+  { title: 'Describe or build', text: 'Tell AI the dish, chat it through with the assistant, or add steps yourself.' },
+  { title: 'Refine', text: 'Edit with AI or by hand. Start a new version to keep the old one safe.' },
+  { title: 'Check & visualize', text: 'The readiness check flags gaps; add a storyboard image and narration.' },
+  { title: 'Cook, share or order', text: 'Cook along in cook mode, share it for others to rate, or try the ordering demo.' },
 ]
 
 const ORDER_STAGES = ['Confirm', 'Ingredients', 'Payment', 'Receipt', 'Tracking']
 
 const FAQS = [
   { q: 'Do I need cooking or technical experience?', a: 'No. Describe a dish and let AI create the flow (you can edit it by hand afterwards), plan one by chatting with the AI Kitchen Assistant, or add a public recipe from Discover to your kitchen.' },
-  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, visible in the editor’s AI Generate menu. You pick Low, Medium or High quality, each with its credit cost, and bigger AI workflows wait for your approval before they run.' },
+  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, shown in the AI menus and the Kitchen Assistant. Each AI action shows its cost up front, bigger workflows wait for your approval before they run, and you can buy a credit pack whenever you need more.' },
   { q: 'Who can see my recipes?', a: 'You choose. Keep a recipe private in My Recipes, or publish it to Discover so others can view it and add it to their kitchen.' },
   { q: 'Can I order a recipe today?', a: 'Chef-prepared delivery is coming soon. Until then you can try a demo of the ordering flow: it checks your pantry, reserves what you already have and lets you shop for the rest, with simulated payment, preparation and delivery — nothing is cooked or charged.' },
-  { q: 'What is the narrated walkthrough?', a: 'It turns your recipe flow into a step-by-step slideshow with captions that follow a spoken narration, so you can cook hands-free.' },
+  { q: 'What is Cook mode?', a: 'It walks you through the recipe one step at a time: first a checklist of ingredients scaled to your servings, then each step with its picture, captions that follow a spoken narration and timers where a step needs one. The screen stays on, so you can cook hands-free.' },
+  { q: 'Does the AI respect my diet or allergies?', a: 'Yes, if you want it to. Add your diet, allergies, health goals and calorie target to your health profile in Settings and switch on “use in AI”; the assistant and recipe generation then take it into account.' },
+  { q: 'Can I rate or comment on a recipe?', a: 'Yes. Open any public recipe and give it 1–5 stars with an optional comment; you can change or remove your review later. Owners can’t rate their own recipe, but they can add Chef’s notes with tips for everyone who cooks it.' },
+  { q: 'Can I use it on my phone?', a: 'Yes. Browse, read, cook and chat with the assistant from your phone, edit steps in a simple list and manage your pantry. The full visual editor with branches works best on a tablet or computer.' },
 ]
 
 export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) {
@@ -146,7 +152,7 @@ export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) 
 
         <section className="home-section" id="features">
           <SectionHeading eyebrow="Features" title="Everything your recipe needs.">
-            One workspace to design, understand, share and shop for a recipe.
+            One kitchen to create a recipe with AI, cook it step by step, and share it for others to rate.
           </SectionHeading>
           <div className="home-feature-grid">
             {FEATURES.map((feature, i) => (
@@ -160,8 +166,8 @@ export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) 
         </section>
 
         <section className="home-section home-band" id="how-it-works">
-          <SectionHeading eyebrow="How it works" title="From an idea to a cooking process.">
-            Four steps, and you decide what happens at every one of them.
+          <SectionHeading eyebrow="How it works" title="From an idea to dinner.">
+            Four steps, and AI never changes your recipe without your say-so.
           </SectionHeading>
           <ol className="home-steps" data-reveal>
             {STEPS.map((step, i) => (
@@ -185,8 +191,9 @@ export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) 
               </p>
               <ul className="home-checklist">
                 <li><b>Approval checkpoint</b> Review the plan before any flow is built.</li>
-                <li><b>Continue, don’t restart</b> Extend an existing flow from a prompt.</li>
-                <li><b>Transparent credits</b> A monthly allowance you can always see.</li>
+                <li><b>Create or edit</b> Start a new flow, or change the one you have and review every edit.</li>
+                <li><b>Knows your kitchen</b> The assistant answers across your recipes and respects your health profile.</li>
+                <li><b>Transparent credits</b> A monthly allowance you can always see, with top-ups when you need them.</li>
               </ul>
             </div>
             <div data-reveal style={order(1)}>
