@@ -5,6 +5,8 @@ import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { errorMessage } from '../../../shared/errors'
 import RecipeStepPanel from '../editor/components/RecipeStepPanel'
+import RecipeSaveStatus from '../editor/components/RecipeSaveStatus'
+import { useResolveConflict } from '../session/useResolveConflict'
 import { PREPARATION_NAME } from '../model/mergePreparations'
 import { expectedOutputOf, getPreparationProcess } from '../model/preparationFlows'
 import { normalizeConditionNodeData } from '../model/recipeConditionData'
@@ -40,6 +42,8 @@ type StepListEditorProps = {
   onOpenAi?: (tasks?: RecipeAiTaskType[]) => void
   /** Opens the recipe's visuals. */
   onOpenVisuals?: () => void
+  /** Opens "Create or edit flow with AI" (Override with new flow / Edit current flow). */
+  onOpenFlow?: () => void
 }
 
 const newId = () => crypto.randomUUID()
@@ -83,8 +87,9 @@ const rowText = (node: ProcessNode) => {
  * follow the list order. Checks and branches are shown but need the canvas. Every change goes through the recipe
  * session, so undo, autosave and readiness work exactly as in the editor.
  */
-export default function StepListEditor({ recipeId, onClose, onMainProcessChanged, onOpenAi, onOpenVisuals }: StepListEditorProps) {
+export default function StepListEditor({ recipeId, onClose, onMainProcessChanged, onOpenAi, onOpenVisuals, onOpenFlow }: StepListEditorProps) {
   const session = useRecipeSession()
+  const resolveConflict = useResolveConflict()
   const readiness = useRecipeReadiness()
   const confirm = useConfirm()
   const { notifyError } = useNotifications()
@@ -292,14 +297,18 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
   return (
     <div className="step-list-editor" role="dialog" aria-modal="true" aria-label="Edit steps">
       <header className="step-list-header">
-        <button type="button" className="step-list-header-btn" onClick={onClose}>Done</button>
-        <h2>Edit steps</h2>
-        <span className="step-list-header-actions">
-          {onOpenAi && onOpenVisuals && (
-            <PhoneAiMenu recipeId={recipeId} onOpenAi={onOpenAi} onOpenVisuals={onOpenVisuals} variant="header" />
+        <span className="step-list-save-status">
+          {session && !session.loading && (
+            <RecipeSaveStatus saveState={session.saveState} onResolveConflict={(choice) => void resolveConflict(choice)} />
           )}
-          <button type="button" className="step-list-header-btn" aria-label="Undo" disabled={!session?.canUndo} onClick={() => session?.undo()}>↶</button>
-          <button type="button" className="step-list-header-btn" aria-label="Redo" disabled={!session?.canRedo} onClick={() => session?.redo()}>↷</button>
+        </span>
+        <span className="step-list-header-actions">
+          {onOpenAi && onOpenVisuals && onOpenFlow && (
+            <PhoneAiMenu recipeId={recipeId} onOpenAi={onOpenAi} onOpenVisuals={onOpenVisuals} onOpenFlow={onOpenFlow} variant="header" />
+          )}
+          <button type="button" className="step-list-header-btn is-icon" aria-label="Undo" title="Undo" disabled={!session?.canUndo} onClick={() => session?.undo()}>↶</button>
+          <button type="button" className="step-list-header-btn is-icon" aria-label="Redo" title="Redo" disabled={!session?.canRedo} onClick={() => session?.redo()}>↷</button>
+          <button type="button" className="step-list-header-btn is-icon is-close" aria-label="Done: close Edit steps" title="Done" onClick={onClose}>✕</button>
         </span>
       </header>
 

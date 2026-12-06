@@ -21,6 +21,7 @@ import { generationJobKey, isTrackedJobActive, isWorkflowOpen, storyboardJobKey,
 import { useJobTracker, useTrackedJob } from '../../jobs/useJobTracker'
 import RecipeAiCreationModal from '../../workflow/components/RecipeAiCreationModal'
 import { useGeneratedProcessApplier } from '../../workflow/useGeneratedProcessApplier'
+import { EDIT_STAGE_LABELS, GENERATION_STAGE_LABELS } from '../../workflow/useAiProcessEdit'
 import RecipeStoryboardDialog from './RecipeStoryboardDialog'
 import RefineReviewDialog from './RefineReviewDialog'
 import { storyboardProgressBadge } from '../../model/storyboardView'
@@ -32,20 +33,6 @@ import type { RecipeAiActions } from './AiActionsMenu'
 import { errorMessage } from '../../../../shared/errors'
 import { friendlyJobError } from '../../../../shared/errors'
 
-const GENERATION_STAGE_LABELS: Record<string, string> = {
-  QUEUED: 'Queued…',
-  BUILDING_PROMPT: 'Reading your recipe…',
-  CALLING_MODEL: 'Asking the AI to structure it…',
-  VALIDATING_RESPONSE: 'Checking the result…',
-  RETRYING: 'Retrying with feedback…',
-  COMPLETED: 'Done',
-}
-
-const EDIT_STAGE_LABELS: Record<string, string> = {
-  ...GENERATION_STAGE_LABELS,
-  BUILDING_PROMPT: 'Reading your flow…',
-  CALLING_MODEL: 'Asking the AI for the change…',
-}
 
 /** How long the nodes an applied AI edit touched stay highlighted on the canvas. */
 const EDIT_HIGHLIGHT_MS = 4000

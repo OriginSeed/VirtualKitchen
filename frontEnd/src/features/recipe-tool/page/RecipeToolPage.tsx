@@ -100,6 +100,7 @@ export default function RecipeToolPage({
   // Phones (no canvas): AI Recipe Creation and the recipe's visuals, opened from the AI menu or the status bar.
   const [aiRequest, setAiRequest] = useState<PhoneAiRequest | null>(null)
   const openPhoneAi = useCallback((tasks?: RecipeAiTaskType[]) => setAiRequest({ tasks, token: Date.now() }), [])
+  const openPhoneFlow = useCallback(() => setAiRequest({ flow: true, token: Date.now() }), [])
   const [visualsOpen, setVisualsOpen] = useState(false)
   const openVisuals = useCallback(() => setVisualsOpen(true), [])
 
@@ -396,7 +397,7 @@ export default function RecipeToolPage({
             editorAvailable={!editorUnsupported}
             onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
             aiMenu={isOwner && editorUnsupported && !editorMounted
-              ? <PhoneAiMenu recipeId={recipeId} onOpenAi={openPhoneAi} onOpenVisuals={openVisuals} />
+              ? <PhoneAiMenu recipeId={recipeId} onOpenAi={openPhoneAi} onOpenVisuals={openVisuals} onOpenFlow={openPhoneFlow} />
               : undefined}
             onCreateWithAi={isOwner && editorUnsupported && !editorMounted ? () => openPhoneAi(['PROCESS']) : undefined}
           />
@@ -417,6 +418,7 @@ export default function RecipeToolPage({
             onMainProcessChanged={handleMainProcessChanged}
             onOpenAi={openPhoneAi}
             onOpenVisuals={openVisuals}
+            onOpenFlow={openPhoneFlow}
           />
         )}
       </div>

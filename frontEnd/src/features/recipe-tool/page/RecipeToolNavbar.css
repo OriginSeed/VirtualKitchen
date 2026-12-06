@@ -411,9 +411,53 @@
     display: none;
   }
 
-  /* The version chip shows its name only ("Main" is in its menu). */
+  /* The version chip shows its name only ("Main" is in its menu), and reads as a dropdown: a field-like box with
+     a caret. */
   .rt-version-main {
     display: none;
+  }
+
+  .rt-version-chip {
+    min-height: 34px;
+    min-width: 0;
+    flex-shrink: 1;
+    gap: 8px;
+    padding: 0 10px 0 12px;
+    border-color: var(--flow-border-strong, var(--flow-border));
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  .rt-version-chip .rt-version-name {
+    max-width: 120px;
+  }
+
+  .rt-version-chip .rt-chevron {
+    display: inline-block;
+    color: var(--flow-text-muted);
+    font-size: 12px;
+    transition: transform 0.15s ease;
+  }
+
+  .rt-version-chip[aria-expanded='true'] .rt-chevron {
+    transform: rotate(180deg);
+  }
+
+  /* Back, the recipe chip and the tabs aren't on the phone bar, so the right group holds Chat, Cook mode and ⋯. */
+  .rt-navbar-center:empty {
+    display: none;
+  }
+
+  .rt-navbar-right .rt-button,
+  .rt-navbar-center .rt-button {
+    min-width: 38px;
+    justify-content: center;
+  }
+
+  .rt-details-popover {
+    left: 8px;
+    right: 8px;
+    width: auto;
   }
 
   .rt-readiness-label {
