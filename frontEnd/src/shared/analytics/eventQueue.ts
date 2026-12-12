@@ -54,6 +54,8 @@ export class EventQueue {
 
 /** `/kitchen/recipes/42/tool/editor` → `/kitchen/recipes/:id/tool/editor`, so pages group together. */
 export function normalizePath(path: string): string {
+  // A shared recipe link's token is a working link to someone's recipe: never record it.
+  if (/^\/r\/[^/]+/.test(path)) return path.replace(/^\/r\/[^/]+/, '/r/:token')
   return path
     .split('/')
     .map((part) => (/^\d+$/.test(part) || /^[0-9a-f]{24}$/i.test(part) || /^[0-9a-f-]{36}$/i.test(part) ? ':id' : part))

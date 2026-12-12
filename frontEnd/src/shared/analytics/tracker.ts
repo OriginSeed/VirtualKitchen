@@ -2,6 +2,7 @@ import { PrivacyApi } from '../../api/privacyApi'
 import { isAuthenticated } from '../../api/authToken'
 import { analyticsAllowed, subscribeConsent } from '../privacy/consent'
 import { attributionFrom, EventQueue, type QueuedEvent } from './eventQueue'
+import { replaySessionId } from './posthog'
 
 /**
  * Browser-side product events (things the server can't see: cook mode, narration, page views). Sent in batches to
@@ -21,6 +22,9 @@ let pendingAttribution = typeof window === 'undefined'
   : attributionFrom(window.location.search, document.referrer, window.location.host)
 
 function sessionId(): string {
+  // While a session replay runs, use its id so each event can be matched to the replay in PostHog.
+  const replay = replaySessionId()
+  if (replay) return replay
   const key = 'virtual-kitchen.analytics.session'
   try {
     let id = sessionStorage.getItem(key)

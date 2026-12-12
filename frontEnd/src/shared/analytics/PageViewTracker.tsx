@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { normalizePath } from './eventQueue'
+import { replayRouteChanged } from './posthog'
 import { track } from './tracker'
 
 /** The same page again within this window is one view (React StrictMode runs effects twice in development). */
@@ -11,6 +12,7 @@ let last: { path: string; at: number } | null = null
 export default function PageViewTracker() {
   const { pathname } = useLocation()
   useEffect(() => {
+    replayRouteChanged(pathname)
     const path = normalizePath(pathname)
     const now = Date.now()
     if (last && last.path === path && now - last.at < REPEAT_WINDOW_MS) return

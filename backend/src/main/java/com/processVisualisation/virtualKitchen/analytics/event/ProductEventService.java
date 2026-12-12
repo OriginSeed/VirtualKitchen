@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.analytics.event;
 
 import com.processVisualisation.virtualKitchen.analytics.consent.ConsentService;
+import com.processVisualisation.virtualKitchen.analytics.posthog.PostHogForwarder;
 import com.processVisualisation.virtualKitchen.auth.model.User;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -40,7 +41,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li><b>No personal data.</b> Callers pass ids, counts and choices only; client info is reduced to coarse
  *       categories by {@link ClientInfo}.</li>
  * </ul>
- * Also keeps {@code users.lastActiveAt} fresh (at most one write per user per hour) for churn segments.
+ * Also keeps {@code users.lastActiveAt} fresh (at most one write per user per hour) for churn segments, and copies
+ * each stored event to PostHog when that is configured ({@link PostHogForwarder}).
  */
 @Service
 public class ProductEventService {
@@ -53,6 +55,7 @@ public class ProductEventService {
 
     private final MongoTemplate mongo;
     private final ConsentService consent;
+    private final PostHogForwarder posthog;
     private final ExecutorService executor;
     private final Clock clock;
     private final boolean enabled;
@@ -62,15 +65,16 @@ public class ProductEventService {
     private final AtomicLong written = new AtomicLong();
 
     @Autowired
-    public ProductEventService(MongoTemplate mongo, ConsentService consent,
+    public ProductEventService(MongoTemplate mongo, ConsentService consent, PostHogForwarder posthog,
                                @Value("${vk.analytics.enabled:true}") boolean enabled) {
-        this(mongo, consent, defaultExecutor(), Clock.systemUTC(), enabled);
+        this(mongo, consent, posthog, defaultExecutor(), Clock.systemUTC(), enabled);
     }
 
-    ProductEventService(MongoTemplate mongo, ConsentService consent, ExecutorService executor, Clock clock,
-                        boolean enabled) {
+    ProductEventService(MongoTemplate mongo, ConsentService consent, PostHogForwarder posthog,
+                        ExecutorService executor, Clock clock, boolean enabled) {
         this.mongo = mongo;
         this.consent = consent;
+        this.posthog = posthog;
         this.executor = executor;
         this.clock = clock;
         this.enabled = enabled;
@@ -134,6 +138,7 @@ public class ProductEventService {
             event.setTs(ts);
             mongo.insert(event);
             written.incrementAndGet();
+            posthog.forward(event);
             touchLastActive(userId);
         } catch (RuntimeException e) {
             long n = dropped.incrementAndGet();
@@ -160,12 +165,16 @@ public class ProductEventService {
         return mongo.find(query, ProductEvent.class);
     }
 
-    /** Erases the user's events (erasure request or account deletion). Returns how many were removed. */
+    /**
+     * Erases the user's events (erasure request or account deletion), here and in PostHog. Returns how many were
+     * removed here.
+     */
     public long deleteForUser(Long userId) {
         lastActiveWrite.remove(userId);
         long removed = mongo.remove(Query.query(Criteria.where("userId").is(userId)), ProductEvent.class)
                 .getDeletedCount();
         log.info("event=product_events_erased userId={} removed={}", userId, removed);
+        posthog.deletePerson(userId);
         return removed;
     }
 
