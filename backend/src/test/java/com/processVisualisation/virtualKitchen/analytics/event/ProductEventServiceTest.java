@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.analytics.event;
 
 import com.processVisualisation.virtualKitchen.analytics.consent.ConsentService;
+import com.processVisualisation.virtualKitchen.analytics.posthog.PostHogForwarder;
 import com.processVisualisation.virtualKitchen.auth.model.User;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +31,7 @@ class ProductEventServiceTest {
 
     private final MongoTemplate mongo = mock(MongoTemplate.class);
     private final ConsentService consent = mock(ConsentService.class);
+    private final PostHogForwarder posthog = mock(PostHogForwarder.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
     private final ClientInfo client = new ClientInfo("mobile", "android", "chrome", "en", "IN");
 
@@ -45,7 +47,7 @@ class ProductEventServiceTest {
     }
 
     private ProductEventService service(boolean enabled) {
-        return new ProductEventService(mongo, consent, new InlineExecutor(), clock, enabled);
+        return new ProductEventService(mongo, consent, posthog, new InlineExecutor(), clock, enabled);
     }
 
     @Test
@@ -54,6 +56,7 @@ class ProductEventServiceTest {
         service(true).track(7L, "recipe.created", Map.of("recipeId", "1"), client);
         verify(mongo, never()).insert(any(ProductEvent.class));
         verify(mongo, never()).updateFirst(any(Query.class), any(Update.class), eq(User.class));
+        verify(posthog, never()).forward(any());
     }
 
     @Test
@@ -71,6 +74,23 @@ class ProductEventServiceTest {
         assertThat(e.getDevice()).isEqualTo("mobile");
         assertThat(e.getCountry()).isEqualTo("IN");
         assertThat(e.getTs()).isEqualTo(clock.instant());
+        verify(posthog).forward(e);
+    }
+
+    @Test
+    void aFailedWriteIsNotForwarded() {
+        when(consent.analyticsAllowed(7L)).thenReturn(true);
+        when(mongo.insert(any(ProductEvent.class))).thenThrow(new RuntimeException("db down"));
+        service(true).track(7L, "recipe.viewed", Map.of(), client);
+        verify(posthog, never()).forward(any());
+    }
+
+    @Test
+    void erasureAlsoDeletesThePostHogPerson() {
+        when(mongo.remove(any(Query.class), eq(ProductEvent.class)))
+                .thenReturn(com.mongodb.client.result.DeleteResult.acknowledged(3));
+        assertThat(service(true).deleteForUser(7L)).isEqualTo(3);
+        verify(posthog).deletePerson(7L);
     }
 
     @Test

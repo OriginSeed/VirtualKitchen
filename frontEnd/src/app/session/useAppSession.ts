@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AuthenticationApi, KitchenApi } from '../../api'
 import { clearStoredToken, isAuthenticated, onSessionExpired } from '../../api/authToken'
+import { setReplayUser } from '../../shared/analytics/posthog'
 import { flushEvents } from '../../shared/analytics/tracker'
 import { clearAllDrafts } from '../../shared/drafts/draftStore'
 import { syncConsentOnSignIn } from '../../shared/privacy/consentSync'
@@ -35,6 +36,7 @@ export function useAppSession() {
     loadSession()
       .then((restored) => {
         if (!cancelled) setSession(restored)
+        setReplayUser(restored.user.id)
         void syncConsentOnSignIn()
       })
       .catch((error) => {
@@ -54,6 +56,7 @@ export function useAppSession() {
     // Starts sending queued usage events while the token is still there.
     void flushEvents()
     clearStoredToken()
+    setReplayUser(null)
     // Unsent drafts may hold recipe content; the next person on this browser shouldn't see them.
     clearAllDrafts()
     setSession(null)
@@ -67,6 +70,7 @@ export function useAppSession() {
   const login = useCallback((user: User, kitchen: Kitchen) => {
     setNotice(null)
     setSession({ user, kitchen })
+    setReplayUser(user.id)
     void syncConsentOnSignIn()
   }, [])
 

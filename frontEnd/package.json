@@ -14,6 +14,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.0",
     "@xyflow/react": "^12.10.2",
+    "posthog-js": "^1.458.9",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-router-dom": "^7.18.2",

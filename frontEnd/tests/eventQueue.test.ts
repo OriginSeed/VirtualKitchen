@@ -48,6 +48,11 @@ describe('page paths', () => {
     assert.equal(normalizePath('/kitchen/recipe-orders/7'), '/kitchen/recipe-orders/:id')
     assert.equal(normalizePath('/kitchen/discover'), '/kitchen/discover')
   })
+
+  it('never keeps a shared recipe token', () => {
+    assert.equal(normalizePath('/r/Xk9_aBcD-ef'), '/r/:token')
+    assert.equal(normalizePath('/r/Xk9_aBcD-ef/print'), '/r/:token/print')
+  })
 })
 
 describe('attribution', () => {
