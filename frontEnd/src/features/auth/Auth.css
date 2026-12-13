@@ -259,8 +259,8 @@
   padding: 13px 24px;
   border: 0;
   border-radius: var(--flow-radius-md);
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   box-shadow: 0 4px 12px rgba(var(--flow-accent-rgb), 0.22);
   font-size: 15px;
   font-weight: 700;

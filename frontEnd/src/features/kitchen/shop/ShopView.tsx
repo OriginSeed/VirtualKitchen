@@ -168,7 +168,8 @@ export default function ShopView({ userId, onOrderPlaced, resumeRecipeOrder, ini
       </div>
 
       <FloatingCartButton
-        visible={!headerCartVisible && !cartOpen}
+        // Only with something in it: an empty cart is already one tap away in the top bar.
+        visible={!headerCartVisible && !cartOpen && cart.count > 0}
         cartCount={cart.count}
         cartTotal={cart.total}
         onOpenCart={() => setCartOpen(true)}

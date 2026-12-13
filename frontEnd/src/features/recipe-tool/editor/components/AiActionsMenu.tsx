@@ -46,7 +46,7 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
     ? `AI Recipe Creation — ${status.title}`
     : generationProgress
       ? `Generating with AI — ${generationProgress.stageLabel}`
-      : (storyboard?.progress ? 'Visualizing the recipe' : 'AI Generate: create the flow, visuals and narration, and track progress')
+      : (storyboard?.progress ? 'Drawing the step pictures' : 'AI Generate: write the steps, make pictures and narration, and track progress')
 
   return (
     <ToolbarMenu
@@ -86,15 +86,15 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             <MenuHeading>Generate with AI</MenuHeading>
             <MenuItem
               icon="🧭"
-              label="Create or Edit Flow"
-              description="Replace the flow with a new one from text, or describe a change to the current one"
+              label="Write or change steps"
+              description="Write new steps from a description, or describe a change to the current ones"
               trailing={generationProgress ? `${generationProgress.percent}%` : undefined}
               onSelect={recipeActions.onOpenAiFlow}
             />
             <MenuItem
               icon="🎞️"
-              label="Visualize"
-              description="Draw the recipe as one image of panels and put them on its steps"
+              label="Make pictures"
+              description="Draw a picture for each step"
               trailing={storyboard?.progress ?? undefined}
               onSelect={() => recipeActions.onOpenAiCreation(['VISUALS'])}
             />
@@ -106,8 +106,8 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             />
             <MenuItem
               icon="✨"
-              label="Do Everything"
-              description="Flow from text, then visuals and narration"
+              label="Steps, pictures and narration"
+              description="Write the steps from text, then add pictures and narration"
               onSelect={() => recipeActions.onOpenAiCreation(['PROCESS', 'VISUALS', 'NARRATION'])}
             />
           </>
@@ -117,8 +117,8 @@ export default function AiActionsMenu({ recipeActions }: AiActionsMenuProps) {
             <MenuDivider />
             <MenuItem
               icon="🖼️"
-              label="View Visuals"
-              description="See the recipe's visuals, update them or redo them"
+              label="View pictures"
+              description="See the step pictures, update them or redo them"
               trailing={storyboard.progress ?? undefined}
               onSelect={storyboard.onOpen}
             />

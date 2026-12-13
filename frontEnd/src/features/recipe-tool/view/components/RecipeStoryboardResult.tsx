@@ -30,7 +30,7 @@ export default function RecipeStoryboardResult({ storyboard, showPanels = false,
         <figure className="recipe-storyboard-image">
           <ZoomableImage
             src={storyboard.imageUrl}
-            alt={`Visuals of ${title}`}
+            alt={`Step pictures of ${title}`}
             caption={`${title} — ${storyboardLayoutText(storyboard)}`}
             loading="lazy"
           />

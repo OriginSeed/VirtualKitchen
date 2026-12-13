@@ -157,6 +157,11 @@
   overflow: hidden;
 }
 
+.rp-hero.no-image {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 24px;
+}
+
 .rp-hero-text {
   display: flex;
   flex-direction: column;
@@ -323,8 +328,9 @@
   color: var(--flow-text);
 }
 
+/* Section headings are text only (emoji are kept for content, not for headings and nav). */
 .rp-section-title-icon {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 40px;
@@ -365,9 +371,10 @@
   gap: 6px;
   padding: 8px 16px;
   border-radius: 999px;
-  border: 1px solid var(--rp-accent);
-  background: var(--rp-accent);
-  color: #fff;
+  /* Actions use the app's one primary colour; orange stays a recipe accent (step numbers, rails, icons). */
+  border: 1px solid var(--flow-accent);
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -383,8 +390,8 @@
 
 .rp-button-ghost {
   background: transparent;
-  color: var(--rp-accent-strong);
-  border-color: var(--rp-accent-border);
+  color: var(--flow-accent-strong);
+  border-color: var(--flow-accent-soft-border, var(--flow-border-strong));
 }
 
 /* ---------- ingredients ---------- */
@@ -1585,6 +1592,20 @@ button.rp-continuation:hover {
 
 .rp-open-step:hover {
   text-decoration: underline;
+}
+
+/* With a mouse, "Edit step" shows on the step being pointed at (or focused) rather than on every step at once.
+   Touch screens have no hover, so there it stays visible. */
+@media (hover: hover) {
+  .rp-timeline-item .rp-open-step {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .rp-timeline-item:hover .rp-open-step,
+  .rp-timeline-item:focus-within .rp-open-step {
+    opacity: 1;
+  }
 }
 
 /* ---------- print ---------- */

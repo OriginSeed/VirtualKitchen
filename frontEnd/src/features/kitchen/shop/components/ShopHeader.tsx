@@ -15,7 +15,7 @@ export default function ShopHeader({
     <header className="shop-header">
       <div>
         <PhoneBackLink to="/kitchen/hub" label="Kitchen" />
-        <div className="shop-eyebrow">Virtual Kitchen</div>
+        <div className="shop-eyebrow">My Kitchen</div>
 
         <h1>Shop</h1>
 

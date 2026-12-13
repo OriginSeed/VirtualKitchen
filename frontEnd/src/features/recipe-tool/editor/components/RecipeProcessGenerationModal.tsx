@@ -233,7 +233,7 @@ function PendingEditReview({ pendingEdit, onApply, onDiscard, onSwitchToCreate }
         </ul>
       </div>
       <div style={subtleText}>
-        Only these changes are made; the rest of the flow stays as it is. Undo reverts them in one step.
+        Only these changes are made; the rest of the steps stay as they are. Undo reverts them in one step.
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" onClick={onApply} style={primaryButton(false)}>Apply changes</button>

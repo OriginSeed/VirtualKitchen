@@ -520,7 +520,7 @@
 .recipe-storyboard-button.is-primary {
   border-color: var(--flow-accent);
   background: var(--flow-accent);
-  color: white;
+  color: var(--flow-on-accent);
 }
 
 .recipe-storyboard-button:disabled {

@@ -21,7 +21,7 @@ export default function RecipeHero({ recipe, presentation, sectionAnchors }: Rec
   const servings = recipe.nutrition?.servings
 
   return (
-    <header className="rp-hero">
+    <header className={`rp-hero${presentation.heroImageUrl ? '' : ' no-image'}`}>
       <div className="rp-hero-text">
         <span className="rp-eyebrow">
           Recipe
@@ -54,9 +54,12 @@ export default function RecipeHero({ recipe, presentation, sectionAnchors }: Rec
         </nav>
       </div>
 
-      <div className="rp-hero-media">
-        <RecipeImage src={presentation.heroImageUrl} alt={recipe.name} fallbackIcon="🍲" />
-      </div>
+      {/* No picture yet: no big placeholder, so the steps start higher up the page. */}
+      {presentation.heroImageUrl && (
+        <div className="rp-hero-media">
+          <RecipeImage src={presentation.heroImageUrl} alt={recipe.name} fallbackIcon="🍲" />
+        </div>
+      )}
     </header>
   )
 }

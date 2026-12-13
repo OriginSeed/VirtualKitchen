@@ -185,7 +185,7 @@
   height: 1.5rem;
   border-radius: 999px;
   background: var(--flow-accent);
-  color: #fff;
+  color: var(--flow-on-accent);
   font-size: 0.75rem;
 }
 

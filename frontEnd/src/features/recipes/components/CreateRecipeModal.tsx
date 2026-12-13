@@ -32,13 +32,13 @@ type CreateRecipeModalProps = {
 }
 
 const MODES: Array<{ value: CreateRecipeMode; icon: string; title: string; text: string }> = [
-  { value: 'ai', icon: '✨', title: 'Describe it for AI', text: 'AI creates the flow right away; you review it and can edit it by hand afterwards.' },
+  { value: 'ai', icon: '✨', title: 'Describe it for AI', text: 'AI writes the steps right away; you review them and can change them afterwards.' },
   { value: 'import', icon: '📥', title: 'Import from file', text: 'Create it from a recipe file someone exported.' },
 ]
 
 const EXTRAS: Array<{ key: keyof CreateRecipeExtras; title: string; text: string }> = [
   { key: 'NARRATION', title: 'Step narration', text: 'Each step read aloud' },
-  { key: 'VISUALS', title: 'Visuals', text: 'Pictures for the steps' },
+  { key: 'VISUALS', title: 'Pictures', text: 'A picture for each step' },
 ]
 
 export default function CreateRecipeModal({
@@ -105,14 +105,14 @@ export default function CreateRecipeModal({
             </h2>
 
             <p className="mt-1 text-sm text-[var(--flow-text-muted)]">
-              Name it and describe it, and AI creates the cooking flow for you.
+              Name it and describe it, and AI writes the steps for you.
             </p>
 
             {onOpenAssistant && (
               <button type="button" className="create-recipe-chat" onClick={onOpenAssistant} disabled={loading}>
                 <span aria-hidden="true">💬</span>
                 <span>
-                  <strong>Prefer to chat? Create it with the AI Kitchen Assistant</strong>
+                  <strong>Prefer to chat? Plan it with the AI assistant</strong>
                   <small>Plan the dish together, then create it from the chat.</small>
                 </span>
               </button>
@@ -207,7 +207,7 @@ export default function CreateRecipeModal({
                   className="flow-editor-input resize-none"
                 />
                 <span className="mt-1 block text-[0.72rem] text-[var(--flow-text-muted)]">
-                  Ingredients, amounts and steps all help. AI starts on the flow as soon as you press Create.
+                  Ingredients, amounts and steps all help. AI starts writing the steps as soon as you press Create.
                 </span>
               </label>
 
@@ -216,7 +216,7 @@ export default function CreateRecipeModal({
                 <label className="create-recipe-extra is-checked is-fixed">
                   <input type="checkbox" checked disabled aria-describedby={`${id}-flow-note`} />
                   <span>
-                    <strong>Recipe flow</strong>
+                    <strong>Recipe steps</strong>
                     <small id={`${id}-flow-note`}>Always created</small>
                   </span>
                 </label>
@@ -237,13 +237,14 @@ export default function CreateRecipeModal({
               </fieldset>
               <span className="mt-1 block text-[0.72rem] text-[var(--flow-text-muted)]">
                 {extras.VISUALS || extras.NARRATION
-                  ? 'You review the flow first. Visuals and narration are created after you approve it.'
-                  : 'You can add visuals or narration later from the editor’s AI Generate menu.'}
+                  ? 'You review the steps first. Pictures and narration are made after you approve them.'
+                  : 'You can add pictures or narration later from the AI Generate menu.'}
               </span>
 
               {qualityChoices.data && (
-                <div className="create-recipe-quality">
-                  <div className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">AI quality</div>
+                // Advanced: most people keep their account's quality setting, so it starts closed.
+                <details className="create-recipe-quality">
+                  <summary className="mb-1.5 cursor-pointer text-xs font-bold text-[var(--flow-text)]">Advanced: AI quality</summary>
                   <RunModelSelects
                     choices={qualityChoices.data}
                     capabilities={qualityCapabilities}
@@ -252,7 +253,7 @@ export default function CreateRecipeModal({
                     onChange={(next) => onChange({ quality: next })}
                     note="Higher quality costs more credits. Account setting is your default from Account Settings."
                   />
-                </div>
+                </details>
               )}
             </>
           )}

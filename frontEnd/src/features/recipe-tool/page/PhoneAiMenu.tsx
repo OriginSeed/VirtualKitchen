@@ -46,13 +46,13 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, onOpenF
 
   const entries: MenuEntry[] = [
     {
-      icon: '🧭', label: 'Create or Edit Flow',
-      description: 'Replace the flow with a new one from text, or describe a change to the current one',
+      icon: '🧭', label: 'Write or change steps',
+      description: 'Write new steps from a description, or describe a change to the current ones',
       onSelect: run(onOpenFlow),
     },
     {
-      icon: '🎞️', label: 'Visualize',
-      description: 'Draw the recipe as one image of panels and put them on its steps',
+      icon: '🎞️', label: 'Make pictures',
+      description: 'Draw a picture for each step',
       trailing: visualsProgress,
       onSelect: run(() => onOpenAi(['VISUALS'])),
     },
@@ -62,8 +62,8 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, onOpenF
       onSelect: run(() => onOpenAi(['NARRATION'])),
     },
     {
-      icon: '✨', label: 'Do Everything',
-      description: 'Flow from text, then visuals and narration',
+      icon: '✨', label: 'Steps, pictures and narration',
+      description: 'Write the steps from text, then add pictures and narration',
       onSelect: run(() => onOpenAi(['PROCESS', 'VISUALS', 'NARRATION'])),
     },
   ]
@@ -103,8 +103,8 @@ export default function PhoneAiMenu({ recipeId, onOpenAi, onOpenVisuals, onOpenF
             <hr className="phone-ai-menu-divider" />
             <MenuRow
               icon="🖼️"
-              label="View Visuals"
-              description="See the recipe’s visuals, update them or redo them"
+              label="View pictures"
+              description="See the step pictures, update them or redo them"
               trailing={visualsProgress}
               onSelect={run(onOpenVisuals)}
             />

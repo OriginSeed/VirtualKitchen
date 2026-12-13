@@ -72,8 +72,8 @@
 
 .rt-button.is-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 .rt-button.is-primary:hover:not(:disabled) {
@@ -118,7 +118,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
+  background: var(--flow-accent);
   font-size: 14px;
 }
 
@@ -265,9 +265,10 @@
 }
 
 .rt-readiness.is-blocked {
-  border-color: var(--flow-danger-border);
-  background: var(--flow-danger-soft);
-  color: var(--flow-danger);
+  /* Unfinished, not an error: neutral, like the other header chips. */
+  border-color: var(--flow-border-strong);
+  background: var(--flow-surface-muted);
+  color: var(--flow-text);
 }
 
 .rt-save-status {
@@ -381,6 +382,20 @@
 
   .rt-readiness {
     position: relative;
+  }
+}
+
+/* Phones: the bar's buttons are drawn 26–34px tall to fit; on touch screens each gets an invisible tap area reaching
+   the bar's full height (and a little sideways, never into its neighbour's 4px gap). */
+@media (max-width: 640px) and (pointer: coarse) {
+  .rt-navbar button {
+    position: relative;
+  }
+
+  .rt-navbar button::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
   }
 }
 

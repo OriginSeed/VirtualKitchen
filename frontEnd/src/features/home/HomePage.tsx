@@ -18,10 +18,10 @@ const order = (i: number) => ({ '--i': i }) as CSSProperties
 
 // Eight cards: four per row on wide screens, two per row on tablets and phones.
 const FEATURES = [
-  { icon: '✦', title: 'AI recipe creation', text: 'Describe a dish and AI drafts the whole flow. Prefer control? Build it by hand or import a recipe file.' },
-  { icon: '💬', title: 'Kitchen Assistant', text: 'Chat to plan a recipe (“less spicy, for 6”) or ask questions across every recipe in your kitchen.' },
-  { icon: '🧩', title: 'Visual editor', text: 'Preparation flows and a Main process, @ tagging, checks and branches, with autosave and undo. Phones get a simple step list.' },
-  { icon: '✏️', title: 'Edit with AI', text: 'Refine, extend or rewrite the flow you already have. You review every change before it is applied.' },
+  { icon: '✦', title: 'AI recipe creation', text: 'Describe a dish and AI writes the steps. Then change anything you like, or import a recipe file.' },
+  { icon: '💬', title: 'AI assistant', text: 'Chat to plan a recipe (“less spicy, for 6”) or ask questions across every recipe in your kitchen.' },
+  { icon: '🧩', title: 'Easy step editor', text: 'See every step on one board: link ingredients to steps, add yes/no checks, undo anything. Your changes save as you go.' },
+  { icon: '✏️', title: 'Edit with AI', text: 'Ask AI to change, extend or rewrite your steps. You review every change before it is applied.' },
   { icon: '👩‍🍳', title: 'Cook mode', text: 'A narrated, captioned walkthrough with an ingredient checklist scaled to your servings, step timers and the screen kept on.' },
   { icon: '🥕', title: 'Nutrition & health', text: 'Real ingredient catalog and recipe nutrition, plus a diet and allergy profile the AI takes into account.' },
   { icon: '⭐', title: 'Discover, share & rate', text: 'Publish to Discover, share a link, rate and comment on recipes, and add any of them to your kitchen.' },
@@ -29,17 +29,17 @@ const FEATURES = [
 ]
 
 const STEPS = [
-  { title: 'Describe or build', text: 'Tell AI the dish, chat it through with the assistant, or add steps yourself.' },
-  { title: 'Refine', text: 'Edit with AI or by hand. Start a new version to keep the old one safe.' },
-  { title: 'Check & visualize', text: 'The readiness check flags gaps; add a storyboard image and narration.' },
+  { title: 'Describe it', text: 'Tell AI the dish, or plan it by chatting with the assistant.' },
+  { title: 'Refine', text: 'Change the steps yourself or with AI. Start a new version to keep the old one safe.' },
+  { title: 'Check & add pictures', text: 'See what is missing before you cook, then add step pictures and narration.' },
   { title: 'Cook, share or order', text: 'Cook along in cook mode, share it for others to rate, or try the ordering demo.' },
 ]
 
 const ORDER_STAGES = ['Confirm', 'Ingredients', 'Payment', 'Receipt', 'Tracking']
 
 const FAQS = [
-  { q: 'Do I need cooking or technical experience?', a: 'No. Describe a dish and let AI create the flow (you can edit it by hand afterwards), plan one by chatting with the AI Kitchen Assistant, or add a public recipe from Discover to your kitchen.' },
-  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, shown in the AI menus and the Kitchen Assistant. Each AI action shows its cost up front, bigger workflows wait for your approval before they run, and you can buy a credit pack whenever you need more.' },
+  { q: 'Do I need cooking or technical experience?', a: 'No. Describe a dish and let AI write the steps (you can change them afterwards), plan one by chatting with the AI assistant, or add a public recipe from Discover to your kitchen.' },
+  { q: 'How do AI credits work?', a: 'Every account gets a monthly AI credit allowance, shown in the AI menus and the AI assistant. Each AI action shows its cost up front, bigger workflows wait for your approval before they run, and you can buy a credit pack whenever you need more.' },
   { q: 'Who can see my recipes?', a: 'You choose. Keep a recipe private in My Recipes, or publish it to Discover so others can view it and add it to their kitchen.' },
   { q: 'Can I order a recipe today?', a: 'Chef-prepared delivery is coming soon. Until then you can try a demo of the ordering flow: it checks your pantry, reserves what you already have and lets you shop for the rest, with simulated payment, preparation and delivery — nothing is cooked or charged.' },
   { q: 'What is Cook mode?', a: 'It walks you through the recipe one step at a time: first a checklist of ingredients scaled to your servings, then each step with its picture, captions that follow a spoken narration and timers where a step needs one. The screen stays on, so you can cook hands-free.' },
@@ -209,7 +209,7 @@ export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) 
               <h2>From recipe to doorstep.</h2>
               <p>
                 Soon our chefs will cook any recipe in your kitchen exactly as it is written and deliver
-                it to your door — your recipe flow is their instructions.
+                it to your door — your recipe steps are their instructions.
               </p>
               <p className="home-roadmap">
                 Try the demo today: pick your servings, see what your pantry already covers, shop for
@@ -252,7 +252,7 @@ export default function HomePage({ signedIn = false, onTryIt, onLogin }: Props) 
             <h2>Start cooking your way.</h2>
             <p>Create your first recipe in minutes, with AI at your side.</p>
             <button type="button" className="home-btn home-btn-primary home-btn-lg" onClick={onTryIt}>
-              Try Virtual Kitchen <span aria-hidden="true">→</span>
+              Create your first recipe <span aria-hidden="true">→</span>
             </button>
           </div>
         </section>

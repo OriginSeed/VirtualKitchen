@@ -113,14 +113,14 @@ export default function RecipeProcessTopBar({
         className={currentNode ? 'has-value' : undefined}
       >
         {/* Placeholder only — once a node is selected, the select shows that node's label instead. */}
-        <option value="" disabled>{nodeOptions.length === 0 ? 'No nodes yet' : 'Node: Select'}</option>
+        <option value="" disabled>{nodeOptions.length === 0 ? 'No steps yet' : 'Go to step…'}</option>
         {steps.length > 0 && (
           <optgroup label="Steps">
             {steps.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </optgroup>
         )}
         {conditions.length > 0 && (
-          <optgroup label="Conditions">
+          <optgroup label="Checks">
             {conditions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </optgroup>
         )}
@@ -172,7 +172,7 @@ export default function RecipeProcessTopBar({
                 disabled={!canAutoArrange}
                 className="recipe-topbar-button is-overflowable"
                 aria-label="Auto Arrange"
-                title="Auto Arrange: lay the flow out in rows (Undo restores your layout)"
+                title="Auto Arrange: lay the steps out in rows (Undo restores your layout)"
               >
                 ⇅ <span className="hidden @6xl:inline">Auto Arrange</span>
               </button>
@@ -188,7 +188,7 @@ export default function RecipeProcessTopBar({
               // Zoom is also on the canvas's own controls (bottom left), so it can step aside on narrow bars.
               <div className="recipe-topbar-zoom hidden @4xl:flex" role="group" aria-label="Zoom">
                 <button type="button" onClick={onZoomOut} aria-label="Zoom out" title="Zoom out">−</button>
-                <span aria-live="polite">{zoomPercent}%</span>
+                <span>{zoomPercent}%</span>
                 <button type="button" onClick={onZoomIn} aria-label="Zoom in" title="Zoom in">+</button>
               </div>
             )}

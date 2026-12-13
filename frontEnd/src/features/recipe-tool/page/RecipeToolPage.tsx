@@ -19,6 +19,7 @@ import { ErrorState } from '../../../shared/components/page'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
+import { pageTitle } from '../../../shared/a11y/pageTitle'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import ReadinessIssuesSheet from './ReadinessIssuesSheet'
 import StepListEditor from './StepListEditor'
@@ -119,6 +120,12 @@ export default function RecipeToolPage({
     return handedOver ? { ...handedOver, token: Date.now() } : null
   })
   useEffect(() => { clearPendingAiEdit(recipeId) }, [recipeId])
+  // The tab title names the recipe and the view (WCAG 2.4.2); App's RouteTitle leaves recipe routes to this page.
+  const recipeName = recipe?.name
+  useEffect(() => {
+    const page = view === 'editor' && !editorUnsupported ? 'Edit steps' : 'Recipe'
+    document.title = pageTitle(recipeName ? `${recipeName} · ${page}` : page)
+  }, [recipeName, view, editorUnsupported])
   const editThisVersion = useCallback((edit: PendingAiEdit) => {
     setAiEditRequest({ ...edit, token: Date.now() })
     navigate(recipeToolPath(recipeId, 'editor'))
@@ -348,6 +355,7 @@ export default function RecipeToolPage({
           <EditorNotSupportedNotice
             processPath={recipeToolPath(recipeId, 'process')}
             onEditDetails={() => setEditingDetails(true)}
+            onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
           />
         )}
 

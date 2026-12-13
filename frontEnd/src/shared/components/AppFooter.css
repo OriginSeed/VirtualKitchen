@@ -43,6 +43,20 @@
   text-decoration: underline;
 }
 
+/* Finger-sized targets on touch screens (the links were 18px tall). */
+@media (pointer: coarse) {
+  .app-footer-links {
+    gap: 4px;
+    align-items: center;
+  }
+
+  .app-footer-links a,
+  .app-footer-links button {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+}
+
 .app-footer-links span {
   color: var(--flow-border-strong);
 }

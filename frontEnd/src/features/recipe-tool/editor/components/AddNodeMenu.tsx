@@ -42,7 +42,7 @@ export default function AddNodeMenu({
           <MenuItem icon="▭" label="Step" description="A cooking action in this process" onSelect={onAddStep} />
         )}
         {onAddCondition && (
-          <MenuItem icon="◇" label="Condition" description="A yes / no check that branches the flow" onSelect={onAddCondition} />
+          <MenuItem icon="◇" label="Check" description="A yes / no question that splits the steps" onSelect={onAddCondition} />
         )}
         {onAddSubprocess && (
           <MenuItem icon="🔪" label="Preparation" description="Open the Preparation, where each flow makes a named component" onSelect={onAddSubprocess} />

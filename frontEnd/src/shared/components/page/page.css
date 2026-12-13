@@ -138,8 +138,8 @@
 }
 
 .vk-btn-primary {
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 .vk-btn-primary:hover:not(:disabled) {

@@ -19,19 +19,19 @@ type StartKind = 'generate' | 'retry' | 'fill' | 'replace'
 
 const START_COPY: Record<StartKind, { title: string; confirm: string; description: string; mode: StoryboardMode }> = {
   generate: {
-    title: '🎞️ Visualize the recipe', confirm: 'Visualize', mode: 'FILL',
+    title: '🎞️ Make step pictures', confirm: 'Make pictures', mode: 'FILL',
     description: 'The text model plans the panels and writes the image prompt; the image model draws one image of panels. Steps that already have their own image keep it.',
   },
   retry: {
-    title: '🎞️ Retry Visualize', confirm: 'Retry', mode: 'FILL',
+    title: '🎞️ Retry the pictures', confirm: 'Retry', mode: 'FILL',
     description: 'Carries on from where it stopped: work that already succeeded is not paid for again.',
   },
   fill: {
-    title: '🎞️ Update visuals', confirm: 'Update', mode: 'FILL',
+    title: '🎞️ Update pictures', confirm: 'Update', mode: 'FILL',
     description: 'If the recipe is unchanged, the panels are put back on any step that lost its image, with no AI cost. If it changed, a new image is drawn and steps with their own image keep it.',
   },
   replace: {
-    title: '🎞️ Redo visuals', confirm: 'Redo everything', mode: 'REPLACE',
+    title: '🎞️ Redo pictures', confirm: 'Redo everything', mode: 'REPLACE',
     description: 'Plans the panels again, writes a new image prompt, draws a new image and replaces every step image it covers, including ones you fixed.',
   },
 }
@@ -121,7 +121,7 @@ export default function RecipeStoryboardDialog({ recipeId, onClose }: { recipeId
       >
         <div className="recipe-storyboard-header">
           <div>
-            <div id={titleId} className="recipe-storyboard-title">🎞️ Recipe visuals</div>
+            <div id={titleId} className="recipe-storyboard-title">🎞️ Step pictures</div>
             <div className="recipe-storyboard-subtitle">
               The whole recipe drawn as one AI image of panels, one per cooking action. Each panel is also put on the last step it shows; fix any step image from that step.
             </div>
@@ -172,7 +172,7 @@ export default function RecipeStoryboardDialog({ recipeId, onClose }: { recipeId
 
           {!storyboard && !loading && !running && !failed && !latest.error && (
             <div className="recipe-storyboard-empty">
-              <p>This recipe has no visuals yet.</p>
+              <p>This recipe has no pictures yet.</p>
               <p className="recipe-storyboard-hint">
                 AI reads the whole recipe, groups its steps into panels, and draws them as one image.
               </p>

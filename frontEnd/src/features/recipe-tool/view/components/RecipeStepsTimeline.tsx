@@ -181,7 +181,7 @@ function OpenInEditor({ processId, nodeId, onOpenStep, title = 'Open this step i
   if (!onOpenStep) return null
   return (
     <button type="button" className="rp-open-step" onClick={() => onOpenStep(processId, nodeId)} title={title}>
-      Open in editor ↗
+      Edit step
     </button>
   )
 }

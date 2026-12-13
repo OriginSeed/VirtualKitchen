@@ -5,6 +5,7 @@ import {
   type ConditionNodeStructuredFields,
 } from '../../model/recipeConditionData'
 import { INPUT_LIMITS } from '../../../../shared/inputLimits'
+import NextStepPicker, { type NextStepLinks } from './NextStepPicker'
 
 type ConditionPanelNode = {
   id: string
@@ -20,13 +21,15 @@ type Props = {
   updateNodeField: (nodeId: string, field: string, value: string) => void
   onDeleteNode?: (nodeId: string) => void
   onDuplicateNode?: (nodeId: string) => void
+  /** Where each answer leads, as pickers (connecting without dragging). */
+  nextStep?: NextStepLinks
 }
 
 /**
  * Properties panel of the Recipe Process canvas for a CONDITION node — and the "Select a node to
  * edit" empty state when nothing is selected. STEP nodes use RecipeStepPanel instead.
  */
-export default function RecipeConditionPanel({ node, updateNodeField, onDeleteNode, onDuplicateNode }: Props) {
+export default function RecipeConditionPanel({ node, updateNodeField, onDeleteNode, onDuplicateNode, nextStep }: Props) {
   if (!node) return (
     <div className="flow-properties-empty">
       <h2 className="flow-properties-title">Properties</h2>
@@ -116,9 +119,16 @@ export default function RecipeConditionPanel({ node, updateNodeField, onDeleteNo
           className="mb-3 rounded-lg px-2.5 py-2 text-[0.7rem]"
           style={{ border: '1px solid var(--flow-warning-border)', background: 'var(--flow-warning-soft)', color: 'var(--flow-text-muted)' }}
         >
-          <strong style={{ color: 'var(--flow-warning)' }}>Tip:</strong> Drag from the 🟢 green handle for <em>Yes</em>,
-          🔴 red handle for <em>No</em>. Connect to any step or section.
+          <strong style={{ color: 'var(--flow-warning)' }}>Tip:</strong> Choose where each answer leads below, or drag from the
+          🟢 green handle for <em>Yes</em> and the 🔴 red handle for <em>No</em>.
         </div>
+
+        {nextStep && (
+          <>
+            <div className="flow-editor-section-heading">Where each answer leads</div>
+            <NextStepPicker {...nextStep} />
+          </>
+        )}
 
         {/* Actions */}
         <div className="my-2 h-px" style={{ background: 'var(--flow-border)' }} />

@@ -21,7 +21,7 @@ export default function AiDemo() {
 
       <div className={`home-ai-msg is-ai${done ? ' is-shown' : ''}`}>
         <small>✦ AI proposal</small>
-        <p>Here’s a plan with <b>7 steps</b>, <b>1 condition</b> and <b>6 ingredients</b>. Shall I build the flow?</p>
+        <p>Here’s a plan with <b>7 steps</b>, <b>1 check</b> and <b>6 ingredients</b>. Shall I write the steps?</p>
         <ul className="home-ai-plan">
           <li>Prep vegetables and whisk eggs</li>
           <li>Stir-fry aromatics in 1 tbsp oil</li>

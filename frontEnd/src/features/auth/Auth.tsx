@@ -333,6 +333,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="name"
                 type="text"
+                autoComplete="name"
                 placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -345,6 +346,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="email"
                 type="email"
+                autoComplete="email"
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -357,6 +359,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="password"
                 type="password"
+                autoComplete="new-password"
                 placeholder="At least 8 characters"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -369,6 +372,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="confirmPassword"
                 type="password"
+                autoComplete="new-password"
                 placeholder="Re-enter your password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -393,6 +397,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="loginEmail"
                 type="email"
+                autoComplete="email"
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -405,6 +410,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="loginPassword"
                 type="password"
+                autoComplete="current-password"
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -441,6 +447,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
                 id="signupOtp"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="123456"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -471,6 +478,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="otpLoginEmail"
                 type="email"
+                autoComplete="email"
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -499,6 +507,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
                 id="loginOtp"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="123456"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -529,6 +538,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="forgotEmail"
                 type="email"
+                autoComplete="email"
                 placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -557,6 +567,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
                 id="forgotOtp"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
                 placeholder="123456"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -587,6 +598,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="newPassword"
                 type="password"
+                autoComplete="new-password"
                 placeholder="At least 8 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -599,6 +611,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               <input
                 id="confirmNewPassword"
                 type="password"
+                autoComplete="new-password"
                 placeholder="Re-enter your new password"
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}

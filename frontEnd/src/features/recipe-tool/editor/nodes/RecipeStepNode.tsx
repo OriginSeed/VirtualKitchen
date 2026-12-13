@@ -255,7 +255,7 @@ export default function RecipeStepNode({ selected, style: nodeStyle, width: node
           {stepNumber ?? theme.emoji}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 13, color: theme.accentStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div className="flow-step-node-title" style={{ fontWeight: 700, fontSize: 13, color: theme.accentStrong, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {title}
           </div>
           <div

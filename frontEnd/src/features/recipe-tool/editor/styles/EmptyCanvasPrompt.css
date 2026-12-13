@@ -66,8 +66,8 @@
 
 .empty-canvas-button.is-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 .empty-canvas-button:focus-visible {

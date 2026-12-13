@@ -51,7 +51,7 @@
 .account-settings-profile .account-settings-muted { overflow-wrap: anywhere; }
 .account-settings-avatar {
   display: grid; width: 2.6rem; height: 2.6rem; flex-shrink: 0; place-items: center; border-radius: 50%;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary)); color: #fff; font-weight: 800;
+  background: var(--flow-accent); color: #fff; font-weight: 800;
 }
 
 /* Quality level picker: one segment per level, with its price. */

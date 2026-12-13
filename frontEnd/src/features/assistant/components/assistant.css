@@ -193,7 +193,7 @@
   align-self: flex-end;
   border-bottom-right-radius: 4px;
   background: var(--flow-accent);
-  color: #fff;
+  color: var(--flow-on-accent);
   white-space: pre-wrap;
 }
 

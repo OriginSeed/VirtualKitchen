@@ -18,6 +18,8 @@ import PublicRecipePage from '../features/public-recipe/PublicRecipePage'
 import { AiJobIndicator } from '../features/recipe-tool'
 import AccountSettingsPage from '../features/settings/AccountSettingsPage'
 import BuyCreditsPage from '../features/credits/BuyCreditsPage'
+import DialogFocusManager from '../shared/a11y/DialogFocusManager'
+import RouteTitle from '../shared/a11y/RouteTitle'
 import PageViewTracker from '../shared/analytics/PageViewTracker'
 import IngredientCatalogGate from '../shared/catalog/IngredientCatalogGate'
 import type { Kitchen } from '../types/kitchen'
@@ -124,6 +126,8 @@ function App() {
   return (
     <BrowserRouter>
       <PageViewTracker />
+      <RouteTitle />
+      <DialogFocusManager />
       <Routes>
         <Route path="/" element={<HomeRoute signedIn={session != null} onLoginSuccess={login} />} />
         <Route path="/auth" element={<AuthRoute signedIn={session != null} notice={notice} onLoginSuccess={login} />} />

@@ -22,9 +22,8 @@ interface OverviewPageProps {
 }
 
 /** One dashboard card: a title row with a "view all" link, then its body (which loads on its own). */
-function OverviewCard({ title, icon, link, className = '', children }: {
+function OverviewCard({ title, link, className = '', children }: {
   title: string
-  icon: string
   link?: { to: string; label: string }
   className?: string
   children: ReactNode
@@ -32,7 +31,7 @@ function OverviewCard({ title, icon, link, className = '', children }: {
   return (
     <section className={`overview-card ${className}`} aria-label={title}>
       <header className="overview-card-header">
-        <h2><span aria-hidden="true">{icon}</span> {title}</h2>
+        <h2>{title}</h2>
         {link && <Link className="overview-card-link" to={link.to}>{link.label} →</Link>}
       </header>
       <div className="overview-card-body">{children}</div>
@@ -52,8 +51,8 @@ function CardLoading({ rows = 3 }: { rows?: number }) {
 /** The first-visit welcome: what Virtual Kitchen does, in the order the user will do it. */
 function FirstRecipeHero() {
   const steps = [
-    { icon: '🧩', title: 'Create', text: 'Describe a dish and let AI draft the flow, or build it step by step.' },
-    { icon: '▶', title: 'Visualize', text: 'Read it as a recipe, or play it as a narrated cook mode.' },
+    { icon: '🧩', title: 'Create', text: 'Describe a dish and let AI write the steps, then change anything you like.' },
+    { icon: '▶', title: 'Cook it', text: 'Read it as a recipe, or play it as a narrated cook mode.' },
     { icon: '🌍', title: 'Share', text: 'Publish it so anyone can follow it — and add theirs to your kitchen.' },
     { icon: '🧾', title: 'Order', text: 'Chef-prepared delivery is coming soon; try the demo today.' },
   ]
@@ -146,14 +145,14 @@ export default function OverviewPage({ userId, userName, kitchenId, onOpenRecipe
 
       <div className="overview-grid">
         {!noRecipesYet && (
-          <OverviewCard title="Recent recipes" icon="📖" className="overview-card-wide" link={{ to: '/kitchen/recipes', label: 'All recipes' }}>
+          <OverviewCard title="Recent recipes" className="overview-card-wide" link={{ to: '/kitchen/recipes', label: 'All recipes' }}>
             {recipes.loading && !recipes.data ? <CardLoading rows={4} />
               : recipes.error ? <ErrorState compact title="Couldn’t load your recipes" message={recipes.error} onRetry={recipes.reload} />
                 : <RecentRecipesCard recipes={recipes.data ?? []} onOpenRecipe={onOpenRecipe} />}
           </OverviewCard>
         )}
 
-        <OverviewCard title="Pantry" icon="🥕" link={{ to: '/kitchen/ingredients', label: 'Open pantry' }}>
+        <OverviewCard title="Pantry" link={{ to: '/kitchen/ingredients', label: 'Open pantry' }}>
           {pantry.loading && !pantry.data ? <CardLoading rows={2} />
             : pantry.error || !summary ? <ErrorState compact title="Couldn’t load your pantry" message={pantry.error ?? undefined} onRetry={pantry.reload} />
               : (
@@ -177,7 +176,7 @@ export default function OverviewPage({ userId, userName, kitchenId, onOpenRecipe
               )}
         </OverviewCard>
 
-        <OverviewCard title="Cart" icon="🛒" link={{ to: '/kitchen/shop', label: 'Shop' }}>
+        <OverviewCard title="Cart" link={{ to: '/kitchen/shop', label: 'Shop' }}>
           <div className="overview-stats">
             <div className="overview-stat is-static">
               <strong>{cartCount}</strong><span>{cartCount === 1 ? 'item in cart' : 'items in cart'}</span>
@@ -190,7 +189,7 @@ export default function OverviewPage({ userId, userName, kitchenId, onOpenRecipe
           </p>
         </OverviewCard>
 
-        <OverviewCard title="Recent orders" icon="🧾" className="overview-card-wide" link={{ to: '/kitchen/orders', label: 'All orders' }}>
+        <OverviewCard title="Recent orders" className="overview-card-wide" link={{ to: '/kitchen/orders', label: 'All orders' }}>
           {orders.loading && !orders.data ? <CardLoading rows={3} />
             : orders.error ? <ErrorState compact title="Couldn’t load your orders" message={orders.error} onRetry={orders.reload} />
               : orders.data && orders.data.length > 0 ? (

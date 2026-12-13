@@ -32,7 +32,7 @@ export default function AnnotatedText({ text, resolveLabel, chipState, chipText,
               key={index}
               type="button"
               className={`${chipClass} nodrag`}
-              title="Open the flow that makes it"
+              title="Open the preparation that makes it"
               onClick={(event) => {
                 event.stopPropagation()
                 onOpenPrepared(segment)

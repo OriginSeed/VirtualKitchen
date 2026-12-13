@@ -1,7 +1,7 @@
 import { formatMoney } from '../../../../shared/format/money'
 import CatalogItemImage from '../../components/CatalogItemImage'
 import type { ShopCatalogItem } from '../shopCatalog'
-import type { CartItem } from '../../../../shared/cart/cartStorage'
+import { priceUnitLabel, type CartItem } from '../../../../shared/cart/cartStorage'
 
 export default function ShopCard({
   item,
@@ -33,13 +33,13 @@ export default function ShopCard({
 
       <h3 className="shop-card-title" title={item.name}>{item.name}</h3>
 
-      <p className="shop-card-description">
-        {item.description || 'No description available'}
-      </p>
+      {/* Only a real description: a placeholder line on every card made the catalogue look unfinished. */}
+      {item.description && <p className="shop-card-description">{item.description}</p>}
 
       <div className="shop-card-bottom">
         <div className="shop-card-price">
           {formatMoney(item.basePrice)}
+          <span className="shop-card-price-unit"> {priceUnitLabel(item.itemType === 'EQUIPMENT' ? 'COUNT' : (item.defaultUnit ?? 'GRAM'))}</span>
         </div>
 
         {inCart && onDecrement ? (
