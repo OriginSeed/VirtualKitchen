@@ -207,7 +207,7 @@ public class RecipeStoryboardJobService {
         if (reusable != null) {
             reuseFrom(storyboard, reusable);
         } else if (!regenerate) {
-            continueFrom(storyboard, storyboardRepository.findFirstByRecipeIdOrderByCreatedAtDesc(recipeId).orElse(null));
+            continueFrom(storyboard, storyboardRepository.findFirstByRecipeIdOrderByCreatedAtDesc(recipeId).orElse(null), source);
         }
         // Refuse a new job (429 AI_BUSY) when this user or the whole system already has too much queued.
         if (jobAdmission != null) {
@@ -239,10 +239,11 @@ public class RecipeStoryboardJobService {
      * Carries the plan (and the image prompt) of a failed attempt on the same recipe over to a new one, so only the
      * stages that did not succeed are run again.
      */
-    private static void continueFrom(RecipeStoryboard storyboard, RecipeStoryboard previous) {
+    private static void continueFrom(RecipeStoryboard storyboard, RecipeStoryboard previous, StoryboardSource source) {
         if (previous == null || previous.getStatus() != StoryboardStatus.FAILED
                 || !Objects.equals(previous.getSourceHash(), storyboard.getSourceHash())
-                || previous.getPanels() == null || previous.getPanels().isEmpty() || previous.getLayout() == null) {
+                || previous.getPanels() == null || previous.getPanels().isEmpty() || previous.getLayout() == null
+                || !StoryboardCoverage.namesOnlyCurrentSteps(previous.getPanels(), previous.getOmittedSteps(), source)) {
             return;
         }
         storyboard.setTitle(previous.getTitle());
@@ -267,7 +268,9 @@ public class RecipeStoryboardJobService {
         RecipeStoryboard latest = storyboardRepository
                 .findFirstByRecipeIdAndStatusOrderByCreatedAtDesc(recipeId, StoryboardStatus.COMPLETED).orElse(null);
         if (latest == null || !Objects.equals(latest.getSourceHash(), source.hash()) || latest.getLayout() == null
-                || latest.getPanels() == null || latest.getPanels().isEmpty() || !StringUtils.hasText(latest.getImageUrl())) {
+                || latest.getPanels() == null || latest.getPanels().isEmpty() || !StringUtils.hasText(latest.getImageUrl())
+                // Same text but other node ids (a step deleted and added again): its panels would miss the new steps.
+                || !StoryboardCoverage.namesOnlyCurrentSteps(latest.getPanels(), latest.getOmittedSteps(), source)) {
             return null;
         }
         boolean allCut = latest.getPanels().stream().allMatch(panel -> StringUtils.hasText(panel.getImageUrl()));
@@ -515,6 +518,16 @@ public class RecipeStoryboardJobService {
                 });
                 storyboard.getWarnings().add("The storyboard could not be cut into panel images, so the steps were not given one.");
             }
+        }
+        // A plan carried over from an earlier run may not cover a step of the recipe as it is now: give every such
+        // step the panel beside it (or list it as omitted), so no step is silently left without a panel.
+        if (storyboard.getOmittedSteps() == null) storyboard.setOmittedSteps(new ArrayList<>());
+        else storyboard.setOmittedSteps(new ArrayList<>(storyboard.getOmittedSteps()));
+        List<String> repairs = StoryboardCoverage.fillGaps(storyboard.getPanels(), storyboard.getOmittedSteps(), source,
+                true).repairs();
+        if (!repairs.isEmpty()) {
+            log.info("event=storyboard_steps_covered storyboardId={} repairs={}", storyboard.getId(), repairs);
+            update.set("omittedSteps", storyboard.getOmittedSteps());
         }
         if (cut) {
             storyboard.setStepResults(panelAttacher.attachToSteps(storyboard, source, storyboard.isOverwriteExisting()));

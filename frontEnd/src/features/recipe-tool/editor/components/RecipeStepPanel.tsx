@@ -5,6 +5,7 @@ import SearchableSelect, { type SearchableSelectOption } from '../../../../share
 import { useConfirm } from '../../../../shared/components/confirm/confirmContext'
 import IngredientSelector from './IngredientSelector'
 import StepVisualFix from './StepVisualFix'
+import NextStepPicker, { type NextStepLinks } from './NextStepPicker'
 import { draftKeys } from '../../../../shared/drafts/draftStore'
 import type { Process } from '../../../../types/process'
 import { PreparationStyleSelect, UnitSelect } from './StepFieldInputs'
@@ -76,6 +77,8 @@ type RecipeStepPanelProps = {
   autoFocusDescription?: boolean
   onClose?: () => void
   onSaveAndClose?: () => void
+  /** Where this step leads, as a picker (the canvas only; the phone step list orders steps instead). */
+  nextStep?: NextStepLinks
 }
 
 type ActionOnTab = 'INGREDIENTS' | 'PROCESSES' | 'STEPS'
@@ -125,6 +128,7 @@ export default function RecipeStepPanel({
   autoFocusDescription,
   onClose,
   onSaveAndClose,
+  nextStep,
 }: RecipeStepPanelProps) {
   const [actionOnTab, setActionOnTab] = useState<ActionOnTab>('INGREDIENTS')
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -776,6 +780,14 @@ export default function RecipeStepPanel({
             placeholder="Describe the expected result after this step"
           />
         </div>
+
+        {nextStep && (
+          <>
+            <div className="mt-2 h-px" style={{ background: 'var(--flow-border)' }} />
+            <div className="flow-editor-section-heading">Next</div>
+            <NextStepPicker {...nextStep} />
+          </>
+        )}
 
         {extraFields.length > 0 && (
           <>

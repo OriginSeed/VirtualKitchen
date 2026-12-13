@@ -11,6 +11,7 @@ type OrderStepperProps = {
 /** Confirm -> Ingredients -> Payment -> Receipt -> Tracking; steps the status allows are links. */
 export default function OrderStepper({ orderId, status, view }: OrderStepperProps) {
   const steps = buildOrderStepper(status, view)
+  const currentIndex = steps.findIndex((step) => step.state === 'current')
 
   return (
     <nav className="ro-stepper" aria-label="Order progress">
@@ -37,6 +38,13 @@ export default function OrderStepper({ orderId, status, view }: OrderStepperProp
           )
         })}
       </ol>
+      {/* Phones show the steps as numbers only: this names the current one. Hidden from screen readers, which read
+          every step's label already. */}
+      {currentIndex >= 0 && (
+        <p className="ro-stepper-caption" aria-hidden="true">
+          Step {currentIndex + 1} of {steps.length} · <strong>{steps[currentIndex].label}</strong>
+        </p>
+      )}
     </nav>
   )
 }

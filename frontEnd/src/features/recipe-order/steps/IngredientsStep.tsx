@@ -194,7 +194,7 @@ export default function IngredientsStep({ order, userId, onOrderChange, onNaviga
                   ))}
                 </ul>
                 <p>
-                  Fix these steps in the <Link to={recipeToolPath(order.recipeId, 'editor')}>Recipe Editor</Link> (e.g. give the ingredient a
+                  Fix these steps in the <Link to={recipeToolPath(order.recipeId, 'editor')}>step editor</Link> (e.g. give the ingredient a
                   quantity and unit), then start a new order for the recipe.
                 </p>
               </div>

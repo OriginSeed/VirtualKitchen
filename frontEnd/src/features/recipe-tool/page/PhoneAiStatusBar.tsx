@@ -51,7 +51,7 @@ export default function PhoneAiStatusBar({ recipeId, onOpenAi, onOpenVisuals }: 
       break
     default:
       if (visualsProgress) {
-        text = <><strong>🎞️ Drawing the recipe visuals… {visualsProgress}</strong></>
+        text = <><strong>🎞️ Drawing the step pictures… {visualsProgress}</strong></>
         action = { label: 'View', onClick: onOpenVisuals }
       }
   }

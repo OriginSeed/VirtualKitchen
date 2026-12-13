@@ -230,7 +230,7 @@
 
 .payment-paid {
   background: var(--flow-success-soft);
-  color: var(--flow-success);
+  color: var(--flow-success-strong);
 }
 
 .payment-pending {

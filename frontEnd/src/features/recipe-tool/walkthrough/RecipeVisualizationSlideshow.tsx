@@ -107,7 +107,9 @@ function StepStage({ step, narrationText, revealMode, paused, progress, narratio
         fallbackDurationSeconds={narrationDurationSeconds}
         variant={showImage ? 'overlay' : 'full'}
       />
-      {!showImage && (
+      {/* A check (it has answers) is never drawn — the storyboard leaves checks out on purpose — so "not generated
+          yet" would wrongly suggest something is missing. */}
+      {!showImage && !(imageStatus === 'none' && step.choices?.length) && (
         <span className="recipe-slideshow-media-status">
           {imageStatus === 'loading' ? 'Image loading…' : imageStatus === 'error' ? 'Image unavailable' : '🖼️ Image not generated yet'}
         </span>
@@ -305,7 +307,7 @@ export default function RecipeVisualizationSlideshow({
 
         {!hasSteps ? (
           <div className="recipe-slideshow-empty">
-            No recipe steps yet. Add steps to the flow to preview them here.
+            No recipe steps yet. Add steps to preview them here.
           </div>
         ) : !imagesReady ? (
           <div className="recipe-slideshow-empty" role="status" aria-live="polite">

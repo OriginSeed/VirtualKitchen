@@ -57,7 +57,7 @@
   border: 0;
   border-radius: var(--flow-radius-sm);
   background: var(--flow-accent);
-  color: #fff;
+  color: var(--flow-on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

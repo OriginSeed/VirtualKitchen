@@ -14,10 +14,10 @@ describe('readinessChip', () => {
     assert.equal(chip.label, 'Ready · 2 warnings')
   })
 
-  it('is red while anything blocks, whatever the warnings', () => {
+  it('counts what is left to finish while anything blocks, whatever the warnings', () => {
     const chip = readinessChip({ blockers: 1, warnings: 3 })
     assert.equal(chip.tone, 'blocked')
-    assert.equal(chip.label, '1 to fix')
+    assert.equal(chip.label, '1 to finish')
     assert.match(chip.title, /1 issue blocks/)
     assert.match(chip.title, /3 warnings/)
   })

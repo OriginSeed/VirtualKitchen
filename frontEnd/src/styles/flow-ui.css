@@ -377,8 +377,8 @@
   padding: 0.3rem 0.85rem;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;

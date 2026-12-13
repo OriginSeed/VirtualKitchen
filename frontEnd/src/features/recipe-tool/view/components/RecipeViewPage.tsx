@@ -108,8 +108,8 @@ export default function RecipeViewPage({
 
         <div className="rp-page-actions">
           {isOwner && editorAvailable && (
-            <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')} title="Open this recipe in the Recipe Editor">
-              <span aria-hidden>✏️</span> Edit recipe
+            <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')} title="Open the step editor">
+              <span aria-hidden>✏️</span> Edit steps
             </Link>
           )}
           {isOwner && !editorAvailable && onEditSteps && (
@@ -127,14 +127,16 @@ export default function RecipeViewPage({
           recipe={recipe}
           presentation={presentation}
           sectionAnchors={[
-            { id: ANCHORS.ingredients, label: '🥕 Ingredients' },
-            { id: ANCHORS.steps, label: '👩‍🍳 Steps' },
-            { id: ANCHORS.nutrition, label: '📊 Nutrition' },
+            { id: ANCHORS.ingredients, label: 'Ingredients' },
+            { id: ANCHORS.steps, label: 'Steps' },
+            // The step pictures, when there are any: otherwise they are only findable from the AI menu.
+            ...(hasSteps && storyboard?.imageUrl ? [{ id: ANCHORS.storyboard, label: 'Pictures' }] : []),
+            { id: ANCHORS.nutrition, label: 'Nutrition' },
             {
               id: ANCHORS.feedback,
               label: reviewSummary && reviewSummary.count > 0
-                ? `⭐ ${reviewSummary.average.toFixed(1)} (${reviewSummary.count})`
-                : '💬 Feedback',
+                ? `Reviews ★ ${reviewSummary.average.toFixed(1)} (${reviewSummary.count})`
+                : 'Feedback',
             },
           ]}
         />
@@ -156,7 +158,7 @@ export default function RecipeViewPage({
           <div className="rp-section-header">
             <h2 id={`${ANCHORS.steps}-title`} className="rp-section-title">
               <span className="rp-section-title-icon" aria-hidden>👩‍🍳</span>
-              Recipe Steps
+              Steps
             </h2>
             {hasSteps && (
               <button type="button" className="rp-button" onClick={() => void cookMode.open()} title="Follow the recipe one step at a time, with narration">
@@ -171,7 +173,7 @@ export default function RecipeViewPage({
               <span className="rp-empty-card-icon" aria-hidden>📝</span>
               This recipe doesn't have any steps yet.
               {isOwner && (editorAvailable
-                ? <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Open the Recipe Editor</Link>
+                ? <Link className="rp-button" to={recipeToolPath(recipe.id, 'editor')}>Edit steps</Link>
                 : onEditSteps
                   ? <button type="button" className="rp-button" onClick={onEditSteps}>✏️ Add steps</button>
                   : <span className="rp-editor-hint">Add steps from a tablet or computer.</span>)}

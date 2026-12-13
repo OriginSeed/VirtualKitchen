@@ -519,6 +519,21 @@ class RecipeStoryboardJobServiceTest {
     }
 
     @Test
+    void fill_doesNotReuseAStoryboardWhosePanelsNameStepsThatAreGone_soNoStepIsLeftWithoutAPanel() throws Exception {
+        // Same text (same source hash) but a step's node id changed, e.g. deleted and added again: reusing the old
+        // panels would leave that step in no panel and not omitted (QA D1-F2).
+        RecipeStoryboard completed = completedStoryboard();
+        String firstStep = completed.getPanels().get(0).getSourceStepIds().get(0);
+        completed.getPanels().get(0).setSourceStepIds(new java.util.ArrayList<>(List.of(firstStep + "-old")));
+        org.mockito.Mockito.clearInvocations(planner, imageClient);
+
+        service.startJob(OWNER, RECIPE_ID, StoryboardMode.FILL);
+
+        verify(planner, times(1)).plan(any(), any(), any(), anyInt());
+        verify(imageClient, times(1)).generate(anyString(), any(), any());
+    }
+
+    @Test
     void fill_onAChangedRecipe_drawsANewStoryboard_keepingTheStepsOwnImages_andReplaceRedoesEverything() throws Exception {
         RecipeStoryboard completed = completedStoryboard();
         completed.setSourceHash("another-hash");

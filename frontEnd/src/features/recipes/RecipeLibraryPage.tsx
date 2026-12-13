@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Recipe } from '../../api'
 import {
@@ -60,7 +60,7 @@ const COPY: Record<RecipeScope, { eyebrow: string; title: string; subtitle: stri
   mine: {
     eyebrow: 'My Kitchen',
     title: 'My Recipes',
-    subtitle: 'Recipes you created or added from Discover. Open one to read it, or edit its cooking flow.',
+    subtitle: 'Recipes you created or added from Discover. Open one to read it, or edit its steps.',
     search: 'Search your recipes...',
   },
   discover: {
@@ -192,7 +192,20 @@ export default function RecipeLibraryPage({
     }
   }
 
+  // A fast double click runs handleCreate twice before `creating` re-renders, creating two recipes (and
+  // leaving the second with a pending AI draft that starts a paid run when opened). The ref blocks it at once.
+  const createInFlight = useRef(false)
   const handleCreate = async () => {
+    if (createInFlight.current) return
+    createInFlight.current = true
+    try {
+      await createFromDraft()
+    } finally {
+      createInFlight.current = false
+    }
+  }
+
+  const createFromDraft = async () => {
     if (!draft.title.trim()) {
       setCreateError('Please enter a recipe name')
       return
@@ -206,7 +219,7 @@ export default function RecipeLibraryPage({
       return
     }
     if (!draft.recipeText.trim()) {
-      setCreateError('Describe the dish and how you cook it, so AI can create its flow. Or chat with the AI Kitchen Assistant above.')
+      setCreateError('Describe the dish and how you cook it, so AI can write its steps. Or chat with the AI assistant above.')
       return
     }
     try {

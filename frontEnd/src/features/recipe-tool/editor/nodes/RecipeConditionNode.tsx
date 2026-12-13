@@ -195,7 +195,7 @@ export default function RecipeConditionNode({ selected, style: nodeStyle, data, 
             wordBreak: 'break-word',
           }}
         >
-          {normalized.title || 'Condition?'}
+          {normalized.title || 'Check?'}
         </div>
         {condition.notes && (
           <div

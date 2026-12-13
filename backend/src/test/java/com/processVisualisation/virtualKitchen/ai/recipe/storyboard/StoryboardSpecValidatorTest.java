@@ -50,20 +50,89 @@ class StoryboardSpecValidatorTest {
     }
 
     @Test
-    void aStepInNoPanel_isAnError_unlessItIsListedAsOmitted() {
+    void aStepInNoPanel_joinsThePanelOfTheStepBeforeIt_unlessItIsListedAsOmitted() {
         List<StoryboardPlan.Panel> panels = new ArrayList<>(layeredPlan(source).panels());
         panels.set(1, panel("P2", 2, "PREPARATION", List.of(alias(source, "coat")), List.of("P1"), List.of("P1")));
 
         StoryboardSpecValidator.Result missing = StoryboardSpecValidator.validate(
                 new StoryboardPlan("Biryani", "", panels, List.of()), source, 16);
-        assertFalse(missing.usable());
-        assertTrue(missing.errors().get(0).contains(alias(source, "rest")), missing.errors().toString());
+        assertTrue(missing.usable(), () -> String.join("; ", missing.allProblems()));
+        assertFalse(missing.clean(), "worth one more try");
+        assertEquals(List.of("coat", "rest"), missing.panels().get(1).getSourceStepIds());
+        assertTrue(missing.omitted().isEmpty());
+        assertTrue(missing.linkProblems().get(0).contains(alias(source, "rest")), missing.linkProblems().toString());
 
         StoryboardSpecValidator.Result omitted = StoryboardSpecValidator.validate(new StoryboardPlan("Biryani", "", panels,
                 List.of(new StoryboardPlan.Omitted(alias(source, "rest"), "resting shows nothing new"))), source, 16);
         assertTrue(omitted.clean(), () -> String.join("; ", omitted.allProblems()));
         assertEquals("rest", omitted.omitted().get(0).getStepId());
         assertEquals("resting shows nothing new", omitted.omitted().get(0).getReason());
+    }
+
+    @Test
+    void aForgottenFirstStep_joinsThePanelOfTheStepAfterIt_inCookingOrder() {
+        // QA D1-F2: "Heat the olive oil" was in no panel and not omitted, so its node got no image.
+        List<StoryboardPlan.Panel> panels = new ArrayList<>(layeredPlan(source).panels());
+        StoryboardPlan.Panel p6 = panels.get(5);
+        panels.set(5, panel("P6", 6, "MAIN", p6.sourceStepIds().stream()
+                .filter(id -> !id.equals(alias(source, "heat"))).toList(), List.of("P2"), List.of("P2")));
+
+        StoryboardSpecValidator.Result result = StoryboardSpecValidator.validate(
+                new StoryboardPlan("Biryani", "", panels, List.of()), source, 16);
+
+        assertTrue(result.usable(), () -> String.join("; ", result.allProblems()));
+        assertEquals(List.of("heat", "addChicken", "cook", "check"), result.panels().get(5).getSourceStepIds());
+        assertEveryStepIsAccountedFor(result);
+    }
+
+    @Test
+    void aPlanThatLeavesOutAWholeProcess_isAnError_butAStoredOneGetsThoseStepsListedAsOmitted() {
+        List<StoryboardPlan.Panel> prepOnly = new ArrayList<>(layeredPlan(source).panels().subList(0, 5));
+
+        StoryboardSpecValidator.Result fresh = StoryboardSpecValidator.validate(
+                new StoryboardPlan("Biryani", "", prepOnly, List.of()), source, 16);
+        assertFalse(fresh.usable());
+        assertTrue(fresh.errors().get(0).contains(alias(source, "heat")), fresh.errors().toString());
+
+        // A stored plan (reused or continued) is never failed at the attach stage: the steps are listed as omitted.
+        List<RecipeStoryboard.OmittedStep> omitted = new ArrayList<>();
+        StoryboardCoverage.Gaps gaps = StoryboardCoverage.fillGaps(fresh.panels(), omitted, source, true);
+        assertEquals(List.of("heat", "addChicken", "cook", "layer", "dum"),
+                omitted.stream().map(RecipeStoryboard.OmittedStep::getStepId).toList());
+        assertTrue(omitted.stream().allMatch(step -> StoryboardCoverage.UNCOVERED_REASON.equals(step.getReason())));
+        assertEquals(5, gaps.repairs().size());
+        assertTrue(gaps.unplaced().isEmpty());
+        assertEveryStepIsAccountedFor(new StoryboardSpecValidator.Result(List.of(), List.of(), fresh.panels(), omitted));
+    }
+
+    @Test
+    void aStoredPlanMissingAStep_givesItThePanelOfTheStepBeforeIt() {
+        StoryboardSpecValidator.Result result = StoryboardSpecValidator.validate(layeredPlan(source), source, 16);
+        result.panels().get(3).setSourceStepIds(List.of("drain-before-it-was-deleted-and-added-again"));
+
+        List<RecipeStoryboard.OmittedStep> omitted = new ArrayList<>(result.omitted());
+        StoryboardCoverage.Gaps gaps = StoryboardCoverage.fillGaps(result.panels(), omitted, source, true);
+
+        assertEquals(List.of("boil", "drain"), result.panels().get(2).getSourceStepIds());
+        assertEquals(1, gaps.repairs().size(), gaps.repairs().toString());
+        assertTrue(omitted.isEmpty());
+    }
+
+    @Test
+    void aStoredPlanNamingStepsThatAreGone_isNotForTheRecipeAsItIsNow() {
+        StoryboardSpecValidator.Result result = StoryboardSpecValidator.validate(layeredPlan(source), source, 16);
+        assertTrue(StoryboardCoverage.namesOnlyCurrentSteps(result.panels(), result.omitted(), source));
+
+        result.panels().get(0).setSourceStepIds(List.of("mix-deleted-and-added-again"));
+        assertFalse(StoryboardCoverage.namesOnlyCurrentSteps(result.panels(), result.omitted(), source));
+    }
+
+    private void assertEveryStepIsAccountedFor(StoryboardSpecValidator.Result result) {
+        java.util.Set<String> accounted = new java.util.HashSet<>();
+        result.panels().forEach(panel -> accounted.addAll(panel.getSourceStepIds()));
+        result.omitted().forEach(step -> accounted.add(step.getStepId()));
+        source.nodes().values().stream().filter(StoryboardSource.Node::step).forEach(node ->
+                assertTrue(accounted.contains(node.nodeId()), "step " + node.nodeId() + " has no panel and is not omitted"));
     }
 
     @Test

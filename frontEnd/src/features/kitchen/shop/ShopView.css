@@ -39,8 +39,8 @@
 .shop-resume-link {
   padding: 7px 14px;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   font-size: 0.8rem;
   font-weight: 700;
   text-decoration: none;
@@ -135,7 +135,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--flow-accent);
-  color: white;
+  color: var(--flow-on-accent);
   font-size: 11px;
   font-weight: 800;
   /* Re-mounted on every count change, so this plays each time an item is added. */
@@ -155,8 +155,8 @@
   padding: 0 18px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary, #8b5cf6));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   box-shadow: 0 12px 30px rgba(99, 102, 241, 0.35);
   font-size: 14px;
   font-weight: 800;
@@ -481,8 +481,8 @@
   align-items: stretch;
   overflow: hidden;
   border-radius: var(--flow-radius-md);
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 .shop-stepper + .shop-cart-chip {
@@ -1225,5 +1225,19 @@
 @media (prefers-reduced-motion: reduce) {
   .cart-drawer {
     animation: none;
+  }
+}
+
+.shop-card-price-unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--flow-text-muted);
+}
+
+/* Phones: the top bar already has the cart (with its count), and the floating button shows once you scroll;
+   a third cart button in the page header was one too many. */
+@media (max-width: 640px) {
+  .shop-header .shop-cart-button {
+    display: none;
   }
 }

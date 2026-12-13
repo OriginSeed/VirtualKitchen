@@ -42,7 +42,7 @@
 .feedback-inbox-chip.is-on {
   border-color: var(--flow-accent);
   background: var(--flow-accent);
-  color: #fff;
+  color: var(--flow-on-accent);
 }
 
 .feedback-inbox-layout {

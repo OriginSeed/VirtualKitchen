@@ -148,8 +148,8 @@ a.ro-step-inner:hover {
 
 .ro-step-current .ro-step-dot {
   border-color: transparent;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 /* ---------- cards & text ---------- */
@@ -428,6 +428,11 @@ p.ro-muted {
   text-transform: uppercase;
 }
 
+/* Dark mode's magic colour is light (#e879f9): white on it was 2.46:1, so the tag text goes dark there. */
+:root[data-theme='dark'] .ro-demo-tag {
+  color: #2e0631;
+}
+
 /* ---------- buttons ---------- */
 
 .ro-actions {
@@ -479,8 +484,8 @@ p.ro-muted {
 }
 
 .ro-btn-primary {
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   box-shadow: 0 6px 16px rgba(var(--flow-accent-rgb), 0.28);
 }
 
@@ -581,7 +586,7 @@ p.ro-muted {
 .ro-thumb .rp-image-fallback,
 .ro-preview-media .rp-image-fallback,
 .ro-current-step-media .rp-image-fallback {
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
+  background: var(--flow-accent);
   font-size: 1.6rem;
 }
 
@@ -1230,7 +1235,7 @@ p.ro-muted {
 .ro-progress-bar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
+  background: var(--flow-accent);
   transition: width 0.4s ease;
 }
 
@@ -1345,7 +1350,7 @@ p.ro-muted {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
+  background: var(--flow-accent);
   animation: ro-pulse 1.6s ease-in-out infinite;
 }
 
@@ -1609,6 +1614,25 @@ p.ro-muted {
   .ro-timeline-time {
     margin-left: 0;
     width: 100%;
+  }
+}
+
+/* "Step 3 of 5 · Payment" under the numbers-only stepper; phones only. */
+.ro-stepper-caption {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .ro-stepper-caption {
+    display: block;
+    margin: 8px 0 0;
+    color: var(--flow-text-muted);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .ro-stepper-caption strong {
+    color: var(--flow-text);
   }
 }
 

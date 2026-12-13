@@ -49,7 +49,7 @@ export default function OrderEntryDialog({ recipeName, canOrder, starting, onTry
           Soon our chefs will cook <strong>{recipeName}</strong> exactly as your recipe describes and deliver it to your door.
         </p>
         <ul className="order-entry-points">
-          <li><span aria-hidden="true">📋</span> Your recipe flow is the chef’s instructions</li>
+          <li><span aria-hidden="true">📋</span> Your recipe steps are the chef’s instructions</li>
           <li><span aria-hidden="true">🧺</span> Ingredients come from your pantry, the rest from the shop</li>
           <li><span aria-hidden="true">🚚</span> Track preparation and delivery live</li>
         </ul>

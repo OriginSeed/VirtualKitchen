@@ -75,6 +75,7 @@ import type { RecipeProcessBreadcrumbEntry, RecipeStoryboardStep } from '../../.
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
 import { useConfirm } from '../../../../shared/components/confirm/confirmContext'
 import RecipeConditionPanel from './RecipeConditionPanel'
+import type { NextStepLinks } from './NextStepPicker'
 import RecipeStepPanel from './RecipeStepPanel'
 import RecipeProcessTopBar, { type NodeSelectorOption } from './RecipeProcessTopBar'
 import AddNodeMenu from './AddNodeMenu'
@@ -134,6 +135,21 @@ const STEP_POPUP_WIDTH = 420
 const STEP_POPUP_HEIGHT = 540
 const STEP_POPUP_GAP = 14
 const NEW_CONDITION_SIZE = DEFAULT_NODE_SIZE.condition
+/** What a screen reader says for a step or check on the canvas ("Step 2: Melt butter", "Check: Are the eggs set?"). */
+function nodeAriaLabel(node: Node, stepNumber?: number): string | undefined {
+  if (isRecipeStepNode(node)) {
+    const data = normalizeRecipeStepNodeData(node.data)
+    const name = data.title.trim() || data.step.title.trim() || 'untitled step'
+    const number = stepNumber ?? data.stepNumber
+    return number ? `Step ${number}: ${name}` : `Step: ${name}`
+  }
+  if (node.type === RECIPE_NODE_TYPES.condition) {
+    const question = normalizeConditionNodeData(node.data).condition.question.trim()
+    return `Check: ${question || 'no question yet'}`
+  }
+  return undefined
+}
+
 /** Free space kept around a newly added node, so it never lands touching another one. */
 const NEW_NODE_CLEARANCE = 24
 
@@ -154,9 +170,18 @@ const nodeSize = (node: Node) => ({
 })
 const nodeBox = (node: Node) => ({ x: node.position.x, y: node.position.y, ...nodeSize(node) })
 
-/** JSON of exactly what a save would send for this graph — equal strings mean nothing worth saving changed. */
+/**
+ * JSON of what a save would send for this graph, minus React Flow's `measured` sizes — equal strings mean nothing
+ * worth saving changed. `measured` is left out because a step card's height follows its content and the screen:
+ * the first measurement after opening usually differs a little from the stored one, and counting that as an edit
+ * saved every recipe on open (bumping its revision and warning other tabs of a change). It is still sent with
+ * the next real save.
+ */
 const graphPayloadJson = (flowNodes: Node[], flowEdges: Edge[]) => {
-  const { nodes, edges } = buildProcessUpdateRequest('', undefined, createFlowDataPayload(flowNodes, flowEdges))
+  // createFlowDataPayload also falls back to `measured` for a missing width/height (a step card has no stored
+  // height), so the sizes are taken off the nodes before it runs.
+  const unmeasured = flowNodes.map((node) => ({ ...node, measured: undefined }))
+  const { nodes, edges } = buildProcessUpdateRequest('', undefined, createFlowDataPayload(unmeasured, flowEdges))
   return JSON.stringify([nodes, edges])
 }
 
@@ -186,6 +211,14 @@ export default function RecipeProcessCanvas(props: RecipeProcessCanvasProps) {
   const session = useRecipeSession()
   // Tablets and phones start with the process list folded away: open, it covers the canvas there.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth <= TABLET_MAX_WIDTH)
+  // ...and fold it away again whenever the window narrows to that size later (a tablet rotated to portrait, a
+  // desktop window made smaller), where an open list would cover half the canvas. Widening leaves it as it is.
+  const narrow = useViewport().width <= TABLET_MAX_WIDTH
+  const [wasNarrow, setWasNarrow] = useState(narrow)
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow)
+    if (narrow) setSidebarCollapsed(true)
+  }
   const [sidebarWidth, setSidebarWidth] = useState(260)
   const [propsCollapsed, setPropsCollapsed] = useState(true)
   const [propsWidth, setPropsWidth] = useState(280)
@@ -424,20 +457,34 @@ function RecipeProcessCanvasContent({
   }, [viewport.width, compact, getMaxPanelWidth, propsCollapsed, propsWidth, sidebarWidth, sidebarCollapsed, sidebarHeader, setSidebarWidth, setPropsWidth])
 
   // Highlighting is applied only to what React Flow renders, so it never reaches the session or a save.
-  const displayedNodes = useMemo(() => (highlightedNodeIds && highlightedNodeIds.size > 0
-    ? nodes.map((node) => (highlightedNodeIds.has(node.id)
-      ? { ...node, className: [node.className, 'flow-node-ai-changed'].filter(Boolean).join(' ') }
-      : node))
-    : nodes), [nodes, highlightedNodeIds])
+  // Screen-reader names for steps, checks and connections (React Flow's default names an edge by raw node ids).
+  // Display only, like the highlight below: never stored.
+  // Steps are numbered in array order, like the cards themselves (see stepOrder below).
+  const nodeLabels = useMemo(() => {
+    let stepIndex = 0
+    return new Map(nodes.map((node) => [node.id, nodeAriaLabel(node, isRecipeStepNode(node) ? ++stepIndex : undefined)]))
+  }, [nodes])
+  const displayedNodes = useMemo(() => nodes.map((node) => {
+    const ariaLabel = nodeLabels.get(node.id)
+    const highlighted = highlightedNodeIds?.has(node.id)
+    if (!ariaLabel && !highlighted) return node
+    return {
+      ...node,
+      ...(ariaLabel ? { ariaLabel } : {}),
+      ...(highlighted ? { className: [node.className, 'flow-node-ai-changed'].filter(Boolean).join(' ') } : {}),
+    }
+  }), [nodes, nodeLabels, highlightedNodeIds])
 
   // Loop edges ("not done yet → repeat") are drawn dashed and routed out away from the cards, so they
   // read as loops rather than as the way forward. Display only, like the highlight above.
   const loopEdgeIds = useMemo(() => findLoopEdges(nodes, edges), [nodes, edges])
-  const displayedEdges = useMemo(() => (loopEdgeIds.size === 0
-    ? edges
-    : edges.map((edge) => (loopEdgeIds.has(edge.id)
-      ? { ...edge, pathOptions: { offset: LOOP_EDGE_OFFSET }, style: { ...edge.style, strokeDasharray: '6 4' } }
-      : edge))), [edges, loopEdgeIds])
+  const displayedEdges = useMemo(() => edges.map((edge): Edge & { pathOptions?: { offset: number } } => {
+    const branch = typeof edge.label === 'string' && edge.label.trim() ? ` (${edge.label.trim()})` : ''
+    const ariaLabel = `${nodeLabels.get(edge.source) ?? 'Item'}${branch} leads to ${nodeLabels.get(edge.target) ?? 'item'}`
+    return loopEdgeIds.has(edge.id)
+      ? { ...edge, ariaLabel, pathOptions: { offset: LOOP_EDGE_OFFSET }, style: { ...edge.style, strokeDasharray: '6 4' } }
+      : { ...edge, ariaLabel }
+  }), [edges, loopEdgeIds, nodeLabels])
 
   // Which side each node's handles sit on, from where its neighbours are (model/processLayout.ts):
   // along a row the flow runs left to right, and from a row's end down to the next row's start.
@@ -857,6 +904,53 @@ function RecipeProcessCanvasContent({
     setEdges((eds) => addEdge({ ...connection, id: crypto.randomUUID(), ...presentation }, eds))
   }, [nodes, setEdges, pushHistorySnapshot])
 
+  /**
+   * The side panels' "Then go to" / "If yes / If no, go to" pickers: the same connections as dragging between
+   * handles, without the drag (WCAG 2.5.7). Each picker owns the first connection leaving its handle; picking
+   * another step replaces it, "Not connected" removes it. One undo step either way.
+   */
+  const nextStepFor = useCallback((nodeId: string): NextStepLinks | undefined => {
+    const source = nodes.find((node) => node.id === nodeId)
+    if (!source) return undefined
+    const handles: { handle: string | null; label: string }[] = isRecipeConditionNode(source)
+      ? [{ handle: CONDITION_HANDLES.yes, label: 'If yes, go to' }, { handle: CONDITION_HANDLES.no, label: 'If no, go to' }]
+      : isRecipeStepNode(source) ? [{ handle: null, label: 'Then go to' }] : []
+    if (handles.length === 0) return undefined
+    const links = handles.map(({ handle, label }) => ({
+      handle,
+      label,
+      targetId: edges.find((edge) => edge.source === nodeId && (edge.sourceHandle ?? null) === handle)?.target ?? null,
+    }))
+    const options = nodes
+      .filter((node) => node.id !== nodeId && nodeLabels.get(node.id))
+      .map((node) => ({ id: node.id, label: nodeLabels.get(node.id) as string }))
+    const onChange = (handle: string | null, targetId: string | null) => {
+      const current = edges.find((edge) => edge.source === nodeId && (edge.sourceHandle ?? null) === handle)
+      if ((current?.target ?? null) === targetId) return
+      const target = targetId ? nodes.find((node) => node.id === targetId) : undefined
+      if (targetId && !target) return
+      pushHistorySnapshot()
+      setEdges((eds) => {
+        const kept = current ? eds.filter((edge) => edge.id !== current.id) : eds
+        if (!target) return kept
+        const connection: Connection = {
+          source: nodeId,
+          sourceHandle: handle,
+          target: target.id,
+          targetHandle: isRecipeConditionNode(target) ? 'condition-target' : null,
+        }
+        let label: string | undefined
+        if (isRecipeConditionNode(source)) {
+          const condition = normalizeConditionNodeData(source.data).condition
+          label = handle === CONDITION_HANDLES.yes ? condition.successLabel : condition.failureLabel
+        }
+        const presentation = getFlowEdgePresentation(connection.sourceHandle, connection.targetHandle, label)
+        return addEdge({ ...connection, id: crypto.randomUUID(), ...presentation }, kept)
+      })
+    }
+    return { links, options, onChange }
+  }, [nodes, edges, nodeLabels, pushHistorySnapshot, setEdges])
+
   const handleZoomIn = useCallback(() => {
     reactFlowInstance.current?.zoomIn()
   }, [])
@@ -990,7 +1084,7 @@ function RecipeProcessCanvasContent({
     ...nodes.filter(isRecipeConditionNode).map((node) => ({
       id: node.id,
       kind: 'CONDITION' as const,
-      label: `Condition · ${normalizeConditionNodeData(node.data).title || 'Untitled condition'}`,
+      label: `Check · ${normalizeConditionNodeData(node.data).title || 'Untitled check'}`,
     })),
   ]
 
@@ -1177,7 +1271,7 @@ function RecipeProcessCanvasContent({
           >
             {sidebarCollapsed ? (
               <>
-                <button type="button" className="sidebar-collapse-tab" aria-label="Expand Recipe Processes sidebar" title="Expand Recipe Processes" onClick={() => setSidebarCollapsed(false)} style={{ border: 'none' }}>
+                <button type="button" className="sidebar-collapse-tab" aria-label="Show main steps and preparations" title="Show main steps and preparations" onClick={() => setSidebarCollapsed(false)} style={{ border: 'none' }}>
                   ☰
                 </button>
                 <AddNodeMenu
@@ -1289,7 +1383,11 @@ function RecipeProcessCanvasContent({
                   style={{ width: '100%', height: '100%' }}
                 >
                   <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
-                  <Controls style={{ borderRadius: 10, border: '1px solid var(--flow-border)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }} />
+                  {/* The toolbar has Zoom and Fit on wider screens; the canvas's own controls only stand in for them on
+                      tablets, where the toolbar is too narrow to show them. No lock button: it only confused people. */}
+                  {compact && (
+                    <Controls showInteractive={false} style={{ borderRadius: 10, border: '1px solid var(--flow-border)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }} />
+                  )}
                   {/* The minimap would sit on top of the step popup, so it steps aside while one is open; on
                       tablets and phones it would cover too much of the canvas. */}
                   {!popupNode && !compact && (
@@ -1318,6 +1416,7 @@ function RecipeProcessCanvasContent({
                           key={popupNode.id}
                           variant="popup"
                           node={{ id: popupNode.id, data: popupNode.data }}
+                          nextStep={nextStepFor(popupNode.id)}
                           recipeProcesses={recipeProcesses}
                           isPreparation={process.type === 'SUBPROCESS'}
                           updateStepField={updateRecipeStepField}
@@ -1376,15 +1475,16 @@ function RecipeProcessCanvasContent({
           style={{ width: propsCollapsed ? 48 : propsWidth, minWidth: propsCollapsed ? 48 : 200 }}
         >
           {propsCollapsed ? (
-            <div className="props-collapse-tab" role="button" aria-label="Open properties" onClick={() => setPropsCollapsed(false)}>
-              ▶
-            </div>
+            <button type="button" className="props-collapse-tab" aria-label="Open the step panel" title="Open the step panel" onClick={() => setPropsCollapsed(false)}>
+              <span aria-hidden="true">▶</span>
+            </button>
           ) : (
             <>
               <div className="props-collapse-button" role="button" title="Collapse properties" onClick={() => setPropsCollapsed(true)}>▶</div>
               {selectedNode && isRecipeStepNode(selectedNode) ? (
                 <RecipeStepPanel
                   node={{ id: selectedNode.id, data: selectedNode.data }}
+                  nextStep={nextStepFor(selectedNode.id)}
                   recipeProcesses={recipeProcesses}
                   isPreparation={process.type === 'SUBPROCESS'}
                   updateStepField={updateRecipeStepField}
@@ -1409,6 +1509,7 @@ function RecipeProcessCanvasContent({
                   updateNodeField={updateNodeField}
                   onDeleteNode={(id) => void requestDeleteNode(id)}
                   onDuplicateNode={duplicateNode}
+                  nextStep={selectedNode && isRecipeConditionNode(selectedNode) ? nextStepFor(selectedNode.id) : undefined}
                 />
               )}
             </>
@@ -1422,6 +1523,7 @@ function RecipeProcessCanvasContent({
               key={popupNode.id}
               variant="popup"
               node={{ id: popupNode.id, data: popupNode.data }}
+              nextStep={nextStepFor(popupNode.id)}
               recipeProcesses={recipeProcesses}
               isPreparation={process.type === 'SUBPROCESS'}
               updateStepField={updateRecipeStepField}

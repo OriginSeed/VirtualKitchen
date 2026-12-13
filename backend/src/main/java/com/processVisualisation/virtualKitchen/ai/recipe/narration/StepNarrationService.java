@@ -109,6 +109,41 @@ public class StepNarrationService {
     private record PendingGeneration(String key, String token, NarrationScript script, boolean force) {
     }
 
+    /** The batch open on this thread, if any (see {@link #openBatch}). */
+    private final ThreadLocal<PendingBatch> openBatch = new ThreadLocal<>();
+
+    private record PendingBatch(Long userId, List<PendingGeneration> pending) {
+    }
+
+    /**
+     * Narration requests made through this service on the current thread while a batch is open.
+     * Closing it starts their generation under a single credit bundle.
+     */
+    @FunctionalInterface
+    public interface NarrationBatch extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /**
+     * Opens a batch so several {@link #ensureAll} calls (one per process of a recipe) are billed as ONE narration
+     * run: the steps they claim are held until the batch closes, then submitted together under one credit bundle
+     * ({@code ceil(steps / speechStepsPerCharge)} charges, one for the whole run when it is 0). Without a batch each
+     * call is its own run. Close it on the same thread, while the run's MDC scopes (workflow id, run models) are still
+     * open: generation is submitted at close and inherits that MDC. Nested opens join the outer batch.
+     */
+    public NarrationBatch openBatch(Long userId) {
+        if (openBatch.get() != null) {
+            return () -> { };
+        }
+        PendingBatch batch = new PendingBatch(userId, new ArrayList<>());
+        openBatch.set(batch);
+        return () -> {
+            openBatch.remove();
+            submitAll(batch.userId(), batch.pending());
+        };
+    }
+
     @Autowired
     public StepNarrationService(
             RecipeTemplateRepository recipeTemplateRepository,
@@ -252,6 +287,11 @@ public class StepNarrationService {
      */
     private void submitAll(Long userId, List<PendingGeneration> pending) {
         if (pending.isEmpty()) {
+            return;
+        }
+        PendingBatch batch = openBatch.get();
+        if (batch != null && java.util.Objects.equals(batch.userId(), userId)) {
+            batch.pending().addAll(pending); // submitted when the batch closes, under one bundle
             return;
         }
         Optional<com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle> bundle = Optional.empty();

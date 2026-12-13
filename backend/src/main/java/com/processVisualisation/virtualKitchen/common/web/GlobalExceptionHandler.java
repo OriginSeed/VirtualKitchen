@@ -21,6 +21,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -28,8 +29,11 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -56,6 +60,7 @@ public class GlobalExceptionHandler {
     static final String VALIDATION_FALLBACK = "Some of the information sent isn't valid. Please check it and try again.";
     static final String UNREADABLE_BODY = "We couldn't read that request. Please refresh the page and try again.";
     static final String NOT_FOUND = "We couldn't find what you were looking for.";
+    static final String INVALID_PARAMETER = "Part of that request isn't valid. Please check the link and try again.";
 
     /**
      * Catches a MongoDB unique-index violation and reports it as a conflict.
@@ -72,22 +77,23 @@ public class GlobalExceptionHandler {
 
     /**
      * Catches bean-validation failures on {@code @Valid} request bodies (field or class-level constraints) and
-     * reports the first error's message, which the DTO's annotation wrote for users.
+     * reports every error's message (which the DTO's annotations wrote for users), so a form with several mistakes
+     * learns about all of them at once.
      *
      * @param ex the validation exception raised by Spring's method argument binding
-     * @return an {@link ErrorResponse} with the first validation error's message, at HTTP 400 Bad Request
+     * @return an {@link ErrorResponse} with all validation messages, at HTTP 400 Bad Request
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         logClientError(ex);
-        // Field errors first, then class-level (e.g. @AssertTrue) errors; a request can have only the latter.
-        String msg = Stream.concat(ex.getBindingResult().getFieldErrors().stream(),
-                        ex.getBindingResult().getGlobalErrors().stream())
-                .map(DefaultMessageSourceResolvable::getDefaultMessage)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(VALIDATION_FALLBACK);
-        return respond(HttpStatus.BAD_REQUEST, "Validation Failed", msg, ErrorCode.VALIDATION_FAILED);
+        return respond(HttpStatus.BAD_REQUEST, "Validation Failed", bindingMessages(ex), ErrorCode.VALIDATION_FAILED);
+    }
+
+    /** Request parameters bound to an object ({@code @ModelAttribute}) that failed binding or validation. */
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ErrorResponse> handleBind(BindException ex) {
+        logClientError(ex);
+        return respond(HttpStatus.BAD_REQUEST, "Validation Failed", bindingMessages(ex), ErrorCode.VALIDATION_FAILED);
     }
 
     /**
@@ -97,11 +103,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ErrorResponse> handleMethodValidation(HandlerMethodValidationException ex) {
         logClientError(ex);
-        String msg = ex.getAllErrors().stream()
-                .map(MessageSourceResolvable::getDefaultMessage)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(VALIDATION_FALLBACK);
+        String msg = joinMessages(ex.getAllErrors().stream().map(MessageSourceResolvable::getDefaultMessage));
         return respond(HttpStatus.BAD_REQUEST, "Validation Failed", msg, ErrorCode.VALIDATION_FAILED);
     }
 
@@ -109,12 +111,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         logClientError(ex);
-        String msg = ex.getConstraintViolations().stream()
-                .map(v -> v.getMessage())
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(VALIDATION_FALLBACK);
+        String msg = joinMessages(ex.getConstraintViolations().stream()
+                .sorted(Comparator.comparing(v -> String.valueOf(v.getPropertyPath())))
+                .map(v -> v.getMessage()));
         return respond(HttpStatus.BAD_REQUEST, "Validation Failed", msg, ErrorCode.VALIDATION_FAILED);
+    }
+
+    /**
+     * A path variable or request parameter of the wrong type, e.g. {@code /recipes/abc} where an id is a number.
+     * The exception's message names the Java type and value, so the client gets a generic one.
+     */
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(TypeMismatchException ex) {
+        logClientError(ex);
+        return respond(HttpStatus.BAD_REQUEST, "Bad Request", INVALID_PARAMETER, ErrorCode.BAD_REQUEST);
+    }
+
+    /** A required request parameter, header or cookie is missing ({@code @RequestParam} without a value, ...). */
+    @ExceptionHandler(ServletRequestBindingException.class)
+    public ResponseEntity<ErrorResponse> handleRequestBinding(ServletRequestBindingException ex) throws Exception {
+        if (!ex.getStatusCode().is4xxClientError()) {
+            // e.g. MissingPathVariableException: a mapping bug on our side, not the caller's mistake.
+            return handleUnexpected(new IllegalStateException(ex.getMessage(), ex));
+        }
+        logClientError(ex);
+        return respond(HttpStatus.BAD_REQUEST, "Bad Request", INVALID_PARAMETER, ErrorCode.BAD_REQUEST);
     }
 
     /** Malformed JSON, a wrong type in a field, or an empty body where one is required. */
@@ -227,6 +248,36 @@ public class GlobalExceptionHandler {
                 "Something went wrong on our side. Please try again.", ErrorCode.INTERNAL);
     }
 
+    /**
+     * Every message of a failed binding: field errors first (by field name, so the order is stable), then
+     * class-level (e.g. {@code @AssertTrue}) errors, which a request can have on their own.
+     */
+    private static String bindingMessages(BindException ex) {
+        return joinMessages(Stream.concat(
+                ex.getBindingResult().getFieldErrors().stream()
+                        .sorted(Comparator.comparing(org.springframework.validation.FieldError::getField)),
+                ex.getBindingResult().getGlobalErrors().stream())
+                .map(DefaultMessageSourceResolvable::getDefaultMessage));
+    }
+
+    /**
+     * Distinct user-facing messages as one readable text: "Email is required. Password is required." Each ends with
+     * a full stop so they read as sentences; a single message is returned as written.
+     */
+    static String joinMessages(Stream<String> messages) {
+        List<String> distinct = messages.filter(Objects::nonNull).map(String::trim).filter(m -> !m.isEmpty())
+                .distinct().toList();
+        if (distinct.isEmpty()) {
+            return VALIDATION_FALLBACK;
+        }
+        if (distinct.size() == 1) {
+            return distinct.get(0);
+        }
+        return distinct.stream()
+                .map(m -> m.endsWith(".") || m.endsWith("!") || m.endsWith("?") ? m : m + ".")
+                .collect(Collectors.joining(" "));
+    }
+
     private static ResponseEntity<ErrorResponse> respond(HttpStatus status, String error, String message, ErrorCode code) {
         return new ResponseEntity<>(ErrorResponse.of(status, error, message, code), status);
     }
@@ -249,7 +300,7 @@ public class GlobalExceptionHandler {
      */
     private static void logClientError(Exception ex) {
         String detail;
-        if (ex instanceof MethodArgumentNotValidException invalid) {
+        if (ex instanceof BindException invalid) { // MethodArgumentNotValidException included
             detail = "fields=" + invalid.getBindingResult().getFieldErrors().stream()
                     .map(org.springframework.validation.FieldError::getField).distinct().toList();
         } else if (ex instanceof NoSuchElementException) {

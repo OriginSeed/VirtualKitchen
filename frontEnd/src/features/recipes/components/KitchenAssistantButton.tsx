@@ -68,8 +68,8 @@ export default function KitchenAssistantButton({
     <>
       <button type="button" className="vk-btn vk-btn-secondary assistant-launch" onClick={() => setOpen((o) => !o)}
         aria-pressed={open}
-        title="AI kitchen assistant: plan a new recipe with AI, or ask about your recipes and the public ones">
-        ✨ <span className="assistant-launch-full">AI Kitchen Assistant</span><span className="assistant-launch-short">AI</span>
+        title="AI assistant: plan a new recipe with AI, or ask about your recipes and the public ones">
+        ✨ <span className="assistant-launch-full">AI assistant</span><span className="assistant-launch-short">AI assistant</span>
       </button>
       {open && (
         <KitchenAssistantDrawer onClose={() => setOpen(false)} onOpenRecipe={onOpenRecipe}

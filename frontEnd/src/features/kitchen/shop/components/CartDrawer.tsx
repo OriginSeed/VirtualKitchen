@@ -1,7 +1,16 @@
 import { formatMoney } from '../../../../shared/format/money'
-import { EQUIPMENT_UNIT_OPTIONS, INGREDIENT_UNIT_OPTIONS } from '../shopCatalog'
 import type { CartItem } from '../../../../shared/cart/cartStorage'
-import { getCartItemKey as getItemKey, toCartUnit as toOrderUnit } from '../../../../shared/cart/cartStorage'
+import {
+  cartLineTotal,
+  compatibleCartUnits,
+  getCartItemKey as getItemKey,
+  MAX_CART_QUANTITY,
+  priceUnitLabel,
+  toCartUnit as toOrderUnit,
+} from '../../../../shared/cart/cartStorage'
+
+/** "₹0.06 / g", "₹60 / kg", "₹999 each". */
+const pricePerUnit = (item: CartItem) => `${formatMoney(item.price)} ${priceUnitLabel(item.unit)}`
 import type { UnitType } from '../../../../types/kitchen'
 
 export default function CartDrawer({
@@ -116,13 +125,10 @@ export default function CartDrawer({
           ) : (
             <div className="cart-items">
               {cartItems.map(item => {
-                const unitOptions =
-                  item.itemType === 'EQUIPMENT'
-                    ? EQUIPMENT_UNIT_OPTIONS
-                    : INGREDIENT_UNIT_OPTIONS
+                // Only units the line can be converted into (weight ↔ weight, volume ↔ volume); equipment is counted.
+                const unitOptions = item.itemType === 'EQUIPMENT' ? ['COUNT' as UnitType] : compatibleCartUnits(item.unit)
 
-                const subTotal =
-                  item.price * item.quantity
+                const subTotal = cartLineTotal(item)
 
                 return (
                   <div
@@ -160,7 +166,8 @@ export default function CartDrawer({
                         <input
                           type="number"
                           min={0}
-                          step={1}
+                          max={MAX_CART_QUANTITY[item.unit]}
+                          step={item.unit === 'COUNT' ? 1 : 'any'}
                           value={item.quantity}
                           onChange={event =>
                             onQuantityChange(
@@ -199,7 +206,7 @@ export default function CartDrawer({
 
                     <div className="cart-item-pricing">
                       <span>
-                        {formatMoney(item.price)} / unit
+                        {pricePerUnit(item)}
                       </span>
 
                       <strong>

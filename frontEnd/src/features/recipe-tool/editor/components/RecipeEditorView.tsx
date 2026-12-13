@@ -204,7 +204,7 @@ export default function RecipeEditorView({
       session.addProcess(created, { persisted: true })
       setSelectedProcessId(created.id)
       onMainProcessChanged(created.id)
-      notifySuccess('Main process created')
+      notifySuccess('Main steps created')
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to create the main process'))
     } finally {

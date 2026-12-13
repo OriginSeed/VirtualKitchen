@@ -24,6 +24,7 @@ import {
   type RecipeStepNodeData,
 } from '../model/recipeStepData'
 import { buildStepOutputGraph } from '../model/recipeStepOutputs'
+import { toPlainText } from '../model/stepAnnotations'
 import { insertStep, moveStep, removeStep, stepChains, type StepChain } from '../model/stepList'
 import { getProcessReadingOrder } from '../model/processReadingOrder'
 import { useRecipeSession } from '../session/sessionContext'
@@ -68,6 +69,8 @@ const rowText = (node: ProcessNode) => {
   }
   const data = normalizeRecipeStepNodeData(node.data)
   const { step } = data
+  // References to other steps or ingredients are stored as `@[label](kind:id)`: show their labels, never the ids.
+  const description = toPlainText(step.actionDescription).trim()
   const parts = [
     step.durationValue && step.durationUnit ? `${step.durationValue} ${step.durationUnit}` : '',
     step.actionOn.ingredients.length > 0
@@ -76,7 +79,7 @@ const rowText = (node: ProcessNode) => {
   ].filter(Boolean)
   return {
     title: data.title.trim() || 'New step: choose an action',
-    detail: parts.join(' · ') || (step.actionDescription.trim() ? step.actionDescription.trim().slice(0, 70) : ''),
+    detail: parts.join(' · ') || description.slice(0, 70),
     isCheck: false,
   }
 }

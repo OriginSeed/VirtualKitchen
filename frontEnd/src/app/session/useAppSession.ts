@@ -3,7 +3,9 @@ import { AuthenticationApi, KitchenApi } from '../../api'
 import { clearStoredToken, isAuthenticated, onSessionExpired } from '../../api/authToken'
 import { setReplayUser } from '../../shared/analytics/posthog'
 import { flushEvents } from '../../shared/analytics/tracker'
+import { clearAllCarts } from '../../shared/cart/cartStorage'
 import { clearAllDrafts } from '../../shared/drafts/draftStore'
+import { clearAllRecoveries } from '../../features/recipe-tool/session/persistence/recoveryStore'
 import { syncConsentOnSignIn } from '../../shared/privacy/consentSync'
 import type { Kitchen } from '../../types/kitchen'
 import type { User } from '../../types/User'
@@ -52,7 +54,7 @@ export function useAppSession() {
     }
   }, [])
 
-  const logout = useCallback(() => {
+  const endSession = useCallback(() => {
     // Starts sending queued usage events while the token is still there.
     void flushEvents()
     clearStoredToken()
@@ -62,10 +64,20 @@ export function useAppSession() {
     setSession(null)
   }, [])
 
+  // Signing out on purpose also removes the recipe recovery copies (full steps of possibly private recipes) and
+  // saved carts, so the next person on a shared browser can't read them from storage.
+  const logout = useCallback(() => {
+    clearAllRecoveries()
+    clearAllCarts()
+    endSession()
+  }, [endSession])
+
+  // An expired session keeps the recovery copies: the same person usually signs straight back in, and the copy is
+  // what still holds their unsaved edits.
   useEffect(() => onSessionExpired(() => {
-    logout()
+    endSession()
     setNotice('Your session has expired. Please log in again.')
-  }), [logout])
+  }), [endSession])
 
   const login = useCallback((user: User, kitchen: Kitchen) => {
     setNotice(null)

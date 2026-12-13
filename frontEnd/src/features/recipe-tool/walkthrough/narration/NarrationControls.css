@@ -169,6 +169,15 @@
   }
 }
 
+/* The full 44px where there is height for it; a landscape phone (≤ 500px tall) keeps 40px, since the step text
+   there already shares a short screen with the controls. */
+@media (pointer: coarse) and (min-height: 501px) {
+  .narration-control-btn,
+  .narration-speed select {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 640px), (orientation: landscape) and (max-height: 500px) {
   .narration-controls {
     gap: 6px;

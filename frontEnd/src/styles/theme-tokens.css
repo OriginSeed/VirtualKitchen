@@ -7,18 +7,22 @@
   --flow-border-strong: #cbd5e1;
   --flow-text: #0f172a;
   --flow-text-muted: #64748b;
-  --flow-accent: #6366f1;
+  /* One primary colour for actions (#4f46e5: 6.3:1 with white, and as text on white). */
+  --flow-accent: #4f46e5;
   --flow-accent-soft: #eef2ff;
-  --flow-accent-strong: #4f46e5;
+  --flow-accent-strong: #4338ca;
+  /* Text and icons on an accent fill. */
+  --flow-on-accent: #ffffff;
   --flow-success: #16a34a;
   --flow-success-soft: #f0fdf4;
-  --flow-warning: #d97706;
+  /* Text-safe: 4.5:1 or more on white and on the soft tint (#d97706 was 3.2:1). */
+  --flow-warning: #b45309;
   --flow-warning-soft: #fffbeb;
   --flow-warning-border: #fde68a;
   --flow-magic: #a21caf;
   --flow-magic-soft: #fdf4ff;
   --flow-magic-border: #e9d5ff;
-  --flow-danger: #dc2626;
+  --flow-danger: #b91c1c;
   --flow-danger-soft: #fef2f2;
   --flow-shadow-panel: 0 20px 60px rgba(15, 23, 42, 0.08);
   --flow-shadow-card: 0 2px 8px rgba(15, 23, 42, 0.06);
@@ -41,12 +45,15 @@
   --flow-canvas-dots: #d7deea;
 
   --flow-accent-secondary: #8b5cf6;
-  --flow-text-subtle: #94a3b8;
+  /* The faintest text that still has to be read (labels, hints, footer links): at least 4.5:1 (WCAG AA) on both
+     surfaces. #94a3b8 was 2.45:1 on the muted surface. */
+  --flow-text-subtle: #64748b;
   --flow-info: #2563eb;
   --flow-info-soft: #eff6ff;
   --flow-info-border: #bfdbfe;
   --flow-success-border: #86efac;
-  --flow-success-strong: #0f8f40;
+  /* Green *text* (on white or success-soft): at least 4.5:1. --flow-success itself is for icons and fills. */
+  --flow-success-strong: #15803d;
   --flow-danger-border: #fca5a5;
   --flow-danger-hover: #fee2e2;
   --flow-accent-soft-strong: #e0e7ff;
@@ -55,8 +62,8 @@
   --flow-skeleton: #eef2f7;
   /* RGB triplets (no rgb() wrapper) so translucent overlays can theme via rgba(var(--flow-*-rgb), alpha) */
   --flow-surface-rgb: 255, 255, 255;
-  --flow-accent-rgb: 99, 102, 241;
-  --flow-accent-strong-rgb: 79, 70, 229;
+  --flow-accent-rgb: 79, 70, 229;
+  --flow-accent-strong-rgb: 67, 56, 202;
   --flow-text-muted-rgb: 148, 163, 184;
 }
 
@@ -68,12 +75,15 @@
   --flow-border-strong: #3a4150;
   --flow-text: #e2e8f0;
   --flow-text-muted: #94a3b8;
-  --flow-text-subtle: #6b7688;
+  /* 4.5:1 or more on the dark surfaces (#6b7688 was about 3.5:1). */
+  --flow-text-subtle: #8590a2;
   --flow-accent: #818cf8;
   --flow-accent-soft: rgba(129, 140, 248, 0.16);
   --flow-accent-soft-strong: rgba(129, 140, 248, 0.28);
   --flow-accent-soft-border: rgba(129, 140, 248, 0.4);
   --flow-accent-strong: #a5b4fc;
+  /* The dark-mode accent is light, so text on it is dark (white on #818cf8 was 3:1). */
+  --flow-on-accent: #0f172a;
   --flow-accent-secondary: #a78bfa;
   --flow-success: #4ade80;
   --flow-success-soft: rgba(74, 222, 128, 0.14);

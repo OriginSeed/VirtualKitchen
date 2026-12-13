@@ -24,8 +24,8 @@ import { errorMessage } from '../../../shared/errors'
 import { PHONE_MAX_WIDTH, useRecipeEditorUnsupported, useViewport } from '../../../shared/hooks/useViewport'
 
 const TABS: { id: RecipeToolView; label: string; icon: string }[] = [
-  { id: 'editor', label: 'Recipe Editor', icon: '🧩' },
-  { id: 'process', label: 'Recipe Process', icon: '📖' },
+  { id: 'editor', label: 'Edit steps', icon: '🧩' },
+  { id: 'process', label: 'Recipe', icon: '📖' },
 ]
 
 type RecipeToolNavbarProps = {
@@ -59,7 +59,7 @@ type RecipeToolNavbarProps = {
   assistantOpen?: boolean
 }
 
-/** The readiness badge: green / amber / red, opening the first issue in the editor. */
+/** The readiness badge: green / amber / a neutral to-do count, opening the first issue in the editor. */
 function ReadinessBadge({ onShowIssue }: { onShowIssue?: (issue: ReadinessIssue) => void }) {
   const readiness = useRecipeReadiness()
   if (!readiness) return null
@@ -75,7 +75,7 @@ function ReadinessBadge({ onShowIssue }: { onShowIssue?: (issue: ReadinessIssue)
       title={chip.title}
       aria-label={chip.title}
     >
-      <span aria-hidden>{chip.tone === 'ready' ? '✓' : chip.tone === 'blocked' ? '✖' : '⚠'}</span>
+      <span aria-hidden>{chip.tone === 'ready' ? '✓' : chip.tone === 'blocked' ? '○' : '⚠'}</span>
       <span className="rt-readiness-label">{chip.label}</span>
     </button>
   )
@@ -131,6 +131,19 @@ export default function RecipeToolNavbar({
     }
   }
 
+  // Leaving the recipe: pending edits are flushed on the way out, and when saving is failing the user is warned
+  // first (the same rule as the canvas's own back button), since edits that couldn't be saved would otherwise
+  // be left behind silently.
+  const goBack = () => {
+    const status = session?.saveState.status
+    if ((status === 'failed' || status === 'conflict')
+      && !window.confirm('Your latest changes could not be saved yet. They are kept on this device and will be offered back when you reopen this recipe. Leave anyway?')) {
+      return
+    }
+    if (session?.canEdit) void session.saveNow()
+    onBack()
+  }
+
   const menuItems: ActionMenuItem[] = [
     ...(compact && onOrderRecipe
       ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
@@ -152,7 +165,7 @@ export default function RecipeToolNavbar({
   return (
     <div className="recipe-tool-navbar rt-navbar">
       <div className="rt-navbar-left">
-        <button type="button" onClick={onBack} className="rt-button" title="Back to your recipes" aria-label="Back to your recipes">
+        <button type="button" onClick={goBack} className="rt-button" title="Back to your recipes" aria-label="Back to your recipes">
           ← <span className="hidden xl:inline">Back</span>
         </button>
 
@@ -222,8 +235,8 @@ export default function RecipeToolNavbar({
             onClick={onOpenAssistant}
             className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
             aria-pressed={assistantOpen}
-            title="Recipe Chat: ask AI about this recipe"
-            aria-label="Recipe Chat: ask AI about this recipe"
+            title="AI assistant: ask about this recipe"
+            aria-label="AI assistant: ask about this recipe"
           >
             <span aria-hidden>💬</span>
           </button>
@@ -248,12 +261,12 @@ export default function RecipeToolNavbar({
             onClick={onOpenAssistant}
             className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
             aria-pressed={assistantOpen}
-            title="Recipe Chat: ask AI about this recipe — questions, healthier versions, substitutions"
-            aria-label="Recipe Chat: ask AI about this recipe"
+            title="AI assistant: ask about this recipe — questions, healthier versions, substitutions"
+            aria-label="AI assistant: ask about this recipe"
           >
             <span aria-hidden>💬</span>
-            <span className="hidden lg:inline xl:hidden"> Chat</span>
-            <span className="hidden xl:inline"> Recipe Chat</span>
+            <span className="hidden lg:inline xl:hidden"> Ask AI</span>
+            <span className="hidden xl:inline"> AI assistant</span>
           </button>
         )}
         {!compact && onToggleVisibility && !isPublic && (

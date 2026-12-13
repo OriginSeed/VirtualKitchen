@@ -67,5 +67,5 @@ export default function RecipeSaveStatus({ saveState, onResolveConflict }: Recip
     }
     return chip('var(--flow-danger)', `⚠ Not saved: ${error ?? 'unknown error'}`, error ?? undefined)
   }
-  return chip('var(--flow-success)', lastSavedAt != null ? `✓ Saved · ${formatAgo(lastSavedAt, now)}` : '✓ Saved')
+  return chip('var(--flow-success-strong)', lastSavedAt != null ? `✓ Saved · ${formatAgo(lastSavedAt, now)}` : '✓ Saved')
 }

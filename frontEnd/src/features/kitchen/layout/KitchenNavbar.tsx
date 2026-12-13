@@ -169,7 +169,6 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
             className={`navbar-nav-item${activeArea === link.area ? ' active' : ''}`}
             aria-current={activeArea === link.area ? 'page' : undefined}
           >
-            <span aria-hidden="true">{link.icon}</span>
             {link.label}
           </Link>
         ))}

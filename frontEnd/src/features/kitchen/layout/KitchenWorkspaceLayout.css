@@ -79,7 +79,9 @@
   outline-offset: 1px;
 }
 
+/* Text-only navigation (emoji are kept for content, not for headings and nav). */
 .kitchen-sidenav-icon {
+  display: none;
   width: 20px;
   font-size: 15px;
   text-align: center;

@@ -125,8 +125,8 @@
 
 .confirm-dialog-button.primary {
   border: 0;
-  background: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary, #8b5cf6));
-  color: #fff;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
 }
 
 .confirm-dialog-button.danger {

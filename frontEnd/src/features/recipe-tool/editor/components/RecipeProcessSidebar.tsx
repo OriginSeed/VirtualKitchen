@@ -85,7 +85,7 @@ export default function RecipeProcessSidebar({
             className="flow-properties-input"
             value={renaming.name}
             autoFocus
-            aria-label="Main process name"
+            aria-label="Main steps name"
             onChange={(event) => setRenaming({ processId: process.id, name: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === 'Enter') commitRename()
@@ -124,7 +124,7 @@ export default function RecipeProcessSidebar({
             </div>
             <div style={{ fontSize: 10.5, color: 'var(--flow-text-muted)' }}>
               {isMain
-                ? `Main process · ${stepCount} step${stepCount === 1 ? '' : 's'}`
+                ? `Main steps · ${stepCount} step${stepCount === 1 ? '' : 's'}`
                 : `${flowCount} flow${flowCount === 1 ? '' : 's'} · ${stepCount} step${stepCount === 1 ? '' : 's'}`}
             </div>
           </div>
@@ -195,8 +195,8 @@ export default function RecipeProcessSidebar({
             </button>
           )}
           {onAddCondition && (
-            <button type="button" className="recipe-sidebar-add" onClick={onAddCondition} title="A yes / no check that branches the flow">
-              <span aria-hidden>◇</span> Condition
+            <button type="button" className="recipe-sidebar-add" onClick={onAddCondition} title="A yes / no question that splits the steps">
+              <span aria-hidden>◇</span> Check
             </button>
           )}
         </div>

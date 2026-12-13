@@ -14,10 +14,6 @@ export interface ShopCatalogItem {
   imageUrl?: string | null
 }
 
-/** Units an ingredient can be bought in; equipment is always counted. */
-export const INGREDIENT_UNIT_OPTIONS: UnitType[] = ['KG', 'GRAM', 'LITER', 'ML', 'COUNT']
-export const EQUIPMENT_UNIT_OPTIONS: UnitType[] = ['COUNT']
-
 const loadCatalog = async (): Promise<ShopCatalogItem[]> => {
   const [ingredients, equipments] = await Promise.all([ShopApi.getIngredients(), ShopApi.getEquipment()])
   const ingredientItems: ShopCatalogItem[] = Array.isArray(ingredients)
@@ -25,7 +21,7 @@ const loadCatalog = async (): Promise<ShopCatalogItem[]> => {
         id: item.id,
         name: item.name,
         itemType: 'INGREDIENT',
-        description: item.description || 'High quality ingredient',
+        description: item.description || undefined,
         basePrice: defaultShopPrice('INGREDIENT', item.basePrice),
         defaultUnit: toCartUnit(item.defaultUnit),
         imageUrl: item.imageUrl,
@@ -36,7 +32,7 @@ const loadCatalog = async (): Promise<ShopCatalogItem[]> => {
         id: item.id,
         name: item.name,
         itemType: 'EQUIPMENT',
-        description: item.description || 'Professional kitchen equipment',
+        description: item.description || undefined,
         basePrice: defaultShopPrice('EQUIPMENT', item.basePrice),
         defaultUnit: 'COUNT',
         imageUrl: item.imageUrl,

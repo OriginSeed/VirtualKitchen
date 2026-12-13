@@ -215,7 +215,7 @@ export default function AssistantDrawer({
       className={`assistant-drawer${resize.dragging ? ' is-resizing' : ''}`}
       role="dialog"
       aria-modal="false"
-      aria-label={tabs ? 'AI kitchen assistant' : 'Recipe chat'}
+      aria-label={tabs ? 'AI assistant' : 'AI assistant for this recipe'}
       style={{
         ...(keyboardInset > 0 ? { bottom: keyboardInset } : {}),
         ...(resize.width != null ? { width: resize.width } : {}),
@@ -224,7 +224,7 @@ export default function AssistantDrawer({
       {resize.handleProps && <div className="assistant-resize-handle" {...resize.handleProps} />}
       <div className="assistant-header">
         <div style={{ minWidth: 0 }}>
-          <div className="assistant-eyebrow">{tabs ? '✨ AI kitchen assistant' : '💬 Recipe Chat'}</div>
+          <div className="assistant-eyebrow">{tabs ? '✨ AI assistant' : '💬 AI assistant · this recipe'}</div>
           <h2 className="assistant-title" title={title}>{title}</h2>
         </div>
         <div className="assistant-header-actions">

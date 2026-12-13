@@ -5,7 +5,7 @@ const order = (i: number) => ({ '--i': i }) as CSSProperties
 /** Static mock of the Recipe Tool editor: nodes pop in and edges draw on load (CSS-driven). */
 export default function HeroFlow() {
   return (
-    <div className="home-canvas" role="img" aria-label="Example recipe flow in the Recipe Tool editor">
+    <div className="home-canvas" role="img" aria-label="Example recipe steps in the step editor">
       <div className="home-canvas-bar">
         <span className="home-canvas-dots" aria-hidden="true"><i /><i /><i /></span>
         <b>Spicy egg fried rice</b>
