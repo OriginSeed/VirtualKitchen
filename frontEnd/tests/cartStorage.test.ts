@@ -1,8 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cartLineTotal,
+  clampCartQuantity,
   clearCart,
+  compatibleCartUnits,
+  convertCartLineUnit,
   defaultShopPrice,
+  MAX_CART_QUANTITY,
   getCartStorageKey,
   loadCart,
   mergeCartLine,
@@ -72,8 +77,45 @@ describe('cart line merging', () => {
   it('tops up to at least the needed quantity in "atLeast" mode', () => {
     assert.deepEqual(mergeCartLine([onion(1)], onion(2), 'atLeast'), [onion(2)])
     assert.deepEqual(mergeCartLine([onion(3)], onion(2), 'atLeast'), [onion(3)])
-    // A different unit can't be compared: the needed line replaces it.
+    // Less than needed in another unit of the same kind: the needed line replaces it.
     assert.deepEqual(mergeCartLine([onion(500, 'GRAM')], onion(1), 'atLeast'), [onion(1)])
+    // Already enough in another unit of the same kind: kept as it is.
+    assert.deepEqual(mergeCartLine([onion(1500, 'GRAM')], onion(1), 'atLeast'), [onion(1500, 'GRAM')])
+    // Units of another kind can't be compared: the needed line replaces it.
+    assert.deepEqual(mergeCartLine([onion(3, 'COUNT')], onion(1), 'atLeast'), [onion(1)])
+  })
+
+  it('caps "add" at the most a line may hold', () => {
+    assert.deepEqual(mergeCartLine([onion(98, 'COUNT')], onion(5, 'COUNT'), 'add'), [onion(MAX_CART_QUANTITY.COUNT, 'COUNT')])
+  })
+})
+
+describe('cart units and quantities', () => {
+  it('converts a line between units of one kind at the same cost', () => {
+    const kg: CartItem = { ...onion(1.5), price: 60 }
+    const grams = convertCartLineUnit(kg, 'GRAM')
+    assert.equal(grams.quantity, 1500)
+    assert.equal(grams.price, 0.06)
+    assert.equal(cartLineTotal(grams), cartLineTotal(kg))
+    assert.deepEqual(convertCartLineUnit(grams, 'KG'), kg)
+    // Another kind: unchanged.
+    assert.deepEqual(convertCartLineUnit(kg, 'ML'), kg)
+  })
+
+  it('offers only units of the same kind', () => {
+    assert.deepEqual(compatibleCartUnits('GRAM'), ['GRAM', 'KG'])
+    assert.deepEqual(compatibleCartUnits('LITER'), ['ML', 'LITER'])
+    assert.deepEqual(compatibleCartUnits('COUNT'), ['COUNT'])
+  })
+
+  it('clamps quantities to sensible values', () => {
+    assert.equal(clampCartQuantity('COUNT', 2.5), 3)
+    assert.equal(clampCartQuantity('COUNT', 100000), 99)
+    assert.equal(clampCartQuantity('KG', 100000), 50)
+    assert.equal(clampCartQuantity('KG', 1.23456), 1.235)
+    assert.equal(clampCartQuantity('GRAM', 0), 0)
+    assert.equal(clampCartQuantity('GRAM', Number.NaN), 0)
+    assert.equal(clampCartQuantity('GRAM', -3), 0)
   })
 
   it('leaves other items alone', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { OrderApi, type OrderCreateRequest } from '../../../api'
 import type { CartItem } from '../../../shared/cart/cartStorage'
 import type { PaymentPhase } from '../../../shared/components/payment/PaymentGatewayOverlay'
@@ -18,6 +18,9 @@ export function useCheckout({ userId, items, total, onPaid, onOrderPlaced }: {
   onOrderPlaced: () => void
 }) {
   const [processing, setProcessing] = useState(false)
+  // State updates land on the next render, so a fast double click would see `processing` still false and
+  // place a second order. The ref flips synchronously and blocks it.
+  const inFlight = useRef(false)
   const [phase, setPhase] = useState<PaymentPhase | null>(null)
   const [amount, setAmount] = useState(0)
   const [reference, setReference] = useState<string | null>(null)
@@ -31,7 +34,8 @@ export function useCheckout({ userId, items, total, onPaid, onOrderPlaced }: {
   }
 
   const checkout = async () => {
-    if (items.length === 0 || processing) return
+    if (items.length === 0 || inFlight.current) return
+    inFlight.current = true
     resetMessages()
     setProcessing(true)
     setAmount(total)
@@ -63,6 +67,7 @@ export function useCheckout({ userId, items, total, onPaid, onOrderPlaced }: {
       setError(errorMessage(failure, 'Checkout failed. Please try again.'))
       setPhase('failure')
     } finally {
+      inFlight.current = false
       setProcessing(false)
     }
   }

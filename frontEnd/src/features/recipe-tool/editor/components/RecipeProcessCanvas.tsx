@@ -154,9 +154,18 @@ const nodeSize = (node: Node) => ({
 })
 const nodeBox = (node: Node) => ({ x: node.position.x, y: node.position.y, ...nodeSize(node) })
 
-/** JSON of exactly what a save would send for this graph — equal strings mean nothing worth saving changed. */
+/**
+ * JSON of what a save would send for this graph, minus React Flow's `measured` sizes — equal strings mean nothing
+ * worth saving changed. `measured` is left out because a step card's height follows its content and the screen:
+ * the first measurement after opening usually differs a little from the stored one, and counting that as an edit
+ * saved every recipe on open (bumping its revision and warning other tabs of a change). It is still sent with
+ * the next real save.
+ */
 const graphPayloadJson = (flowNodes: Node[], flowEdges: Edge[]) => {
-  const { nodes, edges } = buildProcessUpdateRequest('', undefined, createFlowDataPayload(flowNodes, flowEdges))
+  // createFlowDataPayload also falls back to `measured` for a missing width/height (a step card has no stored
+  // height), so the sizes are taken off the nodes before it runs.
+  const unmeasured = flowNodes.map((node) => ({ ...node, measured: undefined }))
+  const { nodes, edges } = buildProcessUpdateRequest('', undefined, createFlowDataPayload(unmeasured, flowEdges))
   return JSON.stringify([nodes, edges])
 }
 
@@ -186,6 +195,14 @@ export default function RecipeProcessCanvas(props: RecipeProcessCanvasProps) {
   const session = useRecipeSession()
   // Tablets and phones start with the process list folded away: open, it covers the canvas there.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.innerWidth <= TABLET_MAX_WIDTH)
+  // ...and fold it away again whenever the window narrows to that size later (a tablet rotated to portrait, a
+  // desktop window made smaller), where an open list would cover half the canvas. Widening leaves it as it is.
+  const narrow = useViewport().width <= TABLET_MAX_WIDTH
+  const [wasNarrow, setWasNarrow] = useState(narrow)
+  if (narrow !== wasNarrow) {
+    setWasNarrow(narrow)
+    if (narrow) setSidebarCollapsed(true)
+  }
   const [sidebarWidth, setSidebarWidth] = useState(260)
   const [propsCollapsed, setPropsCollapsed] = useState(true)
   const [propsWidth, setPropsWidth] = useState(280)

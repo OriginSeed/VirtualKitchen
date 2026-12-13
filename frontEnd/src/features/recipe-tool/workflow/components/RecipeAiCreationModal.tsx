@@ -529,8 +529,14 @@ function ApprovalCard({ recipeId, workflow, processSummary, ai, onReview }: {
   // Keep (default) or replace images/narration the steps already have — starting from what the run chose.
   const [overwrite, setOverwrite] = useState(Boolean(workflow.overwriteExisting))
 
+  // The estimate is priced from the recipe's *saved* steps. Right after generation the draft is only in the editor
+  // (its save is still on the way), so asking then counted no steps and showed "No credits". Wait until everything
+  // is saved, and ask again after each later save so edits made during review are priced too.
+  const session = useRecipeSession()
+  const saved = !session || !session.anyDirty
+  const savedRevision = session?.getPersistedRevision() ?? 0
   useEffect(() => {
-    if (!ready || downstream.length === 0) return undefined
+    if (!ready || downstream.length === 0 || !saved) return undefined
     const controller = new AbortController()
     RecipeAiWorkflowApi.estimateApproval(recipeId, workflow.workflowId, controller.signal, approvalModelKeys, overwrite)
       .then((result) => {
@@ -542,7 +548,7 @@ function ApprovalCard({ recipeId, workflow, processSummary, ai, onReview }: {
       })
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- approvalModelsKey captures the models
-  }, [recipeId, workflow.workflowId, ready, downstream.length, approvalModelsKey, overwrite])
+  }, [recipeId, workflow.workflowId, ready, downstream.length, approvalModelsKey, overwrite, saved, savedRevision])
 
   const busy = ai.busy === 'approve'
   const confirm = useConfirm()

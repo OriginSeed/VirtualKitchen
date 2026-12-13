@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
-import { clearCart, loadCart, mergeCartLine, saveCart, type CartItem } from '../../../shared/cart/cartStorage'
+import {
+  cartLineTotal, clampCartQuantity, clearCart, convertCartLineUnit, loadCart, mergeCartLine, saveCart, type CartItem,
+} from '../../../shared/cart/cartStorage'
 import type { ItemType, UnitType } from '../../../types/kitchen'
 import type { ShopCatalogItem } from './shopCatalog'
 
@@ -18,7 +20,7 @@ export function useCart(userId: number) {
     saveCart(userId, items)
   }, [items, userId])
 
-  const total = useMemo(() => items.reduce((sum, item) => sum + item.price * item.quantity, 0), [items])
+  const total = useMemo(() => items.reduce((sum, item) => sum + cartLineTotal(item), 0), [items])
   const count = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items])
 
   /** The cart line for a catalog item, if it's in the cart. */
@@ -46,9 +48,9 @@ export function useCart(userId: number) {
     setItems((current) => current.filter((item) => !sameLine(item, line)))
   }
 
-  /** A quantity of zero or less asks to remove the line instead. */
+  /** A quantity of zero or less asks to remove the line instead; anything else is clamped (see clampCartQuantity). */
   const setQuantity = (line: CartItem, quantity: number) => {
-    const safeQuantity = Number.isFinite(quantity) ? quantity : 0
+    const safeQuantity = clampCartQuantity(line.unit, quantity)
     if (safeQuantity <= 0) {
       void remove(line)
       return
@@ -56,8 +58,9 @@ export function useCart(userId: number) {
     setItems((current) => current.map((item) => (sameLine(item, line) ? { ...item, quantity: safeQuantity } : item)))
   }
 
+  /** Another unit of the same kind: the quantity and price per unit convert with it, so the line costs the same. */
   const setUnit = (line: CartItem, unit: UnitType) =>
-    setItems((current) => current.map((item) => (sameLine(item, line) ? { ...item, unit } : item)))
+    setItems((current) => current.map((item) => (sameLine(item, line) ? convertCartLineUnit(item, unit) : item)))
 
   const empty = () => {
     setItems([])

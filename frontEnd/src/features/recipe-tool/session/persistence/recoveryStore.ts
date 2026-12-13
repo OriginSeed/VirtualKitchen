@@ -103,6 +103,24 @@ export const clearRecovery = (storage: StorageLike | null, recipeId: number) => 
   }
 }
 
+/**
+ * Removes every recipe's recovery snapshot. Used when the user signs out on purpose: a snapshot holds the full
+ * steps of a (possibly private) recipe, and the next person on this browser must not find it in storage.
+ */
+export const clearAllRecoveries = (storage: StorageLike | null = browserStorage()) => {
+  if (!storage) return
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)
+      if (key?.startsWith(KEY_PREFIX)) keys.push(key)
+    }
+    keys.forEach((key) => storage.removeItem(key))
+  } catch {
+    // best effort
+  }
+}
+
 /** Drops recovery snapshots (of any recipe) older than `maxAgeMs`, and unreadable ones. */
 export const pruneRecoveries = (storage: StorageLike | null, maxAgeMs: number, now: number = Date.now()) => {
   if (!storage) return

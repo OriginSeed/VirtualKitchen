@@ -53,6 +53,55 @@ export const toCartUnit = (value: unknown): UnitType => {
   return 'COUNT'
 }
 
+/**
+ * Units of the same kind convert into each other (1 KG = 1000 GRAM, 1 LITER = 1000 ML); different kinds (weight,
+ * volume, count) don't. A line's `price` is always per one of its own `unit`, so changing the unit converts the
+ * quantity and the price together and the line costs the same (the server totals price × quantity as sent).
+ */
+const UNIT_KIND: Record<UnitType, { kind: 'weight' | 'volume' | 'count'; factor: number }> = {
+  GRAM: { kind: 'weight', factor: 1 },
+  KG: { kind: 'weight', factor: 1000 },
+  ML: { kind: 'volume', factor: 1 },
+  LITER: { kind: 'volume', factor: 1000 },
+  COUNT: { kind: 'count', factor: 1 },
+}
+
+/** The units a line in `unit` can be switched to: the same kind only. */
+export const compatibleCartUnits = (unit: UnitType): UnitType[] =>
+  (Object.keys(UNIT_KIND) as UnitType[]).filter((other) => UNIT_KIND[other].kind === UNIT_KIND[unit].kind)
+
+/** The most of one item a cart line may hold, per unit — big enough for any kitchen, small enough to catch typos. */
+export const MAX_CART_QUANTITY: Record<UnitType, number> = { KG: 50, GRAM: 50_000, LITER: 50, ML: 50_000, COUNT: 99 }
+
+const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places
+
+/**
+ * A quantity the cart accepts for `unit`: whole numbers for counted items, at most 3 decimals otherwise, capped at
+ * MAX_CART_QUANTITY. Zero or less (or not a number) stays 0, which the cart treats as "remove this line".
+ */
+export const clampCartQuantity = (unit: UnitType, quantity: number): number => {
+  if (!Number.isFinite(quantity) || quantity <= 0) return 0
+  const rounded = unit === 'COUNT' ? Math.round(quantity) : round(quantity, 3)
+  return Math.min(MAX_CART_QUANTITY[unit], Math.max(unit === 'COUNT' ? 1 : 0.001, rounded))
+}
+
+/** The line in another unit of the same kind, costing the same; a unit of another kind leaves it unchanged. */
+export const convertCartLineUnit = (item: CartItem, unit: UnitType): CartItem => {
+  const from = UNIT_KIND[item.unit]
+  const to = UNIT_KIND[unit]
+  if (item.unit === unit || from.kind !== to.kind) return item
+  const ratio = from.factor / to.factor // 1 KG → 1000 GRAM: ratio 1000
+  return {
+    ...item,
+    unit,
+    quantity: clampCartQuantity(unit, item.quantity * ratio),
+    price: round(item.price / ratio, 6),
+  }
+}
+
+/** What one line costs. */
+export const cartLineTotal = (item: CartItem): number => item.price * item.quantity
+
 /** Parsed cart contents with anything malformed dropped. */
 export const normalizeCartItems = (value: unknown): CartItem[] => {
   if (!Array.isArray(value)) return []
@@ -119,6 +168,22 @@ export const clearCart = (userId: number, storage: CartStorage | null = defaultS
   announceCartChange(userId)
 }
 
+/** Removes every user's saved cart from this browser (on sign-out, so the next person doesn't see it). */
+export const clearAllCarts = (storage: (CartStorage & Pick<Storage, 'key' | 'length'>) | null = defaultStorage() as Storage | null): void => {
+  if (!storage) return
+  try {
+    const prefix = 'virtual-kitchen.cart.'
+    const keys: string[] = []
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)
+      if (key?.startsWith(prefix)) keys.push(key)
+    }
+    keys.forEach((key) => storage.removeItem(key))
+  } catch {
+    // Nothing to clear.
+  }
+}
+
 /** How many different things are in the cart (the badge counts lines, not 500 grams of flour). */
 export const cartLineCount = (items: CartItem[]): number => items.length
 
@@ -139,8 +204,15 @@ export const mergeCartLine = (items: CartItem[], line: CartItem, mode: CartMerge
 
   return items.map((item) => {
     if (item !== existing) return item
-    if (mode === 'add') return { ...item, quantity: item.quantity + line.quantity }
-    if (item.unit === line.unit) return { ...item, quantity: Math.max(item.quantity, line.quantity) }
-    return { ...item, quantity: line.quantity, unit: line.unit }
+    if (mode === 'add') return { ...item, quantity: clampCartQuantity(item.unit, item.quantity + line.quantity) || item.quantity }
+    // The same kind of unit: compare in the new line's unit, so 1 KG already in the cart covers a 500 GRAM shortage.
+    const comparable = convertCartLineUnit(item, line.unit)
+    if (comparable.unit === line.unit && comparable.quantity >= line.quantity) return item
+    // Not enough (or units that can't be compared): the needed line replaces it, with its own price per unit.
+    return { ...item, quantity: line.quantity, unit: line.unit, price: line.price }
   })
 }
+
+/** The unit a price is for: "/ kg", "/ g", "each" (shop cards and cart lines say the same). */
+const PRICE_UNIT: Record<UnitType, string> = { GRAM: '/ g', KG: '/ kg', ML: '/ ml', LITER: '/ L', COUNT: 'each' }
+export const priceUnitLabel = (unit: UnitType) => PRICE_UNIT[unit]
