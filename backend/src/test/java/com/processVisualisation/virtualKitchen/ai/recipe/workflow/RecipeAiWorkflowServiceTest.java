@@ -336,6 +336,31 @@ class RecipeAiWorkflowServiceTest {
     }
 
     @Test
+    void approvalNarratesEveryProcessAsOneBatch_soTheRunIsChargedOnce() {
+        StepNarrationService.NarrationBatch batch = mock(StepNarrationService.NarrationBatch.class);
+        List<String> ttsModelAtSubmit = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            ttsModelAtSubmit.add(AiRunModels.keyFor(AiCapability.TEXT_TO_SPEECH).orElse(null));
+            return null;
+        }).when(batch).close();
+        when(narrationService.openBatch(USER)).thenReturn(batch);
+        RecipeAiTaskSelectionDTO selection = new RecipeAiTaskSelectionDTO(List.of(PROCESS, NARRATION), false);
+        selection.setModelKeys(new LinkedHashMap<>(Map.of("TEXT_TO_SPEECH", "run-tts")));
+        service.create(USER, RECIPE, new RecipeAiWorkflowCreateRequestDTO(selection, "Boil 2 eggs"));
+        completeGeneration(true);
+
+        service.approve(USER, RECIPE, stored.getId(), 3L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(narrationService, batch);
+        order.verify(narrationService).openBatch(USER);
+        order.verify(narrationService).ensureAll(USER, RECIPE, MAIN, List.of("s1", "s2"));
+        order.verify(narrationService).ensureAll(USER, RECIPE, SUB, List.of("s3"));
+        order.verify(batch).close();
+        verify(narrationService, org.mockito.Mockito.times(1)).openBatch(USER);
+        assertEquals(List.of("run-tts"), ttsModelAtSubmit, "the batch submits while the run's models are in scope");
+    }
+
+    @Test
     void modelsPickedAtApprovalReplaceTheRunsChoices() {
         List<String> ttsModelAtStart = new ArrayList<>();
         when(narrationService.ensureAll(eq(USER), eq(RECIPE), anyLong(), anyList())).thenAnswer(inv -> {

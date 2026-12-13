@@ -446,10 +446,11 @@ public class RecipeAiWorkflowService {
                     RecipeAiWorkflow.class);
         }
         if (approved.isSelected(RecipeAiTaskType.NARRATION)) {
+            Map<Long, List<String>> stepsByProcess = new LinkedHashMap<>();
             for (ApprovedProcess process : approvedProcesses) {
-                startNarration(userId, recipeId, workflow.getId(), approved.getModelKeys(), process.getProcessId(), process.getStepIds(),
-                        overwrite);
+                stepsByProcess.put(process.getProcessId(), process.getStepIds());
             }
+            startNarration(userId, recipeId, workflow.getId(), approved.getModelKeys(), stepsByProcess, overwrite);
         }
         return toDto(approved, resolve(userId, approved), false, null);
     }
@@ -518,13 +519,17 @@ public class RecipeAiWorkflowService {
             }
             case NARRATION -> {
                 Map<String, StepNarrationResponseDTO> narrations = narrations(userId, workflow);
+                Map<Long, List<String>> failedByProcess = new LinkedHashMap<>();
                 for (ApprovedProcess process : workflow.getApprovedSnapshot().getProcesses()) {
                     List<String> failed = process.getStepIds().stream()
                             .filter(stepId -> isFailedNarration(narrations.get(stepId)))
                             .toList();
                     if (!failed.isEmpty()) {
-                        startNarration(userId, recipeId, workflow.getId(), workflow.getModelKeys(), process.getProcessId(), failed, false);
+                        failedByProcess.put(process.getProcessId(), failed);
                     }
+                }
+                if (!failedByProcess.isEmpty()) {
+                    startNarration(userId, recipeId, workflow.getId(), workflow.getModelKeys(), failedByProcess, false);
                 }
                 workflow.setStatus(RecipeAiWorkflowStatus.RUNNING_DOWNSTREAM_TASKS);
                 update.set("status", workflow.getStatus());
@@ -652,19 +657,32 @@ public class RecipeAiWorkflowService {
         }
     }
 
+    /**
+     * Starts narration for every process of the run as ONE narration run: the steps of all processes share one
+     * credit bundle (one charge per recipe when {@code speechStepsPerCharge} is 0), not one bundle per process.
+     * The batch is declared last so it closes (and submits) while the workflow id and run models are still in scope.
+     */
     private void startNarration(Long userId, Long recipeId, String workflowId, Map<String, String> modelKeys,
-                                Long processId, List<String> stepIds, boolean overwriteExisting) {
+                                Map<Long, List<String>> stepIdsByProcess, boolean overwriteExisting) {
         try (MDC.MDCCloseable ignored = MDC.putCloseable(AiAnalyticsRecorder.WORKFLOW_ID_MDC, workflowId);
-             AiRunModels.Scope models = AiRunModels.open(modelKeys)) {
-            if (overwriteExisting) {
-                narrationService.ensureAll(userId, recipeId, processId, stepIds, true);
-            } else {
-                narrationService.ensureAll(userId, recipeId, processId, stepIds);
-            }
+             AiRunModels.Scope models = AiRunModels.open(modelKeys);
+             StepNarrationService.NarrationBatch batch = narrationService.openBatch(userId)) {
+            stepIdsByProcess.forEach((processId, stepIds) -> {
+                try {
+                    if (overwriteExisting) {
+                        narrationService.ensureAll(userId, recipeId, processId, stepIds, true);
+                    } else {
+                        narrationService.ensureAll(userId, recipeId, processId, stepIds);
+                    }
+                } catch (RuntimeException e) {
+                    // The steps stay NOT_GENERATED and are reported as failed, so the user can retry them.
+                    FailureLogger.logFailure(log, "ai_workflow_narration_start_failed", e,
+                            "recipeId=" + recipeId + " processId=" + processId);
+                }
+            });
         } catch (RuntimeException e) {
-            // The steps stay NOT_GENERATED and are reported as failed, so the user can retry them.
             FailureLogger.logFailure(log, "ai_workflow_narration_start_failed", e,
-                    "recipeId=" + recipeId + " processId=" + processId);
+                    "recipeId=" + recipeId + " processes=" + stepIdsByProcess.keySet());
         }
     }
 

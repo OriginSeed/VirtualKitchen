@@ -19,6 +19,8 @@ public enum ErrorCode {
     NOT_FOUND,
     /** The resource changed or already exists. */
     CONFLICT,
+    /** The endpoint or feature was retired (410); the message says what replaced it. */
+    GONE,
     /**
      * The account exists but its email is not verified yet (sign-in, or signing up again). The client can request a
      * new code through {@code POST /api/v1/auth/email/send-otp} and verify it.
@@ -50,6 +52,7 @@ public enum ErrorCode {
             case 403 -> FORBIDDEN;
             case 404 -> NOT_FOUND;
             case 409 -> CONFLICT;
+            case 410 -> GONE;
             case 413 -> PAYLOAD_TOO_LARGE;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
             case 429 -> RATE_LIMITED;

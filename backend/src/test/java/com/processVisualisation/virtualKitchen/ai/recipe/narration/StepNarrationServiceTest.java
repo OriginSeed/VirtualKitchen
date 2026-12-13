@@ -215,6 +215,57 @@ class StepNarrationServiceTest {
                 service.list(OWNER, RECIPE_ID, PROCESS_ID).stream().map(StepNarrationResponseDTO::getStatus).toList());
     }
 
+    // --- batch billing: one narration run, one credit bundle -----------------------------------
+
+    @Test
+    void severalEnsureAllCallsInOneBatchOpenOneCreditBundleForAllTheirSteps() throws Exception {
+        com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
+                mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
+        when(bundles.open(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.empty());
+        service.setCreditBundles(bundles);
+
+        // As the AI workflow does for a recipe's MAIN and Preparation processes: one ensureAll per process.
+        try (StepNarrationService.NarrationBatch ignored = service.openBatch(OWNER)) {
+            service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, List.of(STEP_1));
+            service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, List.of(STEP_2));
+            assertEquals(0, pool.queuedCount(), "held until the batch closes");
+            org.mockito.Mockito.verifyNoInteractions(bundles);
+        }
+
+        org.mockito.Mockito.verify(bundles, org.mockito.Mockito.times(1)).open(OWNER, AiCapability.TEXT_TO_SPEECH, 2);
+        assertEquals(2, pool.queuedCount());
+        pool.runAll();
+        assertEquals(List.of("READY", "READY"),
+                service.list(OWNER, RECIPE_ID, PROCESS_ID).stream().map(StepNarrationResponseDTO::getStatus).toList());
+    }
+
+    @Test
+    void withoutABatchEachEnsureAllCallIsItsOwnRun() {
+        com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
+                mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
+        when(bundles.open(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.empty());
+        service.setCreditBundles(bundles);
+
+        service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, List.of(STEP_1));
+        service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, List.of(STEP_2));
+
+        org.mockito.Mockito.verify(bundles, org.mockito.Mockito.times(2)).open(OWNER, AiCapability.TEXT_TO_SPEECH, 1);
+    }
+
+    @Test
+    void anEmptyBatchOpensNoBundle() {
+        com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
+                mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
+        service.setCreditBundles(bundles);
+
+        try (StepNarrationService.NarrationBatch ignored = service.openBatch(OWNER)) {
+            // nothing requested
+        }
+
+        org.mockito.Mockito.verifyNoInteractions(bundles);
+        assertEquals(0, pool.queuedCount());
+    }
+
     @Test
     void sameTextReusesExistingNarrationWithoutCallingTheProvider() throws Exception {
         service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);

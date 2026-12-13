@@ -17,11 +17,13 @@ import java.util.Set;
  * stored (real node ids in place of the planner's aliases).
  * <ul>
  *   <li><b>Errors</b> make the plan unusable: no panels or too many, a panel without source steps, prompt or
- *       description, an unknown node id, a step that is in no panel and not listed as omitted, a panel that mixes
- *       preparation and main steps, preparation panels after main panels, main panels out of cooking order.</li>
+ *       description, an unknown node id, a step that is in no panel and not listed as omitted while no other step of
+ *       its process is in a panel, a panel that mixes preparation and main steps, preparation panels after main
+ *       panels, main panels out of cooking order.</li>
  *   <li><b>Link problems</b> are a {@code dependsOn} or {@code referencePanels} entry naming an unknown panel, the
- *       panel itself, or a later panel (which also rules out cycles). They are worth one more try, and can be repaired
- *       by dropping the entry.</li>
+ *       panel itself, or a later panel (which also rules out cycles), and a step that is in no panel and not listed as
+ *       omitted. They are worth one more try, and are repaired: a bad link is dropped, a forgotten step joins the
+ *       panel of the step beside it ({@link StoryboardCoverage}).</li>
  * </ul>
  * A main panel that uses a prepared component always references and depends on the panel that makes it; a missing
  * link of that kind is added without a complaint.
@@ -33,7 +35,8 @@ public final class StoryboardSpecValidator {
 
     /**
      * @param errors problems that make the plan unusable
-     * @param linkProblems invalid panel links, already dropped from {@code panels}
+     * @param linkProblems invalid panel links, already dropped from {@code panels}, and forgotten steps, already
+     *                     added to the panel of the step beside them
      * @param panels the checked panels in sequence order, with real node ids (meaningful only without errors)
      * @param omitted the steps listed as omitted, with real node ids
      */
@@ -166,10 +169,13 @@ public final class StoryboardSpecValidator {
             step.setReason(text(entry.reason()));
             omitted.add(step);
         }
-        List<String> missing = source.stepAliases().stream()
-                .filter(alias -> !covered.contains(alias) && !omittedAliases.contains(alias)).toList();
-        if (!missing.isEmpty()) {
-            errors.add("These steps are in no panel and not in omittedSteps: " + String.join(", ", missing));
+        // A step in neither joins the panel of the step beside it, so no step is left without a panel; worth one more
+        // try, like a bad link, and reported as a warning if it stays. A step with no covered step anywhere in its
+        // process (a whole process left out) has no panel to join: that plan is unusable.
+        StoryboardCoverage.Gaps gaps = StoryboardCoverage.fillGaps(panels, omitted, source, false);
+        linkProblems.addAll(gaps.repairs());
+        if (!gaps.unplaced().isEmpty()) {
+            errors.add("These steps are in no panel and not in omittedSteps: " + String.join(", ", gaps.unplaced()));
         }
 
         // Links point back to earlier panels only.
