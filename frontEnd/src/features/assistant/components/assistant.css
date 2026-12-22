@@ -551,6 +551,17 @@
   margin-top: 4px;
 }
 
+/* A recipe's chat: the reply is about another dish */
+.assistant-different-dish {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--flow-warning-border);
+  border-radius: var(--flow-radius-sm);
+  background: var(--flow-warning-soft);
+  color: var(--flow-warning);
+  font-size: 12px;
+}
+
 /* Recipe creator: the draft */
 .creator-draft {
   display: flex;

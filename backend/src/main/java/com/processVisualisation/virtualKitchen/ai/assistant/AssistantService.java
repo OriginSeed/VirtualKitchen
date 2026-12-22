@@ -28,9 +28,12 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -122,9 +125,12 @@ public class AssistantService {
         }
 
         String context;
+        String recipeName = null;
         Map<Long, RecipeCatalogDigestService.Candidate> candidates = Map.of();
         if (scope == AssistantScope.RECIPE) {
-            context = recipeContext.describe(readableRecipe(userId, key));
+            RecipeTemplate recipe = readableRecipe(userId, key);
+            recipeName = recipe.getName();
+            context = recipeContext.describe(recipe);
         } else {
             RecipeCatalogDigestService.Digest digest = catalog.digest(userId, text);
             candidates = digest.candidates();
@@ -140,7 +146,8 @@ public class AssistantService {
                 .orElseGet(() -> newThread(userId, scope, key));
         String userPrompt = scope == AssistantScope.CREATE
                 ? creatorPrompts.userPrompt(profile, cleanFocus, context, latestDraft(thread), thread.getMessages(), text)
-                : prompts.userPrompt(scope, profile, cleanFocus, context, thread.getMessages(), text);
+                : prompts.userPrompt(scope, profile, cleanFocus, context,
+                        scope == AssistantScope.RECIPE ? latestDraftMessage(thread) : null, thread.getMessages(), text);
 
         Map<Long, RecipeCatalogDigestService.Candidate> refs = candidates;
         AiRequestOutcome<AssistantThread.Message> outcome = queue.executeBounded(
@@ -158,6 +165,9 @@ public class AssistantService {
         AssistantThread.Message reply = outcome.value();
         reply.setId(UUID.randomUUID().toString());
         reply.setCreatedAt(now.plusMillis(1));
+        if (scope == AssistantScope.RECIPE && staysDifferentDish(reply, latestDraftMessage(thread), recipeName)) {
+            reply.setDifferentDish(true);
+        }
 
         thread.append(userMessage, reply);
         thread.setUpdatedAt(now);
@@ -174,7 +184,9 @@ public class AssistantService {
                 .filter(m -> m.getId().equals(messageId) && m.getRole() == AssistantThread.Role.ASSISTANT)
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("No assistant message " + messageId));
-        List<String> known = message.getSuggestions().stream().map(AssistantThread.Suggestion::id).toList();
+        List<String> known = new ArrayList<>(message.getSuggestions().stream().map(AssistantThread.Suggestion::id).toList());
+        // Another dish becomes a recipe of its own; it is never applied to this one.
+        if (message.getDraft() != null && !message.isDifferentDish()) known.add(AssistantThread.DRAFT_ID);
         List<String> applied = suggestionIds == null ? List.of()
                 : suggestionIds.stream().filter(known::contains).distinct().toList();
         if (applied.isEmpty()) throw new IllegalArgumentException("Pick at least one suggestion");
@@ -256,11 +268,37 @@ public class AssistantService {
         }
     }
 
+    /**
+     * Whether a recipe card is a changed version of the different dish before it ("Boiled egg curry" → "Chicken and
+     * boiled egg curry"), whatever the model said: its title still has every word of that dish's title. Without this,
+     * a missed "different dish" would let the card replace the open recipe's steps.
+     */
+    static boolean staysDifferentDish(AssistantThread.Message reply, AssistantThread.Message latestDraft, String recipeName) {
+        if (reply.getDraft() == null || latestDraft == null || !latestDraft.isDifferentDish()) return false;
+        Set<String> dish = titleWords(latestDraft.getDraft().title());
+        return !dish.isEmpty() && titleWords(reply.getDraft().title()).containsAll(dish)
+                && !titleWords(recipeName).containsAll(dish);
+    }
+
+    private static Set<String> titleWords(String title) {
+        Set<String> words = new HashSet<>();
+        if (title == null) return words;
+        for (String word : title.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}\\p{N}]+")) {
+            if (!word.isEmpty()) words.add(word);
+        }
+        return words;
+    }
+
     /** The draft of the latest assistant message that has one: the recipe the user is refining. */
     static AssistantThread.RecipeDraft latestDraft(AssistantThread thread) {
+        AssistantThread.Message message = latestDraftMessage(thread);
+        return message == null ? null : message.getDraft();
+    }
+
+    private static AssistantThread.Message latestDraftMessage(AssistantThread thread) {
         List<AssistantThread.Message> messages = thread.getMessages();
         for (int i = messages.size() - 1; i >= 0; i--) {
-            if (messages.get(i).getDraft() != null) return messages.get(i).getDraft();
+            if (messages.get(i).getDraft() != null) return messages.get(i);
         }
         return null;
     }

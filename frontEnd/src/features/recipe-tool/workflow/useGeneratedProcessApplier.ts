@@ -75,9 +75,9 @@ export function useGeneratedProcessApplier({ recipeId, enabled, onApplied }: Gen
 
     session.recordHistory({ focusProcessId: mainProcessId })
     generated.forEach((process) => session.addProcess(process))
-    // A refined flow is the whole recipe: a Preparation it no longer needs is removed with the rest of the old flow.
+    // The new flow is the whole recipe: a Preparation it doesn't have is removed with the rest of the old flow.
     const oldPreparation = getPreparationProcess(session.getProcesses())
-    if (refining && oldPreparation && !generated.some((process) => process.id === oldPreparation.id)) {
+    if (oldPreparation && !generated.some((process) => process.id === oldPreparation.id)) {
       session.removeProcess(oldPreparation.id)
     }
     onAppliedRef.current?.({ mainProcessId, createdMain: !existingMain })

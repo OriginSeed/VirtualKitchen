@@ -49,21 +49,26 @@ final class RecipeCreatorReplyValidator {
         message.setIdeas(ideas(output.ideas(), candidates));
 
         List<String> errors = new ArrayList<>();
-        RecipeCreatorReplyOutput.DraftOut rawDraft = output.draft() == null ? null
-                : output.draft().stream().filter(d -> d != null).findFirst().orElse(null);
-        if (rawDraft != null) {
-            AssistantThread.RecipeDraft draft = draft(rawDraft, errors);
-            if (draft != null && RecipeDraftText.render(draft).length() > InputLimits.RECIPE_TEXT) {
-                errors.add("the draft is too long: keep ingredients, steps and tips under "
-                        + InputLimits.RECIPE_TEXT + " characters in total");
-            }
-            message.setDraft(draft);
-        }
+        message.setDraft(firstDraft(output.draft(), errors));
         if (!errors.isEmpty()) return new Result(false, errors, null);
         return new Result(true, List.of(), message);
     }
 
-    private static List<AssistantThread.RecipeIdea> ideas(List<RecipeCreatorReplyOutput.IdeaOut> raw,
+    /** The first draft, checked and cleaned; null when there is none, or when it adds to {@code errors}. */
+    static AssistantThread.RecipeDraft firstDraft(List<RecipeCreatorReplyOutput.DraftOut> raw, List<String> errors) {
+        RecipeCreatorReplyOutput.DraftOut first = raw == null ? null
+                : raw.stream().filter(d -> d != null).findFirst().orElse(null);
+        if (first == null) return null;
+        AssistantThread.RecipeDraft draft = draft(first, errors);
+        if (draft != null && RecipeDraftText.render(draft).length() > InputLimits.RECIPE_TEXT) {
+            errors.add("the draft is too long: keep ingredients, steps and tips under "
+                    + InputLimits.RECIPE_TEXT + " characters in total");
+            return null;
+        }
+        return draft;
+    }
+
+    static List<AssistantThread.RecipeIdea> ideas(List<RecipeCreatorReplyOutput.IdeaOut> raw,
                                                          Map<Long, Candidate> candidates) {
         List<AssistantThread.RecipeIdea> out = new ArrayList<>();
         if (raw == null) return out;

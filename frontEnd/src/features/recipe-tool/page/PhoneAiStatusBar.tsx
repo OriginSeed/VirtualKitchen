@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { isTrackedJobActive, storyboardJobKey, workflowJobKey } from '../jobs/jobTracker'
+import { generationJobKey, isTrackedJobActive, storyboardJobKey, workflowJobKey } from '../jobs/jobTracker'
 import { useTrackedJob } from '../jobs/useJobTracker'
 import { storyboardProgressBadge } from '../model/storyboardView'
 import { workflowHeadline } from '../workflow/model/workflowView'
@@ -20,6 +20,11 @@ type PhoneAiStatusBarProps = {
 export default function PhoneAiStatusBar({ recipeId, onOpenAi, onOpenVisuals }: PhoneAiStatusBarProps) {
   const workflow = useTrackedJob(workflowJobKey(recipeId))?.job ?? null
   const storyboard = useTrackedJob(storyboardJobKey(recipeId))
+  // A whole flow being written outside AI Recipe Creation (a recipe card applied from the assistant); an AI edit
+  // shows its own progress.
+  const generation = useTrackedJob(generationJobKey(recipeId))
+  const writing = generation && isTrackedJobActive(generation) && generation.requestedMode !== 'EDIT' && generation.job.mode !== 'EDIT'
+    ? generation.job : null
   const visualsProgress = isTrackedJobActive(storyboard) && storyboard ? storyboardProgressBadge(storyboard.job) : null
 
   let tone: '' | ' is-ready' | ' is-attention' = ''
@@ -50,17 +55,19 @@ export default function PhoneAiStatusBar({ recipeId, onOpenAi, onOpenVisuals }: 
       action = { label: 'Details', onClick: onOpenAi }
       break
     default:
-      if (visualsProgress) {
+      if (writing) {
+        text = <><strong>✨ Writing your recipe… {writing.progressPercent}%</strong> You can leave this page; it carries on.</>
+      } else if (visualsProgress) {
         text = <><strong>🎞️ Drawing the step pictures… {visualsProgress}</strong></>
         action = { label: 'View', onClick: onOpenVisuals }
       }
   }
 
-  if (!text || !action) return null
+  if (!text) return null
   return (
     <div className={`phone-ai-bar${tone}`} role="status">
       <span className="phone-ai-bar-text">{text}</span>
-      <button type="button" className="vk-btn vk-btn-primary vk-btn-sm" onClick={action.onClick}>{action.label}</button>
+      {action && <button type="button" className="vk-btn vk-btn-primary vk-btn-sm" onClick={action.onClick}>{action.label}</button>}
     </div>
   )
 }
