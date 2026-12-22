@@ -18,6 +18,7 @@ import {
   initialThreadState, isAwaitingReply, latestReply, newClientMessageId, threadReducer,
 } from '../model/threadState'
 import { FOCUS_OPTIONS, STARTER_PROMPTS, profileSummary } from '../model/prompts'
+import { draftUse, showIdeaPrompt } from '../model/applyDraft'
 import { EMPTY_CREATOR_OPTIONS, preferencesRequest, type CreatorOptionsState } from '../model/creatorOptions'
 import ReplyText from './ReplyText'
 import SuggestionPicker, { type ApplyTarget } from './SuggestionPicker'
@@ -45,13 +46,17 @@ type AssistantDrawerProps = {
   onApply?: (args: {
     message: AssistantMessage; picked: AssistantSuggestion[]; note: string; target: ApplyTarget; profile: HealthProfile | null
   }) => Promise<void>
+  /** Uses a recipe card (another way to make the recipe) as the recipe's steps (RECIPE scope). */
+  onApplyDraft?: (args: { message: AssistantMessage; draft: RecipeDraft; target: ApplyTarget }) => Promise<void>
+  /** Phones review applied suggestions on the recipe page. */
+  editorUnsupported?: boolean
   /** Another AI edit is already running, so applying waits. */
   applyBusy?: boolean
   /** Opens a recipe the general assistant mentioned. */
   onOpenRecipe?: (recipeId: number) => void
   /** Switches between the kitchen assistant's modes (shown as tabs in the header). */
   tabs?: { active: KitchenAssistantMode; onChange: (mode: KitchenAssistantMode) => void }
-  /** CREATE: "Create this recipe" on a draft. */
+  /** CREATE: "Create this recipe" on a draft. RECIPE: "Create as new recipe" on a different dish. */
   onStartCreate?: (draft: RecipeDraft) => void
 }
 
@@ -68,7 +73,8 @@ const REFINE_PLACEHOLDER = 'What should change? e.g. less spicy, no onion, make 
  * recommends. The thread is saved on the server (latest 30 messages); "New chat" clears it.
  */
 export default function AssistantDrawer({
-  scope, recipe, onClose, beforeSend, onApply, applyBusy = false, onOpenRecipe, tabs, onStartCreate,
+  scope, recipe, onClose, beforeSend, onApply, onApplyDraft, editorUnsupported = false, applyBusy = false, onOpenRecipe, tabs,
+  onStartCreate,
 }: AssistantDrawerProps) {
   const recipeId = scope === 'RECIPE' ? recipe?.id ?? null : null
   const creating = scope === 'CREATE'
@@ -147,10 +153,13 @@ export default function AssistantDrawer({
     }
   }, [awaiting, beforeSend, scope, recipeId, quality, creating, options])
 
-  const develop = (idea: RecipeIdea) => void send(`Give me the full recipe and process for ${idea.title}.`, [])
+  const develop = (idea: RecipeIdea, message: AssistantMessage) =>
+    void send(showIdeaPrompt(idea.title, creating || Boolean(message.differentDish)), [])
 
-  const refine = () => {
+  const refine = (draft: RecipeDraft) => {
     setRefining(true)
+    // In a recipe's chat a bare "less spicy" would be about the open recipe, so the message names the card.
+    if (!creating && !text.trim()) setText(`Change “${draft.title}”: `)
     inputRef.current?.focus()
   }
 
@@ -195,6 +204,29 @@ export default function AssistantDrawer({
       await onApply({ message, picked, note, target, profile: profile.data })
     } finally {
       setApplying(false)
+    }
+  }
+
+  const applyDraft = async (message: AssistantMessage, draft: RecipeDraft, target: ApplyTarget) => {
+    if (!onApplyDraft) return
+    setApplying(true)
+    try {
+      await onApplyDraft({ message, draft, target })
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  /** What the message's recipe card offers: in a recipe's chat apply it, or (another dish) create a new recipe. */
+  const draftCardActions = (message: AssistantMessage) => {
+    if (scope !== 'RECIPE' || !recipe) return { onCreate: onStartCreate }
+    if (draftUse(message, recipe.access) === 'NEW_RECIPE') return { onCreate: onStartCreate, createLabel: 'Create as new recipe' }
+    const { applied } = message
+    return {
+      apply: onApplyDraft
+        ? { access: recipe.access, onApply: (draft: RecipeDraft, target: ApplyTarget) => void applyDraft(message, draft, target) }
+        : undefined,
+      appliedNote: applied ? `Applied${applied.versionNumber != null ? ` as version ${applied.versionNumber}` : ''}` : null,
     }
   }
 
@@ -274,7 +306,7 @@ export default function AssistantDrawer({
             <div className="assistant-empty-icon" aria-hidden>{creating ? '👩‍🍳' : '🥗'}</div>
             <div>
               {scope === 'RECIPE'
-                ? 'Ask anything about this recipe, or how to make it healthier for you.'
+                ? 'Ask anything about this recipe, how to make it healthier for you, or other ways to cook it.'
                 : creating
                   ? 'Tell me what you feel like cooking — a dish and a style, a mood, or what’s in your kitchen. I’ll suggest ideas or write the full process, and we can refine it together until it’s just right.'
                   : 'Ask about your recipes and the public ones: healthy picks, high-protein ideas, meal plans…'}
@@ -297,13 +329,21 @@ export default function AssistantDrawer({
         ) : (
           <div key={message.id} className={`assistant-bubble is-assistant${message.offTopic ? ' is-off-topic' : ''}`}>
             {message.offTopic && <div className="assistant-off-topic-label" aria-hidden>🍳 Recipes only</div>}
+            {message.differentDish && (
+              <div className="assistant-different-dish" role="note">
+                <strong>⚠ A different dish.</strong> This isn’t {recipe ? `“${recipe.name}”` : 'the open recipe'}, so it can’t be
+                applied here. You can create it as a new recipe.
+              </div>
+            )}
             <ReplyText text={message.text} />
             {message.ideas && message.ideas.length > 0 && (
-              <RecipeIdeaCards ideas={message.ideas} onDevelop={develop} onOpenRecipe={onOpenRecipe} disabled={awaiting} />
+              <RecipeIdeaCards ideas={message.ideas} onDevelop={(idea) => develop(idea, message)} onOpenRecipe={onOpenRecipe}
+                developLabel={creating ? undefined : message.differentDish ? 'Show recipe' : 'Show this way'} disabled={awaiting} />
             )}
             {message.draft && (
               <RecipeDraftCard draft={message.draft} latest={message.id === latestDraftId} have={options.haveIngredients}
-                onRefine={refine} onCreate={onStartCreate} disabled={awaiting} />
+                onRefine={() => message.draft && refine(message.draft)} {...draftCardActions(message)}
+                disabled={awaiting || applying || applyBusy} />
             )}
             {message.recipeRefs.length > 0 && (
               <div className="assistant-refs">
@@ -324,6 +364,7 @@ export default function AssistantDrawer({
                 message={message}
                 canApply={onApply && recipe ? recipe.access : null}
                 busy={applying || applyBusy}
+                editorUnsupported={editorUnsupported}
                 onApply={(picked, note, target) => void apply(message, picked, note, target)}
               />
             )}
@@ -387,8 +428,8 @@ export default function AssistantDrawer({
             maxLength={INPUT_LIMITS.chatMessage}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onInputKey}
-            placeholder={scope === 'RECIPE' ? 'e.g. I have high blood pressure, what should I change?'
-              : creating ? (refining ? REFINE_PLACEHOLDER : 'e.g. Paneer butter masala, restaurant style, mild — I have paneer, tomatoes, cream')
+            placeholder={refining ? REFINE_PLACEHOLDER : scope === 'RECIPE' ? 'e.g. I have high blood pressure, what should I change?'
+              : creating ? 'e.g. Paneer butter masala, restaurant style, mild — I have paneer, tomatoes, cream'
                 : 'e.g. Suggest a high-protein vegetarian dinner'}
             aria-label="Message to the recipe assistant"
             disabled={state.status !== 'ready'}

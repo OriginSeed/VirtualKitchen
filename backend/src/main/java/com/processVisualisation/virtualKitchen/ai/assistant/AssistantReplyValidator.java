@@ -13,9 +13,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Checks and cleans a model reply. Only an empty reply is an error (worth a retry); everything else is repaired:
- * suggestions outside a recipe thread are dropped, recipe references outside the recipes the model was shown are
- * dropped (so it can never link a recipe the user can't read or one it made up), and lists are capped.
+ * Checks and cleans a model reply. Errors (worth a retry): an empty reply, and in a recipe thread an unusable draft.
+ * Everything else is repaired: suggestions, ideas and drafts outside a recipe thread are dropped, recipe references
+ * outside the recipes the model was shown are dropped (so it can never link a recipe the user can't read or one it
+ * made up), and lists are capped. Suggestions edit the open recipe, so a reply about a different dish has none; an
+ * off-topic reply has only its text.
  */
 final class AssistantReplyValidator {
 
@@ -39,7 +41,23 @@ final class AssistantReplyValidator {
         message.setRole(AssistantThread.Role.ASSISTANT);
         message.setText(clip(output.reply().trim(), MAX_REPLY_LENGTH));
         if (scope == AssistantScope.RECIPE) {
-            message.setSuggestions(suggestions(output.suggestions()));
+            String topic = output.topic() == null ? "" : output.topic().trim().toUpperCase(Locale.ROOT);
+            if (AssistantReplyOutput.OFF_TOPIC.equals(topic)) {
+                message.setOffTopic(true);
+                return new Result(true, List.of(), message);
+            }
+            List<String> errors = new ArrayList<>();
+            message.setDraft(RecipeCreatorReplyValidator.firstDraft(output.draft(), errors));
+            if (!errors.isEmpty()) return new Result(false, errors, null);
+            // A whole recipe is the answer on its own: ideas or suggestions next to it would compete with it.
+            if (message.getDraft() == null) {
+                message.setIdeas(RecipeCreatorReplyValidator.ideas(output.ideas(), Map.of()));
+            }
+            if (AssistantReplyOutput.DIFFERENT_DISH.equals(topic)) {
+                message.setDifferentDish(true);
+            } else if (message.getDraft() == null && message.getIdeas().isEmpty()) {
+                message.setSuggestions(suggestions(output.suggestions()));
+            }
         } else {
             message.setRecipeRefs(recipeRefs(output.recipeRefs(), candidates));
         }

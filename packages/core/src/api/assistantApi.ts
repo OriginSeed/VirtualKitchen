@@ -73,6 +73,9 @@ export interface AssistantRecipeRef {
   reason: string | null
 }
 
+/** Stands for a message's whole recipe (`draft`) in `AssistantApplied.suggestionIds`. */
+export const APPLIED_DRAFT_ID = 'draft'
+
 export interface AssistantApplied {
   suggestionIds: string[]
   versionId: number | null
@@ -90,10 +93,12 @@ export interface AssistantMessage {
   recipeRefs: AssistantRecipeRef[]
   followUps: string[]
   applied: AssistantApplied | null
-  /** ASSISTANT, creator thread: recipe ideas. */
+  /** ASSISTANT: recipe ideas; in a recipe's thread, other ways to make it (or another dish, see differentDish). */
   ideas?: RecipeIdea[]
-  /** ASSISTANT, creator thread: the recipe after this reply, or null. */
+  /** ASSISTANT, creator and recipe threads: the whole recipe after this reply, or null. */
   draft?: RecipeDraft | null
+  /** ASSISTANT, recipe threads: the reply is about another dish, so it can only become a new recipe. */
+  differentDish?: boolean
   /** ASSISTANT: the message was not about food or cooking, and the reply declined it. */
   offTopic?: boolean
   createdAt: string

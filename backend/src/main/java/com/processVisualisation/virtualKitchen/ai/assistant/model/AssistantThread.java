@@ -19,6 +19,8 @@ import java.util.List;
 public class AssistantThread {
 
     public static final int MAX_MESSAGES = 30;
+    /** Stands for a message's {@link Message#getDraft() draft} in {@link Applied#suggestionIds()}. */
+    public static final String DRAFT_ID = "draft";
 
     @Id
     private String id;
@@ -58,10 +60,12 @@ public class AssistantThread {
         private List<String> followUps = new ArrayList<>();
         /** ASSISTANT: set once the user applied some of {@link #suggestions}. */
         private Applied applied;
-        /** ASSISTANT, creator thread only: recipe ideas that fit the request. */
+        /** ASSISTANT: recipe ideas that fit the request; in a recipe thread, other ways to make it (or another dish). */
         private List<RecipeIdea> ideas = new ArrayList<>();
-        /** ASSISTANT, creator thread only: the whole recipe as it stands after this reply (null when none). */
+        /** ASSISTANT, creator and recipe threads: the whole recipe as it stands after this reply (null when none). */
         private RecipeDraft draft;
+        /** ASSISTANT, recipe threads only: the reply is about another dish, so it can't be applied to this recipe. */
+        private boolean differentDish;
         /** ASSISTANT: true when the message was not about food or cooking and the reply declined it. */
         private boolean offTopic;
         private Instant createdAt;
@@ -92,6 +96,7 @@ public class AssistantThread {
     }
 
     /**
+     * @param suggestionIds the applied suggestions, or {@link #DRAFT_ID} for the message's whole recipe
      * @param versionId the recipe version the improvements went into (a new version, or the same one)
      */
     public record Applied(List<String> suggestionIds, Long versionId, Integer versionNumber, Instant at) {

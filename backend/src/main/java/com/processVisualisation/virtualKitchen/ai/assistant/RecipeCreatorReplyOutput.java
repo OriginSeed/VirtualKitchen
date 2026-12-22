@@ -30,19 +30,33 @@ public record RecipeCreatorReplyOutput(String reply, Boolean offTopic, List<Idea
     }
 
     public static Map<String, Object> jsonSchema() {
-        Map<String, Object> idea = object(props(
+        return object(props(
+                "reply", Map.of("type", "string"),
+                "offTopic", Map.of("type", "boolean"),
+                "ideas", Map.of("type", "array", "items", ideaSchema()),
+                "draft", Map.of("type", "array", "items", draftSchema()),
+                "followUps", Map.of("type", "array", "items", Map.of("type", "string"))));
+    }
+
+    /** One {@link IdeaOut}; also used by the recipe assistant's reply. */
+    static Map<String, Object> ideaSchema() {
+        return object(props(
                 "title", Map.of("type", "string"),
                 "summary", Map.of("type", "string"),
                 "whyItFits", Map.of("type", "string"),
                 "source", Map.of("type", "string", "enum", IDEA_SOURCES),
                 "recipeId", Map.of("type", "integer")));
+    }
+
+    /** One {@link DraftOut}; also used by the recipe assistant's reply. */
+    static Map<String, Object> draftSchema() {
         Map<String, Object> ingredient = object(props(
                 "name", Map.of("type", "string"),
                 "quantity", Map.of("type", "string"),
                 "unit", Map.of("type", "string"),
                 "note", Map.of("type", "string")));
         Map<String, Object> strings = Map.of("type", "array", "items", Map.of("type", "string"));
-        Map<String, Object> draft = object(props(
+        return object(props(
                 "title", Map.of("type", "string"),
                 "description", Map.of("type", "string"),
                 "servings", Map.of("type", "integer"),
@@ -50,12 +64,6 @@ public record RecipeCreatorReplyOutput(String reply, Boolean offTopic, List<Idea
                 "ingredients", Map.of("type", "array", "items", ingredient),
                 "steps", strings,
                 "tips", strings));
-        return object(props(
-                "reply", Map.of("type", "string"),
-                "offTopic", Map.of("type", "boolean"),
-                "ideas", Map.of("type", "array", "items", idea),
-                "draft", Map.of("type", "array", "items", draft),
-                "followUps", strings));
     }
 
     private static Map<String, Object> props(Object... keyValues) {

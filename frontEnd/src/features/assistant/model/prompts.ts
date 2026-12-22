@@ -9,6 +9,7 @@ export const STARTER_PROMPTS: Record<AssistantScope, string[]> = {
     'Plan a balanced day of meals',
   ],
   RECIPE: [
+    'What are other ways to make this?',
     'Make this recipe healthier',
     'How can I lower the calories?',
     'Adapt this to my health profile',

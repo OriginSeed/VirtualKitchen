@@ -7,7 +7,7 @@ import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
 import RecipeEditorView from '../editor/components/RecipeEditorView'
 import RecipeViewPage from '../view/components/RecipeViewPage'
-import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
+import { recipeToolPath, recipeWorkView, type RecipeToolView } from '../recipeToolRoutes'
 import { useAddToMyRecipes } from './useAddToMyRecipes'
 import EditRecipeDetailsModal, { type RecipeDetailsDraft } from './EditRecipeDetailsModal'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
@@ -75,7 +75,7 @@ export default function RecipeToolPage({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const confirm = useConfirm()
-  const { notifySuccess, notifyError } = useNotifications()
+  const { notifySuccess, notifyError, notifyInfo } = useNotifications()
   const { shareRecipe } = useShare()
   const [editingDetails, setEditingDetails] = useState(false)
   // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe
@@ -112,8 +112,8 @@ export default function RecipeToolPage({
     navigate(recipeToolPath(recipeId, 'editor'))
   }, [navigate, recipeId])
 
-  // The recipe assistant, and improvements it asked the editor to make: either here (this version) or handed over
-  // from the version they came from (a new version or a copy), which then opens straight in the editor.
+  // The recipe assistant, and improvements it asked for: either here (this version) or handed over from the version
+  // they came from (a new version or a copy). The editor runs and reviews them, or PhoneAiCreation on phones.
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [aiEditRequest, setAiEditRequest] = useState<(PendingAiEdit & { token: number }) | null>(() => {
     const handedOver = peekPendingAiEdit(recipeId)
@@ -126,10 +126,18 @@ export default function RecipeToolPage({
     const page = view === 'editor' && !editorUnsupported ? 'Edit steps' : 'Recipe'
     document.title = pageTitle(recipeName ? `${recipeName} · ${page}` : page)
   }, [recipeName, view, editorUnsupported])
-  const editThisVersion = useCallback((edit: PendingAiEdit) => {
+  const editThisVersion = useCallback((edit: PendingAiEdit): boolean => {
+    // The editor is open but hidden (its window was narrowed to phone size): its review couldn't be seen.
+    if (editorUnsupported && editorMounted) {
+      notifyInfo('Widen the window to apply this: the steps are open in the editor, which needs more room.')
+      return false
+    }
     setAiEditRequest({ ...edit, token: Date.now() })
-    navigate(recipeToolPath(recipeId, 'editor'))
-  }, [navigate, recipeId])
+    navigate(recipeToolPath(recipeId, recipeWorkView(editorUnsupported)))
+    return true
+  }, [navigate, recipeId, editorUnsupported, editorMounted, notifyInfo])
+  // A request the phone page has taken must not run again if the window widens and the editor mounts.
+  const [phoneAiEditToken, setPhoneAiEditToken] = useState<number | null>(null)
   const handleAiEditApplied = useCallback(() => {
     const source = aiEditRequest?.source
     if (!source) return
@@ -368,6 +376,9 @@ export default function RecipeToolPage({
             request={aiRequest}
             onOpenVisuals={openVisuals}
             onMainProcessChanged={handleMainProcessChanged}
+            aiEditRequest={editorUnsupported ? aiEditRequest : null}
+            onAiEditTaken={setPhoneAiEditToken}
+            onAiEditApplied={handleAiEditApplied}
           />
         )}
 
@@ -390,7 +401,7 @@ export default function RecipeToolPage({
               issueFocusRequest={issueFocusRequest}
               stepFocusRequest={stepFocusRequest}
               openAiCreationOnStart={openAiCreationOnStart}
-              aiEditRequest={aiEditRequest}
+              aiEditRequest={aiEditRequest?.token === phoneAiEditToken ? null : aiEditRequest}
               onAiEditApplied={handleAiEditApplied}
             />
           </div>

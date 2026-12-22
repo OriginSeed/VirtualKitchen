@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { RecipeDraft } from '../../../api/assistantApi'
 import { draftMeta, draftToRecipeText, ingredientLine } from '@vk/core/recipe/creator/draftToCreateRecipe'
 import { userHas } from '../model/creatorOptions'
+import type { ApplyTarget } from './SuggestionPicker'
 
 type Props = {
   draft: RecipeDraft
@@ -11,11 +12,19 @@ type Props = {
   have: string[]
   onRefine?: () => void
   onCreate?: (draft: RecipeDraft) => void
+  /** What Create says; by default "Create this recipe" (and "Create this version" on an earlier draft). */
+  createLabel?: string
+  /** In a recipe's chat: uses this card as the recipe's steps, for its owner or a reader (who gets a copy). */
+  apply?: { access: 'owner' | 'reader'; onApply: (draft: RecipeDraft, target: ApplyTarget) => void }
+  /** Set once the card was applied, e.g. "Applied as version 2". */
+  appliedNote?: string | null
   disabled?: boolean
 }
 
 /** A recipe as the creator chat has worked it out: ingredients, steps and tips, ready to refine or create. */
-export default function RecipeDraftCard({ draft, latest, have, onRefine, onCreate, disabled = false }: Props) {
+export default function RecipeDraftCard({
+  draft, latest, have, onRefine, onCreate, createLabel, apply, appliedNote = null, disabled = false,
+}: Props) {
   const [expanded, setExpanded] = useState(latest)
   // A newer draft arrived: this one folds away (and the newest one opens).
   const [wasLatest, setWasLatest] = useState(latest)
@@ -89,10 +98,30 @@ export default function RecipeDraftCard({ draft, latest, have, onRefine, onCreat
         </>
       )}
 
+      {appliedNote && <div className="assistant-applied" role="status">✓ {appliedNote}</div>}
+
       <div className="creator-draft-actions">
+        {apply?.access === 'owner' && (
+          <>
+            <button type="button" className="vk-btn vk-btn-primary" disabled={disabled} onClick={() => apply.onApply(draft, 'NEW_VERSION')}
+              title="Write these steps into a new version; this one stays as it is">
+              Apply as new version
+            </button>
+            <button type="button" className="vk-btn vk-btn-secondary" disabled={disabled} onClick={() => apply.onApply(draft, 'THIS_VERSION')}
+              title="Replace this version's steps with these; you can undo it afterwards">
+              Apply here
+            </button>
+          </>
+        )}
+        {apply?.access === 'reader' && (
+          <button type="button" className="vk-btn vk-btn-primary" disabled={disabled} onClick={() => apply.onApply(draft, 'COPY')}
+            title="Add this recipe to your kitchen and use these steps in your copy">
+            Copy to my recipes &amp; apply
+          </button>
+        )}
         {latest && onCreate && (
           <button type="button" className="vk-btn vk-btn-primary" disabled={disabled} onClick={() => onCreate(draft)}>
-            ✨ Create this recipe
+            ✨ {createLabel ?? 'Create this recipe'}
           </button>
         )}
         {latest && onRefine && (
@@ -100,11 +129,12 @@ export default function RecipeDraftCard({ draft, latest, have, onRefine, onCreat
         )}
         {!latest && onCreate && (
           <button type="button" className="vk-btn vk-btn-secondary" disabled={disabled} onClick={() => onCreate(draft)}>
-            Create this version
+            {createLabel ?? 'Create this version'}
           </button>
         )}
         <button type="button" className="assistant-chip" onClick={() => void copy()}>{copied ? 'Copied ✓' : 'Copy'}</button>
       </div>
+      {apply && <div className="assistant-hint">Applying writes the steps with AI, which uses credits like creating a recipe.</div>}
     </div>
   )
 }
