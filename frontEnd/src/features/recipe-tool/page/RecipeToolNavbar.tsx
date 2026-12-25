@@ -17,6 +17,7 @@ import RecipeSaveStatus from '../editor/components/RecipeSaveStatus'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import { readinessChip } from './readinessChip'
 import { useCookMode } from './useCookMode'
+import { useRecipeClip } from '../clip/useRecipeClip'
 import { downloadTextFile, exportRecipeFile } from '../session/recipeFile'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { useFeedback } from '../../../shared/feedback/feedbackContext'
@@ -108,6 +109,7 @@ export default function RecipeToolNavbar({
   const readinessGate = useReadinessGate(onShowIssue)
   const readiness = useRecipeReadiness()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
+  const clip = useRecipeClip(recipe.id, recipe.name)
   const isPublic = recipe.visibility === 'PUBLIC'
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
@@ -145,6 +147,7 @@ export default function RecipeToolNavbar({
   }
 
   const menuItems: ActionMenuItem[] = [
+    ...(clip.available ? [{ label: '🎬 Watch clip', onSelect: () => void clip.open() }] : []),
     ...(compact && onOrderRecipe
       ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
       : []),
@@ -314,6 +317,7 @@ export default function RecipeToolNavbar({
       )}
 
       {cookMode.element}
+      {clip.element}
     </div>
   )
 }

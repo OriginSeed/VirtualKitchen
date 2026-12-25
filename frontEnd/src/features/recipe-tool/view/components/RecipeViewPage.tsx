@@ -11,6 +11,7 @@ import { useRecipeSession } from '../../session/sessionContext'
 import { recipeToolPath } from '../../recipeToolRoutes'
 import { buildRecipePresentation } from '../model/recipeView'
 import { useCookMode } from '../../page/useCookMode'
+import { useRecipeClip } from '../../clip/useRecipeClip'
 import RecipeHero from './RecipeHero'
 import RecipeIngredientsList from './RecipeIngredientsList'
 import RecipeNutritionPanel from './RecipeNutritionPanel'
@@ -59,6 +60,7 @@ export default function RecipeViewPage({
 }: RecipeViewPageProps) {
   const session = useRecipeSession()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
+  const clip = useRecipeClip(recipe.id, recipe.name)
 
   // `session` changes identity on every process edit (its `version` bumps), which is exactly
   // when this needs re-deriving.
@@ -161,9 +163,14 @@ export default function RecipeViewPage({
               Steps
             </h2>
             {hasSteps && (
-              <button type="button" className="rp-button" onClick={() => void cookMode.open()} title="Follow the recipe one step at a time, with narration">
-                <span aria-hidden>▶</span> Cook mode
-              </button>
+              <div className="rp-section-actions">
+                <button type="button" className="rp-button" onClick={() => void clip.open()} title="Watch the whole recipe as a quick video, and save it to share">
+                  <span aria-hidden>🎬</span> Watch clip
+                </button>
+                <button type="button" className="rp-button" onClick={() => void cookMode.open()} title="Follow the recipe one step at a time, with narration">
+                  <span aria-hidden>▶</span> Cook mode
+                </button>
+              </div>
             )}
           </div>
           {hasSteps ? (
@@ -215,6 +222,7 @@ export default function RecipeViewPage({
       </div>
 
       {cookMode.element}
+      {clip.element}
     </div>
   )
 }

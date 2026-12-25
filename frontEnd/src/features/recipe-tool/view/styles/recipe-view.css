@@ -316,6 +316,12 @@
   flex-wrap: wrap;
 }
 
+.rp-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .rp-section-title {
   margin: 0;
   display: flex;
