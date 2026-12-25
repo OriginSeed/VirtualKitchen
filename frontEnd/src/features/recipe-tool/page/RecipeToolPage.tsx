@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { AssistantApi, RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
 import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
+import NutritionRefresher from '../session/NutritionRefresher'
 import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
 import RecipeEditorView from '../editor/components/RecipeEditorView'
@@ -202,6 +203,10 @@ export default function RecipeToolPage({
       : current))
   }, [])
 
+  const handleNutritionRefreshed = useCallback((derivedNutrition: DerivedNutrition | null) => {
+    setRecipe((current) => (current ? { ...current, derivedNutrition } : current))
+  }, [])
+
   const patchRecipe = useCallback((patch: Partial<RecipeDetail>) => {
     setRecipe((current) => (current ? { ...current, ...patch } : current))
   }, [])
@@ -319,6 +324,7 @@ export default function RecipeToolPage({
 
   return (
     <RecipeSessionProvider recipeId={recipeId} canEdit={isOwner}>
+      <NutritionRefresher recipeId={recipeId} derived={recipe.derivedNutrition} onRefreshed={handleNutritionRefreshed} />
       {/* `flow-canvas-container` strips .kitchen-body's ambient page padding/scroll (see
           KitchenLayout.css) so the editor's canvas can use the full available area edge-to-edge;
           the Recipe Process manages its own padding/scroll. */}

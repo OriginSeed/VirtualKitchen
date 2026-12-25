@@ -34,7 +34,7 @@ const SKIP_REASONS: Record<NutritionSkipReason, string> = {
   UNKNOWN_INGREDIENT: 'no longer in the ingredient catalog',
   NO_QUANTITY: 'no amount given',
   UNCONVERTIBLE_UNIT: "its unit can't be weighed",
-  NUTRITION_PENDING: 'nutrition still being estimated',
+  NUTRITION_PENDING: 'nutrition not estimated yet',
   NUTRITION_UNAVAILABLE: 'no nutrition data available',
 }
 
@@ -91,7 +91,7 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
       <div className="rp-empty-card">
         <span className="rp-empty-card-icon" aria-hidden>📊</span>
         {estimating
-          ? "Nutrition is being estimated from this recipe's ingredients. Check back shortly."
+          ? "Nutrition for this recipe's ingredients hasn't been estimated yet."
           : "Nutrition information hasn't been added for this recipe."}
         {isOwner && (
           <button type="button" className="rp-button" onClick={() => setEditing(true)}>Add nutrition</button>
@@ -153,7 +153,7 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
       {anyEstimated && derived && (derived.skipped.length > 0 || derived.lowConfidence.length > 0 || !derived.complete) && (
         <details className="rp-nutrition-details">
           <summary>How this was estimated</summary>
-          {!derived.complete && <p>Some ingredients' nutrition is still being estimated; these values will update.</p>}
+          {!derived.complete && <p>Some ingredients' nutrition isn't estimated yet; these values update when it is.</p>}
           {derived.skipped.length > 0 && (
             <>
               <p>Not included:</p>

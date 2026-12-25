@@ -108,6 +108,25 @@ class RecipeNutritionCalculatorTest {
         assertEquals(0, result.getPerServing().getCalories(), 0.001);
     }
 
+    @Test
+    void plainWaterCountsAsZeroWithOrWithoutAnAmount() {
+        Map<Long, Ingredient> catalog = catalog();
+        IngredientNutrition failed = new IngredientNutrition();
+        failed.setStatus(IngredientNutrition.Status.FAILED);
+        catalog.put(7L, ingredient(7, "Water", "liquids", failed));
+        catalog.put(8L, ingredient(8, "Coconut water", "liquids", null));
+        Process main = process(10, "Main", step("s1", "mix",
+                line(RICE, 100, "g"), line(7, 2, "tbsp"), line(7, null, null)));
+
+        DerivedNutrition result = calculator.calculate(List.of(main), catalog, null, NOW);
+
+        assertEquals(3, result.getCountedLines());
+        assertEquals(1d, result.getCoverage());
+        assertTrue(result.getSkipped().isEmpty());
+        assertEquals(360, result.getTotal().getCalories(), 0.001);
+        assertFalse(RecipeNutritionCalculator.isPlainWater(catalog.get(8L)), "coconut water has nutrition of its own");
+    }
+
     // --- fixtures ---
 
     private static Map<Long, Ingredient> catalog() {

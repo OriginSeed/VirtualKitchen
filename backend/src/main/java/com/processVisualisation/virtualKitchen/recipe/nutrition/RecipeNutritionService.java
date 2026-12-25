@@ -97,6 +97,7 @@ public class RecipeNutritionService {
 
         // Ingredients with values are reused as they are; the ones still without get estimated together.
         Set<Long> missing = ingredients.values().stream()
+                .filter(ingredient -> !RecipeNutritionCalculator.isPlainWater(ingredient))
                 .filter(ingredient -> ingredient.getNutrition() == null || !ingredient.getNutrition().isReady())
                 .map(Ingredient::getId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
