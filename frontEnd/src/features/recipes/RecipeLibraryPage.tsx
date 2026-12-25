@@ -82,7 +82,7 @@ export default function RecipeLibraryPage({
   // or leaving the page doesn't lose it.
   const createDraft = useDraft<CreateRecipeDraft>(draftKeys.newRecipe(), EMPTY_CREATE_RECIPE_DRAFT)
   const draft = normalizeCreateRecipeDraft(createDraft.value)
-  // The AI kitchen assistant drawer, which the create dialog's "Prefer to chat?" opens in its recipe creator.
+  // The AI kitchen assistant drawer, which the create dialog's "Ask AI to plan it" opens in its recipe creator.
   const [assistantOpen, setAssistantOpen] = useState(false)
   // "+ New recipe" from anywhere lands here with a request to open the dialog.
   const [seenCreateRequest, setSeenCreateRequest] = useState(createRequestKey)
@@ -206,20 +206,9 @@ export default function RecipeLibraryPage({
   }
 
   const createFromDraft = async () => {
-    if (!draft.title.trim()) {
-      setCreateError('Please enter a recipe name')
-      return
-    }
+    // The dialog names what is missing and only calls this once nothing is (see createRecipeProblems).
     if (draft.mode === 'import') {
-      if (!recipeFile?.doc) {
-        setCreateError(recipeFile ? 'Choose a recipe file that can be imported.' : 'Choose a recipe file to import.')
-        return
-      }
-      await handleImport(recipeFile.doc)
-      return
-    }
-    if (!draft.recipeText.trim()) {
-      setCreateError('Describe the dish and how you cook it, so AI can write its steps. Or chat with the AI assistant above.')
+      if (recipeFile?.doc) await handleImport(recipeFile.doc)
       return
     }
     try {

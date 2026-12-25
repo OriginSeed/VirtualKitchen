@@ -13,7 +13,7 @@ type Props = {
   onCreateHere?: (draft: CreateRecipeDraft) => void
   /** The page's unsaved new-recipe draft, when it holds one in state (else it is read from storage). */
   currentCreateDraft?: CreateRecipeDraft
-  /** Controlled open state, for pages that also open the drawer from elsewhere (New Recipe's "Prefer to chat?"). */
+  /** Controlled open state, for pages that also open the drawer from elsewhere (New Recipe's "Ask AI to plan it"). */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }

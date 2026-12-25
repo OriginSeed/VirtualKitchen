@@ -1,10 +1,12 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import DraftRestoredNote from '../../../shared/drafts/DraftRestoredNote'
 import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
 import { RunModelSelects } from '../../recipe-tool/workflow/components/RunModelPicker'
 import { useRunModelChoices } from '../../recipe-tool/workflow/model/runModels'
 import { runModelCapabilities } from '../../recipe-tool/workflow/model/workflowSelection'
-import type { CreateRecipeDraft, CreateRecipeExtras, CreateRecipeMode } from './createRecipeDraft'
+import {
+  createRecipeProblems, type CreateRecipeDraft, type CreateRecipeExtras, type CreateRecipeField, type CreateRecipeMode,
+} from './createRecipeDraft'
 
 /** The recipe file chosen for an import: its name and what it holds, or why it can't be used. */
 export type ChosenRecipeFile =
@@ -17,6 +19,7 @@ type CreateRecipeModalProps = {
   open: boolean
   draft: CreateRecipeDraft
   loading: boolean
+  /** Why creating it failed (the dialog itself reports missing fields). */
   error: string | null
   onChange: (update: Partial<CreateRecipeDraft>) => void
   onCreate: () => void
@@ -27,7 +30,7 @@ type CreateRecipeModalProps = {
   /** "Import from file": the file picked so far, and picking one. */
   chosenFile: ChosenRecipeFile | null
   onChooseFile: (file: File) => void
-  /** "Prefer to chat?": opens the AI kitchen assistant to create the recipe by chatting. */
+  /** "Ask AI to plan it": opens the AI kitchen assistant to create the recipe by chatting. */
   onOpenAssistant?: () => void
 }
 
@@ -41,8 +44,12 @@ const EXTRAS: Array<{ key: keyof CreateRecipeExtras; title: string; text: string
   { key: 'VISUALS', title: 'Pictures', text: 'A picture for each step' },
 ]
 
-export default function CreateRecipeModal({
-  open,
+/** Mounted per opening, so what a past attempt was missing never greets the next one. */
+export default function CreateRecipeModal({ open, ...props }: CreateRecipeModalProps) {
+  return open ? <CreateRecipeDialog {...props} /> : null
+}
+
+function CreateRecipeDialog({
   draft,
   loading,
   error,
@@ -54,27 +61,46 @@ export default function CreateRecipeModal({
   chosenFile,
   onChooseFile,
   onOpenAssistant,
-}: CreateRecipeModalProps) {
+}: Omit<CreateRecipeModalProps, 'open'>) {
   const id = useId()
   // Phones: the editor isn't available. AI still creates the steps (reviewed and approved as the Recipe Process list).
   const editorUnsupported = useRecipeEditorUnsupported()
   const qualityChoices = useRunModelChoices()
   // Escape closes the dialog wherever focus is (it may have left the dialog after a click).
   useEffect(() => {
-    if (!open) return undefined
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !loading) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, loading, onClose])
-  if (!open) {
-    return null
-  }
+  }, [loading, onClose])
+  // How many times Create was pressed with something missing; 0 keeps the form free of errors until then.
+  const [failedAttempts, setFailedAttempts] = useState(0)
 
   const { title, description, mode, recipeText, extras, quality } = draft
   const hasContent = Boolean(title.trim() || description.trim() || recipeText.trim())
   const qualityCapabilities = runModelCapabilities({ PROCESS: true, VISUALS: extras.VISUALS, NARRATION: extras.NARRATION })
+
+  // Worked out on every render, so an error goes away as soon as its field is filled.
+  const missing = createRecipeProblems(draft, chosenFile)
+  const problems = failedAttempts > 0 ? missing : []
+  const problemOf = (field: CreateRecipeField) => problems.find((problem) => problem.field === field)?.message
+  const fieldId = (field: CreateRecipeField) => `${id}-${field}-field`
+  const goToField = (field: CreateRecipeField) => {
+    const element = document.getElementById(fieldId(field))
+    element?.focus({ preventScroll: true })
+    element?.scrollIntoView({ block: 'center' })
+  }
+  const submit = () => {
+    if (loading) return
+    if (missing.length > 0) {
+      setFailedAttempts((count) => count + 1)
+      goToField(missing[0].field)
+      return
+    }
+    setFailedAttempts(0)
+    onCreate()
+  }
 
   return (
     <div
@@ -111,10 +137,7 @@ export default function CreateRecipeModal({
             {onOpenAssistant && (
               <button type="button" className="create-recipe-chat" onClick={onOpenAssistant} disabled={loading}>
                 <span aria-hidden="true">💬</span>
-                <span>
-                  <strong>Prefer to chat? Plan it with the AI assistant</strong>
-                  <small>Plan the dish together, then create it from the chat.</small>
-                </span>
+                Ask AI to plan it
               </button>
             )}
           </div>
@@ -130,11 +153,26 @@ export default function CreateRecipeModal({
           </button>
         </div>
 
+        {/* Outside the scrolling form, so it is seen wherever the form is scrolled to. The key replays its shake. */}
+        {(problems.length > 0 || error) && (
+          <div key={failedAttempts} className="create-recipe-alert" role="alert">
+            <span className="create-recipe-alert-icon" aria-hidden="true">⚠️</span>
+            {problems.length > 0 ? (
+              <span className="create-recipe-alert-text">
+                <strong>Add {problems.length === 1 ? 'this' : 'these'} to continue:</strong>
+                {problems.map((problem) => (
+                  <button key={problem.field} type="button" onClick={() => goToField(problem.field)}>{problem.label}</button>
+                ))}
+              </span>
+            ) : <span className="create-recipe-alert-text">{error}</span>}
+          </div>
+        )}
+
         <form
           className="recipe-modal-body"
           onSubmit={e => {
             e.preventDefault()
-            onCreate()
+            submit()
           }}
         >
           {draftRestored && hasContent && (
@@ -147,12 +185,16 @@ export default function CreateRecipeModal({
 
             <input
               autoFocus
+              id={fieldId('title')}
+              aria-invalid={problemOf('title') != null || undefined}
+              aria-describedby={problemOf('title') ? `${id}-title-error` : undefined}
               value={title}
               onChange={e => onChange({ title: e.target.value })}
               placeholder="e.g. Spaghetti Aglio e Olio"
               className="flow-editor-input"
               maxLength={120}
             />
+            {problemOf('title') && <span id={`${id}-title-error`} className="create-recipe-field-error">{problemOf('title')}</span>}
           </label>
 
           <label className="mt-4 block">
@@ -181,7 +223,10 @@ export default function CreateRecipeModal({
                   name={`${id}-mode`}
                   value={option.value}
                   checked={mode === option.value}
-                  onChange={() => onChange({ mode: option.value })}
+                  onChange={() => {
+                    setFailedAttempts(0) // the other way to start asks for other things
+                    onChange({ mode: option.value })
+                  }}
                 />
                 <span className="create-recipe-mode-icon" aria-hidden="true">{option.icon}</span>
                 <span>
@@ -200,12 +245,16 @@ export default function CreateRecipeModal({
                 </div>
 
                 <textarea
+                  id={fieldId('recipeText')}
+                  aria-invalid={problemOf('recipeText') != null || undefined}
+                  aria-describedby={problemOf('recipeText') ? `${id}-recipeText-error` : undefined}
                   value={recipeText}
                   onChange={e => onChange({ recipeText: e.target.value })}
                   placeholder="e.g. Classic garlic pasta for 2: spaghetti, garlic, olive oil, chilli flakes, parsley. Toast the garlic gently, toss with the pasta and some pasta water."
                   rows={4}
                   className="flow-editor-input resize-none"
                 />
+                {problemOf('recipeText') && <span id={`${id}-recipeText-error`} className="create-recipe-field-error">{problemOf('recipeText')}</span>}
                 <span className="mt-1 block text-[0.72rem] text-[var(--flow-text-muted)]">
                   Ingredients, amounts and steps all help. AI starts writing the steps as soon as you press Create.
                 </span>
@@ -263,6 +312,9 @@ export default function CreateRecipeModal({
               <div className="mb-1.5 text-xs font-bold text-[var(--flow-text)]">Recipe file</div>
               <input
                 type="file"
+                id={fieldId('file')}
+                aria-invalid={problemOf('file') != null || undefined}
+                aria-describedby={problemOf('file') ? `${id}-file-error` : undefined}
                 accept=".json,application/json"
                 aria-label="Recipe file"
                 className="flow-editor-input"
@@ -272,6 +324,7 @@ export default function CreateRecipeModal({
                   if (file) onChooseFile(file)
                 }}
               />
+              {problemOf('file') && <span id={`${id}-file-error`} className="create-recipe-field-error">{problemOf('file')}</span>}
               {chosenFile?.error && (
                 <div className="recipe-form-error" role="alert">
                   This file can’t be imported: {chosenFile.error}
@@ -292,12 +345,6 @@ export default function CreateRecipeModal({
             </div>
           )}
 
-          {error && (
-            <div className="recipe-form-error" role="alert">
-              {error}
-            </div>
-          )}
-
           {/* Lets Enter in a single-line field submit the form. */}
           <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
         </form>
@@ -314,7 +361,7 @@ export default function CreateRecipeModal({
 
           <button
             type="button"
-            onClick={onCreate}
+            onClick={submit}
             disabled={loading}
             className="recipe-primary-button"
           >

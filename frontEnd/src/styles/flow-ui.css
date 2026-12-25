@@ -999,40 +999,98 @@
   grid-column: 1 / -1;
 }
 
-/* "Prefer to chat?" — opens the AI kitchen assistant's recipe creator. */
-.create-recipe-chat {
+/* What is missing, or why creating failed: a bar under the header, outside the scrolling form. */
+.create-recipe-alert {
   display: flex;
-  width: 100%;
-  min-height: 44px;
-  align-items: center;
+  flex-shrink: 0;
+  align-items: flex-start;
   gap: 0.6rem;
-  margin-top: 0.75rem;
-  padding: 0.55rem 0.8rem;
-  border: 1px dashed var(--flow-accent);
-  border-radius: var(--flow-radius-md);
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--flow-danger-border);
+  background: var(--flow-danger-soft);
+  color: var(--flow-danger);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+/* Its words shake, not the bar, whose ends would come away from the dialog's edges. */
+.create-recipe-alert > * {
+  animation: create-recipe-alert-shake 0.45s ease-in-out;
+}
+
+.create-recipe-alert-text {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.create-recipe-alert button {
+  min-height: 28px;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
   background: transparent;
-  color: var(--flow-text);
+  color: inherit;
   font: inherit;
-  text-align: left;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.create-recipe-chat:hover,
-.create-recipe-chat:focus-visible {
+.create-recipe-alert button:hover {
+  background: var(--flow-danger-hover);
+}
+
+.create-recipe-alert button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@keyframes create-recipe-alert-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+.create-recipe-field-error {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--flow-danger);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.flow-editor-input[aria-invalid='true'] {
+  border-color: var(--flow-danger);
+  box-shadow: 0 0 0 3px var(--flow-danger-soft);
+}
+
+/* "Ask AI to plan it" — opens the AI kitchen assistant's recipe creator. */
+.create-recipe-chat {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  padding: 0.4rem 0.95rem;
+  border: 1px solid var(--flow-accent);
+  border-radius: 999px;
   background: var(--flow-accent-soft);
-  outline: none;
-}
-
-.create-recipe-chat strong {
-  display: block;
   color: var(--flow-accent-strong);
-  font-size: 0.8rem;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.create-recipe-chat small {
-  display: block;
-  color: var(--flow-text-muted);
-  font-size: 0.72rem;
+.create-recipe-chat:hover {
+  border-color: var(--flow-accent-strong);
+}
+
+.create-recipe-chat:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 2px;
 }
 
 @media (max-width: 560px) {
@@ -1099,7 +1157,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recipe-modal {
+  .recipe-modal,
+  .create-recipe-alert > * {
     animation: none;
   }
 }

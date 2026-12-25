@@ -12,7 +12,7 @@ export const readKitchenAssistantMode = (): KitchenAssistantMode => {
   }
 }
 
-/** Remembers `mode`, so the drawer opens in it next time it mounts (New Recipe's "Prefer to chat?" opens the creator). */
+/** Remembers `mode`, so the drawer opens in it next time it mounts (New Recipe's "Ask AI to plan it" opens the creator). */
 export function openKitchenAssistantIn(mode: KitchenAssistantMode) {
   try {
     window.localStorage.setItem(MODE_KEY, mode)
