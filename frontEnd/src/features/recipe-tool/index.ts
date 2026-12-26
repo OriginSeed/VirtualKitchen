@@ -19,3 +19,4 @@ export { formatCreditRange } from './workflow/model/workflowView'
 // Recipe files: what the editor's Export writes, and creating a recipe from one (Create recipe → Import from a file).
 export { parseFlowText as parseRecipeFile, summarizeFlow as summarizeRecipeFile, type FlowDoc as RecipeFile } from './model/recipeFlowFile.ts'
 export { createRecipeFromFile, describeMissingAssets } from './session/recipeFile'
+export { default as CookTimerAlerts } from './walkthrough/CookTimerAlerts'

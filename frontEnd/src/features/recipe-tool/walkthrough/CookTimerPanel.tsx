@@ -66,7 +66,7 @@ export default function CookTimerPanel({ step, steps, timers, now, onStart, onPa
                 key={timer.stepId}
                 type="button"
                 className={`cook-timer-chip${done ? ' is-done' : ''}`}
-                onClick={() => index >= 0 && onGoTo(index)}
+                onClick={() => { if (index >= 0) onGoTo(index); else if (done) onClear(timer.stepId) }}
               >
                 {done ? '⏰' : timer.endsAt == null ? '⏸' : '⏱'} {timer.label} · {done ? 'done' : formatCountdown(remainingMs(timer, now))}
               </button>
