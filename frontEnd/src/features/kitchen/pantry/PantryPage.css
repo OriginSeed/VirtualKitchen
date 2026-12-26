@@ -268,8 +268,8 @@
 @media (min-width: 1000px) {
   .pantry-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 8px;
     border: 0;
     background: none;
   }
@@ -279,6 +279,20 @@
     border-radius: var(--flow-radius-lg);
     background: var(--flow-surface);
   }
+}
+
+@media (min-width: 641px) and (min-height: 501px) {
+  .pantry-tabs { margin-bottom: 12px; }
+  .pantry-search { max-width: 760px; margin-bottom: 12px; }
+  .pantry-row { min-height: 50px; gap: 10px; padding: 5px 10px; }
+  .pantry-row .pantry-thumb { width: 36px; height: 36px; }
+  .pantry-row-name { font-size: 0.875rem; }
+}
+
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  .pantry-tab { min-height: 38px; }
+  .pantry-row .pantry-step { width: 32px; height: 32px; border-radius: 8px; }
+  .pantry-row .pantry-amount { min-height: 32px; font-size: 0.85rem; }
 }
 
 @media (max-width: 640px) {

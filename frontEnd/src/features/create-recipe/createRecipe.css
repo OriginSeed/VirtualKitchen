@@ -342,6 +342,22 @@
   .create-bottom-button { min-height: 48px; flex: 1; font-size: 15px; }
 }
 
+/* PC and tablets: name, description and the recipe itself fit on a laptop screen. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .create-header { min-height: 52px; padding-block: 6px; }
+  .create-heading h1 { font-size: 16px; }
+  .create-scroll { padding-block: 16px 24px; }
+  .create-form { gap: 14px; }
+  .create-name { font-size: 0.95rem; }
+  .create-cooking { min-height: 260px; }
+  .creating-card { margin-top: 6vh; padding: 24px; }
+}
+
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  .create-back { width: 36px; height: 36px; }
+  .create-ask { min-height: 32px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .create-form .is-filled,
   .creating-spinner,

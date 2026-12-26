@@ -76,8 +76,8 @@ never reset or expire.
 | `RATE_LIMIT_ENABLED` | `true` | Per-client request rate limits (see below). |
 | `RATE_LIMIT_TRUST_FORWARDED` | `false` | Set `true` only behind a reverse proxy or load balancer that sets `X-Forwarded-For`; otherwise every client looks like the proxy. |
 | `RESEND_BASE_URL`, `RESEND_TIMEOUT_MS` | `https://api.resend.com`, `10000` | Resend API endpoint and per-send timeout. |
-| `FRONTEND_BASE_URL` | `http://localhost:5173` | The app's public address; shared-recipe links open `FRONTEND_BASE_URL/r/{token}`. |
-| `SHARE_PUBLIC_BASE_URL` | `http://localhost:8080` | Public address serving `/s/**`, the recipe link people post (a page with social preview tags that redirects to the app). This API's address, or the frontend's domain if hosting proxies `/s/*` to this API. |
+| `FRONTEND_BASE_URL` | the first `CORS_ALLOWED_ORIGINS` address that isn't localhost, else `http://localhost:5173` | The app's public address; shared-recipe links open `FRONTEND_BASE_URL/r/{token}`. |
+| `SHARE_PUBLIC_BASE_URL` | empty: people post `FRONTEND_BASE_URL/r/{token}`, which has no preview card | Public address serving `/s/**`, the recipe link people post (a page with social preview tags that redirects to the app). This API's address, or the frontend's domain if hosting proxies `/s/*` to this API. |
 | `FEEDBACK_NOTIFY_EMAILS` | empty | Comma-separated addresses emailed about each new feedback report; empty means every ADMIN account. Sent through Resend (needs `RESEND_API_KEY` and `MAIL_FROM`). |
 | `FEEDBACK_NOTIFY_ENABLED` | `true` | Set `false` to stop the feedback emails (reports still reach the admin inbox). |
 | `JWT_EXPIRATION_MS` | `86400000` (24 h) | Access token lifetime. |

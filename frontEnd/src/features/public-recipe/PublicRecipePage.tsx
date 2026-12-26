@@ -131,7 +131,7 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
             )}
 
             {state.recipe.ingredients.length > 0 && (
-              <section className="public-recipe-card">
+              <section className="public-recipe-card is-ingredients">
                 <h2>Ingredients</h2>
                 <ul className="public-recipe-ingredients">
                   {state.recipe.ingredients.map((ingredient, index) => (
@@ -145,11 +145,15 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
               </section>
             )}
 
-            {state.recipe.preparation.length > 0 && (
-              <Steps title="Preparation" steps={state.recipe.preparation} />
-            )}
-            {state.recipe.steps.length > 0 && (
-              <Steps title={state.recipe.preparation.length > 0 ? 'Cooking' : 'Steps'} steps={state.recipe.steps} />
+            {(state.recipe.preparation.length > 0 || state.recipe.steps.length > 0) && (
+              <div className="public-recipe-method">
+                {state.recipe.preparation.length > 0 && (
+                  <Steps title="Preparation" steps={state.recipe.preparation} />
+                )}
+                {state.recipe.steps.length > 0 && (
+                  <Steps title={state.recipe.preparation.length > 0 ? 'Cooking' : 'Steps'} steps={state.recipe.steps} />
+                )}
+              </div>
             )}
 
             <section className="public-recipe-card public-recipe-cta">

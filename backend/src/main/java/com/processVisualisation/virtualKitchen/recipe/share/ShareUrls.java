@@ -3,6 +3,8 @@ package com.processVisualisation.virtualKitchen.recipe.share;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * Builds the two URLs of a share link:
  * <ul>
@@ -12,6 +14,8 @@ import org.springframework.stereotype.Component;
  *       frontend's domain and set the base URL to that domain;</li>
  *   <li>the <b>app URL</b> ({@code app.frontend.base-url} + {@code /r/{token}}), the frontend's public recipe page.</li>
  * </ul>
+ * Neither has to be set for a link that works: without the first, people post the app URL (it opens the recipe, only
+ * without a preview card); without the second, the site is the first allowed frontend origin that isn't this computer.
  */
 @Component
 public class ShareUrls {
@@ -19,17 +23,23 @@ public class ShareUrls {
     public static final String SHARE_PATH = "/s/r/";
     public static final String APP_PATH = "/r/";
 
+    private static final String LOCAL_SITE = "http://localhost:5173";
+    private static final String LOCAL_ORIGIN = "https?://(localhost|127\\.0\\.0\\.1|\\[::1])(:\\d+)?";
+
+    /** Empty when it isn't set. */
     private final String shareBaseUrl;
     private final String frontendBaseUrl;
 
-    public ShareUrls(@Value("${app.share.public-base-url:http://localhost:8080}") String shareBaseUrl,
-                     @Value("${app.frontend.base-url:http://localhost:5173}") String frontendBaseUrl) {
+    public ShareUrls(@Value("${app.share.public-base-url:}") String shareBaseUrl,
+                     @Value("${app.frontend.base-url:}") String frontendBaseUrl,
+                     @Value("${app.cors.allowed-origins:}") List<String> allowedOrigins) {
         this.shareBaseUrl = trimSlash(shareBaseUrl);
-        this.frontendBaseUrl = trimSlash(frontendBaseUrl);
+        String configured = trimSlash(frontendBaseUrl);
+        this.frontendBaseUrl = configured.isEmpty() ? siteAmong(allowedOrigins) : configured;
     }
 
     public String shareUrl(String token) {
-        return shareBaseUrl + SHARE_PATH + token;
+        return shareBaseUrl.isEmpty() ? appUrl(token) : shareBaseUrl + SHARE_PATH + token;
     }
 
     public String appUrl(String token) {
@@ -38,6 +48,15 @@ public class ShareUrls {
 
     public String frontendBaseUrl() {
         return frontendBaseUrl;
+    }
+
+    /** The deployed site: a server that allows its website to call it already knows the address. */
+    private static String siteAmong(List<String> allowedOrigins) {
+        return allowedOrigins.stream()
+                .map(ShareUrls::trimSlash)
+                .filter(origin -> !origin.isEmpty() && !origin.matches(LOCAL_ORIGIN))
+                .findFirst()
+                .orElse(LOCAL_SITE);
     }
 
     private static String trimSlash(String url) {

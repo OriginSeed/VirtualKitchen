@@ -58,3 +58,8 @@
     padding: var(--vk-page-gutter) var(--vk-page-gutter) 16px;
   }
 }
+
+/* PC and tablets: the page starts right under the bar and has air at its sides. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .kitchen-body { padding: 16px var(--vk-page-gutter) 24px; }
+}

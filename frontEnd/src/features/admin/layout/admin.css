@@ -43,3 +43,9 @@
 
   .admin-subnav-item { min-height: 40px; }
 }
+
+/* PC and tablets: less room above the tables. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .admin-subnav { margin-bottom: 0.8rem; }
+  .admin-subnav-item { padding: 0.4rem 0.8rem; font-size: 0.86rem; }
+}

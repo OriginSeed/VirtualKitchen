@@ -40,7 +40,8 @@
   text-align: center;
 }
 
-.public-recipe {
+.public-recipe,
+.public-recipe-method {
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -208,6 +209,42 @@
 .public-recipe-cta h2,
 .public-recipe-cta p {
   margin: 0;
+}
+
+/* PC and tablets: a small picture on top, and on wider screens the ingredients beside the steps. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .public-recipe-nav { min-height: 56px; padding-block: 0; }
+
+  .public-recipe-main {
+    max-width: calc(var(--vk-page-width) + 2 * var(--vk-page-gutter));
+    padding: 16px var(--vk-page-gutter) 2rem;
+  }
+
+  .public-recipe-hero { grid-template-columns: 270px minmax(0, 1fr); gap: 1.25rem; }
+  .public-recipe-image { aspect-ratio: 3 / 2; }
+  .public-recipe-heading h1 { margin: 0.1rem 0; font-size: 1.65rem; }
+  .public-recipe-description { margin-top: 0.4rem; font-size: 0.92rem; }
+  .public-recipe-actions { margin-top: 0.7rem; }
+  .public-recipe-card { padding: 0.9rem 1rem; border-radius: var(--flow-radius-lg); }
+  .public-recipe-card h2 { margin-bottom: 0.5rem; font-size: 1rem; }
+  .public-recipe-ingredients { font-size: 0.9rem; }
+  .public-recipe-steps { gap: 0.7rem; }
+  .public-recipe-step { padding-top: 0.7rem; }
+  .public-recipe-step p { font-size: 0.9rem; }
+  .public-recipe-step-image { width: 8rem; aspect-ratio: 3 / 2; }
+}
+
+@media (min-width: 901px) and (min-height: 501px) {
+  .public-recipe {
+    display: grid;
+    grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .public-recipe > * { min-width: 0; grid-column: 1 / -1; }
+  .public-recipe > .is-ingredients { grid-column: 1; }
+  .public-recipe > .is-ingredients + .public-recipe-method { grid-column: 2; }
+  .public-recipe-ingredients { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 640px) {

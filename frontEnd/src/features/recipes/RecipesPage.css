@@ -84,3 +84,14 @@
   .recipes-bar { margin: 10px 0 12px; }
   .recipes-tab { padding: 0 12px; }
 }
+
+@media (min-width: 641px) and (min-height: 501px) {
+  .recipes-page .vk-page-header { margin-bottom: 10px; }
+  .recipes-bar { margin: 10px 0 12px; }
+  .recipes-tab { padding: 0 14px; font-size: 0.8rem; }
+  .recipe-card-reason { font-size: 0.78rem; line-height: 1.15rem; }
+}
+
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  .recipes-tab { min-height: 34px; }
+}

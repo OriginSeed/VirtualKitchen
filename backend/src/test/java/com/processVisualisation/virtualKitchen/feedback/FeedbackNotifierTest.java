@@ -6,6 +6,7 @@ import com.processVisualisation.virtualKitchen.recipe.share.ShareUrls;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,7 @@ class FeedbackNotifierTest {
         when(email.send(anyString(), eq("a@example.com"), anyString(), anyString()))
                 .thenThrow(new IllegalStateException("send failed"));
         FeedbackNotifier notifier = new FeedbackNotifier(email, mail, mongo,
-                new ShareUrls("http://api", "https://app.example"), "a@example.com, b@example.com", true);
+                new ShareUrls("http://api", "https://app.example", List.of()), "a@example.com, b@example.com", true);
 
         assertThatCode(() -> notifier.send(feedback("Please add it"))).doesNotThrowAnyException();
 
@@ -61,7 +62,7 @@ class FeedbackNotifierTest {
     void doesNothingWhenTurnedOff() {
         ResendEmailClient email = mock(ResendEmailClient.class);
         FeedbackNotifier notifier = new FeedbackNotifier(email, new AppMailProperties(), mock(MongoTemplate.class),
-                new ShareUrls("http://api", "https://app.example"), "", false);
+                new ShareUrls("http://api", "https://app.example", List.of()), "", false);
 
         notifier.notifyNew(feedback("x"));
 

@@ -39,7 +39,7 @@ class RecipeShareServiceTest {
         recipes = mock(RecipeTemplateRepository.class);
         mongoTemplate = mock(MongoTemplate.class);
         service = new RecipeShareService(links, recipes, mongoTemplate,
-                new ShareUrls("https://share.example/", "https://app.example"));
+                new ShareUrls("https://share.example/", "https://app.example", List.of()));
         when(links.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 

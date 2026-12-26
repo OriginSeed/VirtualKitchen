@@ -521,6 +521,91 @@
   }
 }
 
+/* PC and tablets: small cards, five in a row on a laptop, each with one line of description. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .recipe-grid {
+    grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+    gap: var(--vk-card-gap);
+  }
+
+  .recipe-card-image,
+  .recipe-card-zoom-anchor {
+    aspect-ratio: 3 / 2;
+  }
+
+  .recipe-card-image-placeholder {
+    font-size: 2.4rem;
+  }
+
+  .recipe-card-body {
+    gap: 2px;
+    padding: 9px 11px 10px;
+  }
+
+  .recipe-card-body h3 {
+    font-size: 0.88rem;
+    line-height: 1.25rem;
+  }
+
+  .recipe-card-description {
+    font-size: 0.78rem;
+    line-height: 1.1rem;
+    -webkit-line-clamp: 1;
+  }
+
+  .recipe-card-meta {
+    padding-top: 2px;
+  }
+
+  .recipe-card-visibility {
+    top: 7px;
+    left: 7px;
+    padding: 0.1rem 0.45rem;
+  }
+
+  .recipe-card .recipe-card-actions {
+    top: 6px;
+    right: 6px;
+  }
+
+  .recipe-card-zoom-anchor .image-zoom-button {
+    bottom: 6px;
+    right: 6px;
+  }
+
+  /* "Add to my recipes" sits on the picture's lower left corner, so every card is equally high and two rows fit. */
+  .recipe-card-footer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    min-height: 0;
+    aspect-ratio: 3 / 2;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 6px 42px 6px 6px;
+    border-top: 0;
+    pointer-events: none;
+  }
+
+  .recipe-card-order-button {
+    padding: 0.2rem 0.65rem;
+    font-size: 0.72rem;
+    pointer-events: auto;
+  }
+}
+
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  .recipe-card-actions .action-menu-trigger {
+    width: 30px;
+    height: 30px;
+  }
+
+  .recipe-card-order-button {
+    min-height: 28px;
+  }
+}
+
 /* Very narrow phones: one card per row reads better than two squeezed ones. */
 @media (max-width: 339px) {
   .recipe-grid {

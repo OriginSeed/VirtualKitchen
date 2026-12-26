@@ -131,6 +131,12 @@
 
 .kitchen-home-first .vk-btn { flex-shrink: 0; }
 
+/* A row never wraps: recipes that don't fit on it are left out (KitchenHomePage gives six). Counted by type, so the
+   hidden "Loading…" text isn't taken for a tile. */
+@media (max-width: 1024px), (max-height: 500px) {
+  .kitchen-home-tiles > :nth-of-type(n + 5) { display: none; }
+}
+
 @media (max-width: 900px) {
   .kitchen-home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -146,4 +152,31 @@
   .kitchen-home-tile { border-radius: 12px; box-shadow: none; }
   .kitchen-home-tile-name { margin: 8px 10px 10px; font-size: 0.84rem; }
   .kitchen-home-first { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; border-radius: var(--flow-radius-lg); }
+}
+
+/* PC and tablets: both rows fit on a laptop screen. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .kitchen-home { gap: 20px; }
+  .kitchen-home-ask p { font-size: 0.85rem; }
+  .kitchen-home-ask h1 { margin: 0 0 10px; font-size: var(--vk-title-size); }
+  .kitchen-home-row-header { margin-bottom: 8px; }
+  .kitchen-home-row-header h2,
+  .kitchen-home-first h2 { font-size: 1rem; }
+  .kitchen-home-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--vk-card-gap); }
+  .kitchen-home-tile-image { aspect-ratio: 3 / 2; }
+  .kitchen-home-tile-loading { aspect-ratio: 6 / 5; }
+  .kitchen-home-tile-name { margin: 8px 11px 10px; font-size: 0.85rem; -webkit-line-clamp: 1; }
+  .kitchen-home-first { padding: 18px 20px; border-radius: var(--flow-radius-lg); }
+}
+
+@media (min-width: 1025px) and (min-height: 501px) {
+  .kitchen-home-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1025px) and (max-width: 1399px) {
+  .kitchen-home-tiles > :nth-of-type(n + 6) { display: none; }
+}
+
+@media (min-width: 1400px) and (min-height: 501px) {
+  .kitchen-home-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

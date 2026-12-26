@@ -18,7 +18,7 @@ interface KitchenHomePageProps {
   onOpenRecipe: (recipeId: number) => void
 }
 
-const ROW_LENGTH = 4
+const ROW_LENGTH = 6
 
 /** A titled row of a few recipes with a link to the rest. */
 function RecipeRow({ title, link, recipes, error, onRetry, onOpenRecipe }: {

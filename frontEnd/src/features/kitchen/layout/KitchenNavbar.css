@@ -599,3 +599,18 @@
     display: none;
   }
 }
+
+/* PC and tablets: a slim bar, so the page below gets the height. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .kitchen-navbar { min-height: 56px; }
+  .kitchen-logo { width: 32px; height: 32px; }
+  .navbar-nav-item { min-height: 36px; }
+  /* The line under the current page sits on the bar's lower edge. */
+  .navbar-nav-item.active::after { bottom: -10px; }
+  .profile-trigger { padding-block: 3px; }
+}
+
+@media (min-width: 1025px) and (min-height: 501px) {
+  .navbar-nav-item,
+  .navbar-new-recipe { font-size: 13px; }
+}

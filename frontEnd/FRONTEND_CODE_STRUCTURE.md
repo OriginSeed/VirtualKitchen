@@ -174,8 +174,12 @@ recipe-tool: page ──► editor / view / workflow ──► session / jobs / 
 - **Contexts:** keep the context object and its `useX` hook in a `.ts` file and the provider component in a
   `.tsx` file (React Fast Refresh needs component-only files).
 - **Types:** shared domain types go in `types/`; a type used by one feature stays in that feature.
-- **Page width:** pages fill a laptop screen: `.vk-page` (or `--vk-page-width` with `--vk-page-gutter`). Don't give a page
-  its own narrower `max-width`; use the room for a second column instead.
+- **Page width:** `.vk-page` (or `--vk-page-width` with `--vk-page-gutter`): up to 1360px of content, with 56px of air at
+  the sides of a laptop screen. Don't give a page its own narrower `max-width`; use the room for a second column instead.
+- **Density:** PC and tablets get smaller headings, controls and cards than phones, so more fits on the screen. A page
+  puts those sizes in one block at the end of its CSS file, `@media (min-width: 641px) and (min-height: 501px)`, and
+  mouse-only control heights in the same query with `and (pointer: fine)`. Phones, also held sideways, keep the base
+  rules. Shared sizes are tokens: `--vk-title-size`, `--vk-control-height`, `--vk-card-gap` (`styles/responsive.css`).
 - **Styles:** Tailwind for layout; a component's own CSS file for its look; `--flow-*` tokens for colours.
 
 ## Request flow
