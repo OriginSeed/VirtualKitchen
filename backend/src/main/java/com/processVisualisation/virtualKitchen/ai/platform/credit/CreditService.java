@@ -252,6 +252,17 @@ public class CreditService {
         return ensureAccount(userId);
     }
 
+    /** The user's account as it is, or empty when they have none yet. Unlike {@link #getOrCreateAccount}, never opens one. */
+    public Optional<UserAiCredit> findAccount(Long userId) {
+        return Optional.ofNullable(mongoTemplate.findOne(Query.query(where("_id").is(userId)), UserAiCredit.class));
+    }
+
+    /** The latest entries that changed the user's balance (a finished charge changes nothing: its hold already did). */
+    public java.util.List<AiCreditTransaction> recentBalanceChanges(Long userId, int limit) {
+        return transactionRepository.findByUserIdAndAmountNotOrderByCreatedAtDesc(
+                userId, 0, org.springframework.data.domain.PageRequest.of(0, limit));
+    }
+
     public java.util.List<AiCreditTransaction> getHistory(Long userId) {
         return transactionRepository.findByUserIdOrderByCreatedAtDesc(userId);
     }
