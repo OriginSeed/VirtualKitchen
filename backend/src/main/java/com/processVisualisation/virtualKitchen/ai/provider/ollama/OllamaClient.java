@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -114,7 +114,7 @@ public class OllamaClient implements AiClient {
                     ex
             );
 
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
 
             throw new AiTimeoutException(
                     "Ollama request timed out or could not connect",

@@ -17,6 +17,7 @@ import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAi
 import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAiWorkflowStatus;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -43,6 +44,12 @@ import java.util.Set;
  */
 @Component
 public class RecipeAiWorkflowStatusResolver {
+
+    /**
+     * How long work may be missing right after a run was created or approved before that counts as a failure: it is
+     * recorded within seconds, unless the server stopped in between. The task can then be tried again.
+     */
+    static final Duration START_GRACE = Duration.ofMinutes(2);
 
     private final RecipeAiWorkflowProperties properties;
 
@@ -85,17 +92,19 @@ public class RecipeAiWorkflowStatusResolver {
         boolean approved = workflow.getApprovedSnapshot() != null;
         boolean cancelled = workflow.getStatus() == RecipeAiWorkflowStatus.CANCELLED;
 
-        TaskDTO process = resolveProcess(workflow, in.generationJob(), approved);
+        TaskDTO process = resolveProcess(workflow, in.generationJob(), approved, in.now());
         RecipeAiWorkflowStatus gate = gateStatus(workflow, process, approved, cancelled);
 
         TaskDTO visuals;
         TaskDTO narration;
         if (approved && !cancelled) {
+            boolean starting = workflow.isDownstreamStarting()
+                    && isRecent(workflow.getApprovedSnapshot().getApprovedAt(), in.now());
             visuals = !workflow.isSelected(RecipeAiTaskType.VISUALS) ? skipped(RecipeAiTaskType.VISUALS)
-                    : workflow.isStoryboardVisuals() ? resolveStoryboardVisuals(in.storyboard())
-                    : resolveVisuals(workflow, in.visualizationJobs());
+                    : workflow.isStoryboardVisuals() ? resolveStoryboardVisuals(in.storyboard(), starting)
+                    : resolveVisuals(workflow, in.visualizationJobs(), starting);
             narration = workflow.isSelected(RecipeAiTaskType.NARRATION)
-                    ? resolveNarration(workflow, in.narrations(), in.now()) : skipped(RecipeAiTaskType.NARRATION);
+                    ? resolveNarration(workflow, in.narrations(), in.now(), starting) : skipped(RecipeAiTaskType.NARRATION);
         } else {
             visuals = notStarted(workflow, RecipeAiTaskType.VISUALS, gate);
             narration = notStarted(workflow, RecipeAiTaskType.NARRATION, gate);
@@ -109,7 +118,7 @@ public class RecipeAiWorkflowStatusResolver {
 
     // --- PROCESS -------------------------------------------------------------------------------
 
-    private TaskDTO resolveProcess(RecipeAiWorkflow workflow, RecipeProcessGenerationJob job, boolean approved) {
+    private TaskDTO resolveProcess(RecipeAiWorkflow workflow, RecipeProcessGenerationJob job, boolean approved, Instant now) {
         if (!workflow.isSelected(RecipeAiTaskType.PROCESS)) {
             return skipped(RecipeAiTaskType.PROCESS);
         }
@@ -118,9 +127,16 @@ public class RecipeAiWorkflowStatusResolver {
                 .weight(weight(RecipeAiTaskType.PROCESS));
         if (job == null || job.getStatus() == null) {
             // Approval is only possible once generation completed, so an approved workflow's process is done.
-            return approved
-                    ? task.status(RecipeAiTaskStatus.COMPLETED).progressPercent(100).build()
-                    : task.status(RecipeAiTaskStatus.PENDING).build();
+            if (approved) {
+                return task.status(RecipeAiTaskStatus.COMPLETED).progressPercent(100).build();
+            }
+            return workflow.getCreatedAt() == null || isRecent(workflow.getCreatedAt(), now)
+                    ? task.status(RecipeAiTaskStatus.PENDING).build()
+                    : task.status(RecipeAiTaskStatus.FAILED)
+                            .progressPercent(100)
+                            .errorMessage("Writing the steps was interrupted.")
+                            .retryable(workflow.getStatus() != RecipeAiWorkflowStatus.CANCELLED)
+                            .build();
         }
         RecipeProcessGenerationStage stage = job.getStage() != null ? job.getStage() : RecipeProcessGenerationStage.QUEUED;
         task.stage(stage.name());
@@ -172,7 +188,7 @@ public class RecipeAiWorkflowStatusResolver {
 
     // --- VISUALS -------------------------------------------------------------------------------
 
-    private TaskDTO resolveVisuals(RecipeAiWorkflow workflow, Map<String, VisualizationJob> jobsById) {
+    private TaskDTO resolveVisuals(RecipeAiWorkflow workflow, Map<String, VisualizationJob> jobsById, boolean starting) {
         Map<Long, Integer> approvedSteps = approvedStepCounts(workflow);
         int total = 0;
         int succeeded = 0;
@@ -213,11 +229,16 @@ public class RecipeAiWorkflowStatusResolver {
                                 .filter(Objects::nonNull).findFirst().orElse(null);
             }
         }
-        // An approved process without a job reference yet is still being started.
+        // An approved process without a job reference is still being started, or never was.
         for (Map.Entry<Long, Integer> entry : approvedSteps.entrySet()) {
             if (!covered.contains(entry.getKey()) && entry.getValue() > 0) {
                 total += entry.getValue();
-                running = true;
+                if (starting) {
+                    running = true;
+                } else {
+                    failed += entry.getValue();
+                    if (error == null) error = "Visuals were not started for one of the processes";
+                }
             }
         }
         return countedTask(RecipeAiTaskType.VISUALS, total, succeeded, failed, running, anyStarted, failed > 0 ? error : null, null);
@@ -230,7 +251,10 @@ public class RecipeAiWorkflowStatusResolver {
      * VISUALS as one storyboard: progress is the stage reached. It either completes (with its panels on the steps)
      * or fails as a whole, so a failure counts no step as made.
      */
-    private TaskDTO resolveStoryboardVisuals(RecipeStoryboard storyboard) {
+    private TaskDTO resolveStoryboardVisuals(RecipeStoryboard storyboard, boolean starting) {
+        if ((storyboard == null || storyboard.getStatus() == null) && starting) {
+            return countedTask(RecipeAiTaskType.VISUALS, STORYBOARD_STAGES, 0, 0, true, false, null, null);
+        }
         if (storyboard == null || storyboard.getStatus() == null) {
             TaskDTO notStarted = countedTask(RecipeAiTaskType.VISUALS, STORYBOARD_STAGES, 0, STORYBOARD_STAGES, false, false,
                     "Visualize could not be started", null);
@@ -251,7 +275,8 @@ public class RecipeAiWorkflowStatusResolver {
 
     // --- NARRATION -----------------------------------------------------------------------------
 
-    private TaskDTO resolveNarration(RecipeAiWorkflow workflow, Map<String, StepNarrationResponseDTO> narrations, Instant now) {
+    private TaskDTO resolveNarration(RecipeAiWorkflow workflow, Map<String, StepNarrationResponseDTO> narrations, Instant now,
+                                     boolean starting) {
         int total = 0;
         int succeeded = 0;
         int failed = 0;
@@ -266,6 +291,10 @@ public class RecipeAiWorkflowStatusResolver {
                 }
                 total++;
                 StepNarrationStatus status = parseNarrationStatus(narration.getStatus());
+                if (starting && (status == StepNarrationStatus.NOT_GENERATED || status == StepNarrationStatus.FAILED)) {
+                    running = true; // about to be claimed (a failure is from before this run)
+                    continue;
+                }
                 switch (status) {
                     // STALE: generated from the approved text; the step was edited afterwards.
                     case READY, STALE -> succeeded++;
@@ -297,6 +326,10 @@ public class RecipeAiWorkflowStatusResolver {
     }
 
     // --- shared --------------------------------------------------------------------------------
+
+    private static boolean isRecent(Instant since, Instant now) {
+        return since != null && now.isBefore(since.plus(START_GRACE));
+    }
 
     private TaskDTO countedTask(RecipeAiTaskType type, int total, int succeeded, int failed, boolean running,
                                 boolean started, String error, Instant retryAfter) {

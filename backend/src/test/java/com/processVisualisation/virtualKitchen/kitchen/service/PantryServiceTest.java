@@ -58,27 +58,37 @@ class PantryServiceTest {
 
     @Test
     void addsEachItemToTheOwnersKitchen_andCountsEquipment() {
-        service.add(kitchen, List.of(
+        service.add(kitchen, null, List.of(
                 new PantryService.NewItem(ItemType.INGREDIENT, 101L, 400, UnitType.GRAM),
                 new PantryService.NewItem(ItemType.EQUIPMENT, 5L, 2, UnitType.KG)));
 
-        ArgumentCaptor<InventoryRequestDTO> added = ArgumentCaptor.forClass(InventoryRequestDTO.class);
-        verify(inventory, times(2)).addOrUpdate(added.capture());
-        assertEquals(List.of(70L, 70L), added.getAllValues().stream().map(InventoryRequestDTO::getKitchenId).toList());
-        assertEquals(List.of(7L, 7L), added.getAllValues().stream().map(InventoryRequestDTO::getUserId).toList());
-        assertEquals(List.of(UnitType.GRAM, UnitType.COUNT), added.getAllValues().stream().map(InventoryRequestDTO::getUnit).toList());
+        ArgumentCaptor<List<InventoryRequestDTO>> added = ArgumentCaptor.captor();
+        verify(inventory).addAll(added.capture());
+        assertEquals(List.of(70L, 70L), added.getValue().stream().map(InventoryRequestDTO::getKitchenId).toList());
+        assertEquals(List.of(7L, 7L), added.getValue().stream().map(InventoryRequestDTO::getUserId).toList());
+        assertEquals(List.of(UnitType.GRAM, UnitType.COUNT), added.getValue().stream().map(InventoryRequestDTO::getUnit).toList());
+    }
+
+    @Test
+    void theSameRequestSentAgainAddsNothingMore_butAFailedOneCanBeRepeated() {
+        List<PantryService.NewItem> items = List.of(new PantryService.NewItem(ItemType.INGREDIENT, 101L, 400, UnitType.GRAM));
+        doThrow(new IllegalStateException("database away")).doNothing().when(inventory).addAll(any());
+
+        assertThrows(IllegalStateException.class, () -> service.add(kitchen, "r1", items));
+        service.add(kitchen, "r1", items);
+        service.add(kitchen, "r1", items);
+        verify(inventory, times(2)).addAll(any());
+
+        service.add(kitchen, "r2", items);
+        verify(inventory, times(3)).addAll(any());
     }
 
     @Test
     void aListWithAMistakeInItAddsNothing() {
         PantryService.NewItem item = new PantryService.NewItem(ItemType.INGREDIENT, 101L, 1, UnitType.GRAM);
         when(ingredients.findAllById(any())).thenReturn(List.of());
-        assertThrows(IllegalArgumentException.class, () -> service.add(kitchen, List.of(item)), "not in the catalog");
-
-        when(ingredients.findAllById(any())).thenReturn(List.of(new Ingredient()));
-        doThrow(new UnitConversionException("no")).when(inventory).validateAdd(any());
-        assertThrows(UnitConversionException.class, () -> service.add(kitchen, List.of(item)));
-        verify(inventory, never()).addOrUpdate(any());
+        assertThrows(IllegalArgumentException.class, () -> service.add(kitchen, null, List.of(item)), "not in the catalog");
+        verify(inventory, never()).addAll(any());
     }
 
     @Test

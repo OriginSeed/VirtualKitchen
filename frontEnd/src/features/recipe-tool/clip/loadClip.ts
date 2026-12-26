@@ -1,12 +1,10 @@
 import { StepNarrationApi } from '../../../api/narrationApi'
+import { fetchFile } from '../../../shared/fetchFile'
+import { loadSpeech } from '../walkthrough/narration/loadSpeech'
+import { NARRATION_PACE } from '../walkthrough/narration/narrationPlayer'
+import { SPEECH_SAMPLE_RATE, speedUpSpeech } from '../walkthrough/narration/speechAudio'
 import { createClipPicture, type ClipPicture } from './clipRenderer'
 import { buildClipTimeline, buildClipTrack, type ClipNarration, type ClipSlide, type ClipTimeline } from './clipTimeline'
-import { speedUpSpeech, trimSilence } from './speechAudio'
-
-/** Brisk but easy to follow; the narration is recorded at an unhurried pace. */
-export const CLIP_SPEED = 1.25
-/** Plenty for speech, and what the narrations are recorded at. */
-export const CLIP_SAMPLE_RATE = 24_000
 
 export type LoadedClip = {
   timeline: ClipTimeline
@@ -14,19 +12,6 @@ export type LoadedClip = {
   /** Every narration on one track as long as the clip; silent where there is none. */
   track: Float32Array<ArrayBuffer>
   hasNarration: boolean
-}
-
-/**
- * The page may have cached a picture it showed without asking for cross-origin use, which the browser then refuses to
- * hand over here; asking the server again settles that.
- */
-const fetchFile = async (url: string, signal: AbortSignal): Promise<Response> => {
-  const response = await fetch(url, { signal }).catch(() => {
-    signal.throwIfAborted()
-    return fetch(url, { signal, cache: 'reload' })
-  })
-  if (!response.ok) throw new Error(`Unable to load ${response.status}`)
-  return response
 }
 
 /** Everything the clip needs, loaded up front so it never stops to wait. A step whose picture or narration can't be
@@ -55,23 +40,21 @@ export async function loadClip(
   const pictures = new Map<string, ClipPicture>()
   const narrations = new Map<string, ClipNarration>()
   const audio = new Map<string, Float32Array>()
-  // Only decodes; nothing is played through it.
-  const decoder = new OfflineAudioContext(1, 1, CLIP_SAMPLE_RATE)
   await Promise.all([
     ...imageUrls.map((url) => step((async () => {
       const blob = await (await fetchFile(url, signal)).blob()
       pictures.set(url, createClipPicture(await createImageBitmap(blob)))
     })())),
     ...spoken.map((narration) => step((async () => {
-      const response = await fetchFile(narration.audioUrl as string, signal)
-      const decoded = await decoder.decodeAudioData(await response.arrayBuffer())
-      const samples = speedUpSpeech(trimSilence(decoded.getChannelData(0), CLIP_SAMPLE_RATE), CLIP_SAMPLE_RATE, CLIP_SPEED)
+      const speech = await loadSpeech(narration.audioUrl as string, narration.text ?? '', signal)
+      // The pace of Cook mode, so a recipe sounds the same in both.
+      const samples = speedUpSpeech(speech.samples, SPEECH_SAMPLE_RATE, NARRATION_PACE)
       audio.set(narration.stepId, samples)
-      narrations.set(narration.stepId, { text: narration.text ?? '', durationSeconds: samples.length / CLIP_SAMPLE_RATE })
+      narrations.set(narration.stepId, { text: speech.text, durationSeconds: samples.length / SPEECH_SAMPLE_RATE })
     })())),
   ])
   signal.throwIfAborted()
 
   const timeline = buildClipTimeline(recipeName, slides, narrations)
-  return { timeline, pictures, track: buildClipTrack(timeline, audio, CLIP_SAMPLE_RATE), hasNarration: audio.size > 0 }
+  return { timeline, pictures, track: buildClipTrack(timeline, audio, SPEECH_SAMPLE_RATE), hasNarration: audio.size > 0 }
 }

@@ -15,7 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -93,7 +93,7 @@ public class LocalTtsProvider implements TtsProvider {
                 throw new AiAuthenticationException("Local TTS authentication failed", ex);
             }
             throw new AiCommunicationException("Local TTS request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Local TTS engine timed out or could not be reached", ex);
         } catch (IllegalArgumentException ex) {
             throw new AiCommunicationException("Local TTS endpoint configuration is invalid", ex);

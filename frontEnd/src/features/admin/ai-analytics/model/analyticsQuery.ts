@@ -61,14 +61,21 @@ const PRESET_MS: Record<string, number> = {
   '90d': 90 * 24 * 3600_000,
 }
 
+/** A typed day as its first instant; null while it is not a real date (a half-typed year, say). */
+const startOfDay = (day: string): Date | null => {
+  const date = new Date(`${day}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 /** The [from, to) range a preset covers, as ISO instants; undefined bounds are open. */
 export function dateRange(filters: AnalyticsFilters, now: Date = new Date()): { from?: string; to?: string } {
   if (filters.preset === 'all') return {}
   if (filters.preset === 'custom') {
     const range: { from?: string; to?: string } = {}
-    if (filters.fromDate) range.from = new Date(`${filters.fromDate}T00:00:00Z`).toISOString()
-    if (filters.toDate) {
-      const end = new Date(`${filters.toDate}T00:00:00Z`)
+    const start = startOfDay(filters.fromDate)
+    if (start) range.from = start.toISOString()
+    const end = startOfDay(filters.toDate)
+    if (end) {
       end.setUTCDate(end.getUTCDate() + 1) // the whole end day is included
       range.to = end.toISOString()
     }
@@ -76,7 +83,7 @@ export function dateRange(filters: AnalyticsFilters, now: Date = new Date()): { 
   }
   // Anchored to the minute, so the same filters always produce the same request (and cache key).
   const anchor = Math.floor(now.getTime() / 60_000) * 60_000
-  return { from: new Date(anchor - PRESET_MS[filters.preset]).toISOString() }
+  return { from: new Date(anchor - (PRESET_MS[filters.preset] ?? PRESET_MS['30d'])).toISOString() }
 }
 
 const isNumber = (value: string) => value.trim() !== '' && !Number.isNaN(Number(value))

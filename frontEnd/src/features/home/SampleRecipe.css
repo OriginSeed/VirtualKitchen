@@ -2,9 +2,7 @@
 
 .sample-recipe {
   display: grid;
-  max-width: 920px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-  margin: 0 auto;
   overflow: hidden;
   border: 1px solid var(--flow-border);
   border-radius: var(--flow-radius-xl);

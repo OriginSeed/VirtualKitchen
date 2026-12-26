@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { RecipeJobsApi, RecipeProcessGenerationApi, RecipeProcessVisualizationApi, RecipeStoryboardApi } from '../../../api'
+import { httpStatusOf, RecipeJobsApi, RecipeProcessGenerationApi, RecipeProcessVisualizationApi, RecipeStoryboardApi } from '../../../api'
 import { RecipeAiWorkflowApi } from '../../../api/recipeAiWorkflowApi'
 import type {
   ProcessGenerationMode,
@@ -34,6 +34,8 @@ const MAX_POLL_BACKOFF_MS = 30000
 const CONNECTION_LOST_AFTER = 3
 /** Consecutive failed polls (~10 minutes with backoff) before giving up on a job. */
 const GIVE_UP_AFTER = 25
+/** Pauses before asking again for the running jobs when that failed. */
+const DISCOVER_RETRY_MS = [5_000, 20_000, 60_000]
 
 export type GenerationJobKey = `gen:${number}`
 export type VisualsJobKey = `viz:${number}`
@@ -123,6 +125,8 @@ export class JobTracker {
   /** Whether the page is hidden: polls slow down to HIDDEN_POLL_INTERVAL_MS until it is visible again. */
   private hidden = isDocumentHidden()
   private notifier: JobNotifier = { success: () => {}, error: () => {}, info: () => {} }
+  /** Recipes deleted since the page was loaded: an answer still on its way must not bring their jobs back. */
+  private deletedRecipes = new Set<number>()
 
   /**
    * Called on `visibilitychange`. Going hidden only stretches the polls already scheduled from now on; becoming
@@ -289,12 +293,24 @@ export class JobTracker {
     }
   }
 
-  /** Re-attaches to the caller's running jobs for a recipe — call when the recipe tool opens. */
-  async discover(recipeId: number) {
+  /**
+   * Re-attaches to the caller's running jobs for a recipe — call when the recipe tool opens, or comes back into view.
+   * Asked again by itself (`attempt`) when the server can't be reached.
+   */
+  async discover(recipeId: number, attempt = 0): Promise<void> {
+    const userId = this.userId
     try {
       const active = await RecipeJobsApi.getActive(recipeId)
+      if (this.userId !== userId || this.deletedRecipes.has(recipeId)) return
+      const generationKey = generationJobKey(recipeId)
+      const knownGeneration = this.jobs.get(generationKey)
       if (active.generation) {
-        this.track(generationJobKey(recipeId), { kind: 'generation', recipeId, job: active.generation, connectionLost: false, pollError: null })
+        const requestedMode = knownGeneration?.kind === 'generation' && knownGeneration.job.jobId === active.generation.jobId
+          ? knownGeneration.requestedMode : undefined
+        this.track(generationKey, { kind: 'generation', recipeId, job: active.generation, connectionLost: false, pollError: null, requestedMode })
+      } else if (knownGeneration?.kind === 'generation' && knownGeneration.job.status === 'COMPLETED') {
+        // Its result has been used, on another device say: it must not be offered or loaded here any more.
+        this.dismiss(generationKey)
       }
       for (const job of active.visualizations) {
         this.track(visualsJobKey(job.processId), { kind: 'visuals', recipeId, processId: job.processId, job, connectionLost: false, pollError: null })
@@ -304,19 +320,39 @@ export class JobTracker {
         this.track(storyboardJobKey(recipeId), { kind: 'storyboard', recipeId, job: active.storyboard, connectionLost: false, pollError: null })
       }
     } catch (error) {
-      // Not fatal: the tool still works; it just can't show jobs started before this page load.
+      // Not fatal: the tool still works; it just can't show jobs started before this page load yet.
       console.error('Unable to load this recipe\'s running jobs:', error)
+      const status = httpStatusOf(error)
+      if ((status === undefined || status >= 500) && attempt < DISCOVER_RETRY_MS.length) {
+        window.setTimeout(() => {
+          if (this.userId === userId && !this.deletedRecipes.has(recipeId)) void this.discover(recipeId, attempt + 1)
+        }, DISCOVER_RETRY_MS[attempt])
+      }
     }
+  }
+
+  /** A recipe was deleted: nothing about it is worth showing or asking for any more. */
+  forgetRecipe(recipeId: number) {
+    this.deletedRecipes.add(recipeId)
+    let changed = false
+    for (const [key, tracked] of [...this.jobs]) {
+      if (tracked.recipeId !== recipeId) continue
+      this.stopPolling(key)
+      this.jobs.delete(key)
+      changed = true
+    }
+    if (changed) this.emit()
   }
 
   /**
    * Finds the user's running recipes again after a reload (or a sign-in), so every page can show them. Someone else's
    * jobs from before are forgotten.
    */
-  async attach(userId: number) {
+  async attach(userId: number, attempt = 0): Promise<void> {
     if (this.userId !== userId) {
       this.pause()
       this.jobs.clear()
+      this.deletedRecipes.clear()
       this.userId = userId
       this.emit()
     }
@@ -327,6 +363,11 @@ export class JobTracker {
     } catch (error) {
       // Not fatal: opening a recipe still finds its own jobs.
       console.error('Unable to load your running AI work:', error)
+      if (attempt < DISCOVER_RETRY_MS.length) {
+        window.setTimeout(() => {
+          if (this.userId === userId) void this.attach(userId, attempt + 1)
+        }, DISCOVER_RETRY_MS[attempt])
+      }
     }
   }
 
@@ -412,6 +453,12 @@ export class JobTracker {
       }
     } catch (error) {
       if (controller.signal.aborted) return
+      const status = httpStatusOf(error)
+      if (status === 403 || status === 404) {
+        // The run or its recipe is gone (deleted on another device, say): asking again won't bring it back.
+        this.dismiss(key)
+        return
+      }
       const failures = (this.failures.get(key) ?? 0) + 1
       this.failures.set(key, failures)
       if (failures >= GIVE_UP_AFTER) {

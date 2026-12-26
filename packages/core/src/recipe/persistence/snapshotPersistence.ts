@@ -16,18 +16,31 @@
  *    only ones this session knows it persisted, and never a MAIN (the backend refuses that; MAIN
  *    creation is idempotent, so a later redo simply gets the same MAIN back).
  * A snapshot identical to the last persisted one (and with nothing to create/delete) is skipped.
+ *
+ * An answer can get lost although the server did the work. Every update therefore carries an id of its own plus the
+ * ids of earlier ones that were never answered, so the server can tell the client's own save from someone else's; and
+ * after an unanswered create, the process it may have made is looked for before another is created.
  */
 
 import type { Process, ProcessBatchUpdateItem, ProcessCreateRequest, ProcessType } from '../../types/process'
+import { withoutStepPicture } from '../model/stepPicture.ts'
 
 export type ProcessNodesRemapper = (nodes: Process['nodes'], idMap: Map<number, number>) => Process['nodes']
 
 export type PersistenceApi = {
   createMainProcess: () => Promise<Process>
   createProcess: (request: ProcessCreateRequest) => Promise<Process>
-  updateAll: (items: ProcessBatchUpdateItem[], baseRevision: number) => Promise<{ revision: number }>
+  updateAll: (items: ProcessBatchUpdateItem[], baseRevision: number, save: SaveIdentity) => Promise<{ revision: number }>
   deleteProcess: (processId: number) => Promise<void>
+  /** Every process the backend has; asked only after a create that got no answer. */
+  listProcesses: () => Promise<Process[]>
 }
+
+/** Names one save, and the earlier ones of this session whose answer never came. */
+export type SaveIdentity = { saveId: string; unconfirmedSaveIds: string[] }
+
+/** More unanswered saves in a row than this are not worth remembering. */
+const MAX_UNCONFIRMED = 20
 
 /** What this session knows the backend currently holds. Owned by the session, updated in place by `persistSnapshot`. */
 export type PersistedState = {
@@ -37,6 +50,10 @@ export type PersistedState = {
   revision: number
   /** `fingerprint` of the last snapshot the backend confirmed, null when unknown. */
   fingerprint: string | null
+  /** Saves sent since the last confirmed one, which may or may not have arrived. */
+  unconfirmedSaveIds: string[]
+  /** The last create got no answer: the backend may hold a process this session doesn't know. */
+  createUnanswered: boolean
 }
 
 export const toBatchItems = (processes: Process[]): ProcessBatchUpdateItem[] =>
@@ -62,13 +79,25 @@ const canonicalJson = (value: unknown) => JSON.stringify(value, (_key, field: un
   return sorted
 })
 
-/** Fingerprint of exactly what a save sends — equal fingerprints mean nothing to save. */
-export const fingerprint = (processes: Process[]) => canonicalJson(toBatchItems(processes))
+/**
+ * Fingerprint of what there is to save — equal fingerprints mean nothing to save. The view (pan and zoom) and the step
+ * pictures go along with a save but are no reason for one: looking around is not an edit, and the pictures of saved
+ * steps are the server's.
+ */
+export const fingerprint = (processes: Process[]) => canonicalJson(processes.map((process) => ({
+  processId: process.id,
+  name: process.name,
+  description: process.description,
+  nodes: process.nodes.map((node) => (node.data ? { ...node, data: withoutStepPicture(node.data) } : node)),
+  edges: process.edges,
+})))
 
 export const createPersistedState = (processes: Process[], revision: number): PersistedState => ({
   processes: new Map(processes.map((process) => [process.id, process.type])),
   revision,
   fingerprint: fingerprint(processes),
+  unconfirmedSaveIds: [],
+  createUnanswered: false,
 })
 
 /** Swaps process ids (and every STEP's Action On references to them) through `idMap`; untouched processes keep their identity. */
@@ -83,6 +112,23 @@ export const remapProcessIds = (processes: Process[], idMap: Map<number, number>
 
 export type PersistResult = { skipped: boolean }
 
+const createOnBackend = async (process: Process, state: PersistedState, api: PersistenceApi): Promise<Process> => {
+  // MAIN creation is idempotent: asked again, it returns the MAIN there is.
+  if (process.type === 'MAIN') return api.createMainProcess()
+  if (state.createUnanswered) {
+    const existing = (await api.listProcesses()).find((candidate) => !state.processes.has(candidate.id)
+      && candidate.type === process.type && candidate.name === process.name && candidate.nodes.length === 0)
+    state.createUnanswered = false
+    if (existing) return existing
+  }
+  try {
+    return await api.createProcess({ type: process.type, name: process.name, description: process.description })
+  } catch (error) {
+    state.createUnanswered = true
+    throw error
+  }
+}
+
 export async function persistSnapshot(
   snapshot: Process[],
   state: PersistedState,
@@ -93,9 +139,7 @@ export async function persistSnapshot(
   const idMap = new Map<number, number>()
   for (const process of snapshot) {
     if (state.processes.has(process.id)) continue
-    const created = process.type === 'MAIN'
-      ? await api.createMainProcess()
-      : await api.createProcess({ type: process.type, name: process.name, description: process.description })
+    const created = await createOnBackend(process, state, api)
     state.processes.set(created.id, created.type)
     const single = new Map([[process.id, created.id]])
     idMap.set(process.id, created.id)
@@ -113,13 +157,17 @@ export async function persistSnapshot(
   }
 
   const items = toBatchItems(resolved)
-  const nextFingerprint = canonicalJson(items)
+  const nextFingerprint = fingerprint(resolved)
   if (idMap.size === 0 && toDelete.length === 0 && nextFingerprint === state.fingerprint) {
     return { skipped: true }
   }
 
   if (items.length > 0 && nextFingerprint !== state.fingerprint) {
-    const { revision } = await api.updateAll(items, state.revision)
+    const saveId = crypto.randomUUID()
+    const unconfirmedSaveIds = [...state.unconfirmedSaveIds]
+    state.unconfirmedSaveIds = [...unconfirmedSaveIds, saveId].slice(-MAX_UNCONFIRMED)
+    const { revision } = await api.updateAll(items, state.revision, { saveId, unconfirmedSaveIds })
+    state.unconfirmedSaveIds = []
     state.revision = revision
     state.fingerprint = nextFingerprint
   }

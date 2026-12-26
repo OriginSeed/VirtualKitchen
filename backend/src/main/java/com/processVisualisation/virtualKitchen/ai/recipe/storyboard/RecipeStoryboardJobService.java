@@ -137,6 +137,14 @@ public class RecipeStoryboardJobService {
         this.imageStorageClient = imageStorageClient;
     }
 
+    private StoryboardStepFixRepository stepFixRepository;
+
+    /** Step image fixes running for a recipe; optional so tests can leave it out. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStepFixRepository(StoryboardStepFixRepository stepFixRepository) {
+        this.stepFixRepository = stepFixRepository;
+    }
+
     /**
      * Starts a Visualize run in the given {@link StoryboardMode}. REPLACE plans, prompts and draws again and replaces
      * the covered steps' images. FILL reuses the latest storyboard when it still matches the recipe (no AI call: its
@@ -178,6 +186,10 @@ public class RecipeStoryboardJobService {
                 EnumSet.of(VisualizationJobStatus.QUEUED, VisualizationJobStatus.IN_PROGRESS)).isEmpty()) {
             throw RecipeStoryboardException.conflict(
                     "Step visuals are being generated for this recipe. Try again once they are finished.");
+        }
+        if (stepFixRepository != null && stepFixRepository.existsByRecipeIdAndActiveKeyNotNull(recipeId)) {
+            throw RecipeStoryboardException.conflict(
+                    "One of this recipe's pictures is being fixed. Try again once it is finished.");
         }
 
         StoryboardSource source = loadSource(recipe);
@@ -236,10 +248,10 @@ public class RecipeStoryboardJobService {
     }
 
     /**
-     * Carries the plan (and the image prompt) of a failed attempt on the same recipe over to a new one, so only the
-     * stages that did not succeed are run again.
+     * Carries the plan, the image prompt and the drawn image of a failed attempt on the same recipe over to a new
+     * one, so only the stages that did not succeed are run (and paid) again.
      */
-    private static void continueFrom(RecipeStoryboard storyboard, RecipeStoryboard previous, StoryboardSource source) {
+    private void continueFrom(RecipeStoryboard storyboard, RecipeStoryboard previous, StoryboardSource source) {
         if (previous == null || previous.getStatus() != StoryboardStatus.FAILED
                 || !Objects.equals(previous.getSourceHash(), storyboard.getSourceHash())
                 || previous.getPanels() == null || previous.getPanels().isEmpty() || previous.getLayout() == null
@@ -249,10 +261,14 @@ public class RecipeStoryboardJobService {
         storyboard.setTitle(previous.getTitle());
         storyboard.setDishContext(previous.getDishContext());
         storyboard.setPanels(previous.getPanels());
-        storyboard.getPanels().forEach(panel -> {
-            panel.setImageUrl(null);
-            panel.setCrop(null);
-        });
+        if (StringUtils.hasText(previous.getImageUrl()) && imageStorageClient != null) {
+            copyImage(storyboard, previous);
+        } else {
+            storyboard.getPanels().forEach(panel -> {
+                panel.setImageUrl(null);
+                panel.setCrop(null);
+            });
+        }
         storyboard.setOmittedSteps(previous.getOmittedSteps());
         storyboard.setLayout(previous.getLayout());
         storyboard.setWarnings(previous.getWarnings() == null ? new ArrayList<>() : new ArrayList<>(previous.getWarnings()));
@@ -288,13 +304,17 @@ public class RecipeStoryboardJobService {
         storyboard.setWarnings(new ArrayList<>());
         storyboard.setTextModelKey(completed.getTextModelKey());
         storyboard.setMasterPrompt(completed.getMasterPrompt());
-        storyboard.setImageUrl(completed.getImageUrl());
-        storyboard.setImageWidth(completed.getImageWidth());
-        storyboard.setImageHeight(completed.getImageHeight());
-        storyboard.setImageModelKey(completed.getImageModelKey());
-        storyboard.setImageModelTier(completed.getImageModelTier());
-        storyboard.setUsedFallback(completed.isUsedFallback());
+        copyImage(storyboard, completed);
         storyboard.setStage(StoryboardStage.CROP);
+    }
+
+    private static void copyImage(RecipeStoryboard storyboard, RecipeStoryboard from) {
+        storyboard.setImageUrl(from.getImageUrl());
+        storyboard.setImageWidth(from.getImageWidth());
+        storyboard.setImageHeight(from.getImageHeight());
+        storyboard.setImageModelKey(from.getImageModelKey());
+        storyboard.setImageModelTier(from.getImageModelTier());
+        storyboard.setUsedFallback(from.isUsedFallback());
     }
 
     /** The status of a storyboard generation the caller started for this recipe. */
@@ -303,6 +323,11 @@ public class RecipeStoryboardJobService {
                 .filter(found -> Objects.equals(found.getUserId(), userId) && Objects.equals(found.getRecipeId(), recipeId))
                 // A storyboard of another user or recipe is reported exactly like a missing one.
                 .orElseThrow(() -> new NoSuchElementException("Storyboard not found: " + storyboardId));
+        return toDto(storyboard, false, true, false);
+    }
+
+    /** {@link #getJobStatus} for a storyboard that is already loaded, as its owner sees it. */
+    public static RecipeStoryboardResponseDTO statusOf(RecipeStoryboard storyboard) {
         return toDto(storyboard, false, true, false);
     }
 
@@ -351,10 +376,7 @@ public class RecipeStoryboardJobService {
         processes.removeIf(process -> process.getType() != ProcessType.SUBPROCESS && recipe.getMainProcessId() != null
                 && !recipe.getMainProcessId().equals(process.getId()));
         processes.sort(Comparator.comparing(Process::getId, Comparator.nullsLast(Comparator.naturalOrder())));
-        List<ProcessStepPreparation> prepared = processes.stream()
-                .map(process -> visualizationService.prepareStepContexts(process.getId()))
-                .toList();
-        return StoryboardRecipeSerializer.serialize(recipe.getName(), prepared);
+        return StoryboardRecipeSerializer.serialize(recipe.getName(), visualizationService.prepareStepContexts(processes));
     }
 
     static String activeKey(Long recipeId) {
@@ -415,7 +437,7 @@ public class RecipeStoryboardJobService {
             }
 
             byte[] imageData = null;
-            if (storyboard.getReusedFrom() == null) {
+            if (!StringUtils.hasText(storyboard.getImageUrl())) {
                 stage = StoryboardStage.IMAGE;
                 enter(id, stage);
                 imageData = generateImage(storyboard).data();
@@ -460,7 +482,10 @@ public class RecipeStoryboardJobService {
         ImageGenerationClient.ImageGenerationSettings requested = new ImageGenerationClient.ImageGenerationSettings(
                 properties.getImageWidth(), properties.getImageHeight(), null);
         AiArtifactSpec<ImageGenerationClient.GeneratedImage> artifactSpec = AiArtifactSpec.of(
-                AiArtifactKeyBuilder.build(AiCapability.TEXT_TO_IMAGE, IMAGE_CORRELATION_TYPE, id, masterPrompt,
+                // Keyed by the recipe as it is, not by this attempt: an image an earlier attempt paid for and could
+                // not store is used by the next one.
+                AiArtifactKeyBuilder.build(AiCapability.TEXT_TO_IMAGE, IMAGE_CORRELATION_TYPE,
+                        "recipe-" + storyboard.getRecipeId() + "-" + storyboard.getSourceHash(), masterPrompt,
                         "image:" + requested.width() + "x" + requested.height()),
                 generatedImageCodec, StoryboardImageArtifactConsumer.CONSUMER_ID);
         AiRequestOutcome<ImageGenerationClient.GeneratedImage> outcome = queueService.executeInline(
@@ -487,21 +512,27 @@ public class RecipeStoryboardJobService {
         storyboard.setImageModelKey(selection.model().getKey());
         storyboard.setImageModelTier(selection.model().getTier() == null ? null : selection.model().getTier().name());
         storyboard.setUsedFallback(selection.usedFallback());
+        // An image from an earlier attempt was recorded on that attempt.
+        update(id, new Update()
+                .set("imageUrl", imageUrl)
+                .set("imageModelKey", storyboard.getImageModelKey())
+                .set("imageModelTier", storyboard.getImageModelTier())
+                .set("usedFallback", storyboard.isUsedFallback()));
         return outcome.value();
     }
 
     /**
      * Cuts the image into panels (when it is new, or a reused storyboard has panels without an image) and puts them
      * on the steps. A storyboard whose image cannot be cut is still a storyboard: it keeps its combined image, gets a
-     * warning, and no step is changed. A cut that fails halfway leaves no panel image behind.
+     * warning, and no step is changed. When only some panels could be stored, their steps get them and the next FILL
+     * run stores the others, without drawing again.
      *
-     * @param imageData the newly drawn image, or null on a FILL run that reuses an earlier storyboard
+     * @param imageData the newly drawn image, or null when an earlier run's image is reused
      */
     private void cutAndAttach(RecipeStoryboard storyboard, StoryboardSource source, byte[] imageData) {
         Update update = new Update();
         boolean needsCut = imageData != null
                 || storyboard.getPanels().stream().anyMatch(panel -> !StringUtils.hasText(panel.getImageUrl()));
-        boolean cut = !needsCut;
         if (needsCut) {
             try {
                 byte[] data = imageData != null ? imageData : readBack(storyboard.getImageUrl());
@@ -509,16 +540,15 @@ public class RecipeStoryboardJobService {
                 storyboard.setImageWidth(size[0]);
                 storyboard.setImageHeight(size[1]);
                 update.set("imageWidth", size[0]).set("imageHeight", size[1]);
-                cut = true;
+                if (storyboard.getPanels().stream().anyMatch(panel -> !StringUtils.hasText(panel.getImageUrl()))) {
+                    storyboard.getWarnings().add("Some pictures could not be stored, so their steps were not given one.");
+                }
             } catch (Exception e) {
                 FailureLogger.logFailure(log, "storyboard_panels_cut_failed", e, "storyboardId=" + storyboard.getId());
-                storyboard.getPanels().forEach(panel -> {
-                    panel.setImageUrl(null);
-                    panel.setCrop(null);
-                });
                 storyboard.getWarnings().add("The storyboard could not be cut into panel images, so the steps were not given one.");
             }
         }
+        boolean cut = storyboard.getPanels().stream().anyMatch(panel -> StringUtils.hasText(panel.getImageUrl()));
         // A plan carried over from an earlier run may not cover a step of the recipe as it is now: give every such
         // step the panel beside it (or list it as omitted), so no step is silently left without a panel.
         if (storyboard.getOmittedSteps() == null) storyboard.setOmittedSteps(new ArrayList<>());
@@ -544,18 +574,23 @@ public class RecipeStoryboardJobService {
         return imageStorageClient.download(imageUrl).data();
     }
 
+    /** Records the stage about to run; a job that was ended meanwhile stops here, before it spends anything more. */
     private void enter(String storyboardId, StoryboardStage stage) {
-        update(storyboardId, new Update().set("stage", stage));
+        if (!update(storyboardId, new Update().set("stage", stage))) {
+            throw new IllegalStateException("This run was ended before it finished. Please try again.");
+        }
     }
 
     /**
      * Every write touches {@code updatedAt}: that is what tells a live job from an abandoned one. Writes apply only
      * while the job is still QUEUED or IN_PROGRESS, so a job the stale-job reconciler already failed is never revived.
+     *
+     * @return false when the job is no longer running, and nothing was written
      */
-    private void update(String storyboardId, Update update) {
-        mongoTemplate.updateFirst(query(where("_id").is(storyboardId)
+    private boolean update(String storyboardId, Update update) {
+        return mongoTemplate.updateFirst(query(where("_id").is(storyboardId)
                         .and("status").in(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS)),
-                update.set("updatedAt", Instant.now()), RecipeStoryboard.class);
+                update.set("updatedAt", Instant.now()), RecipeStoryboard.class).getMatchedCount() > 0;
     }
 
     /** Moves the job from QUEUED to IN_PROGRESS; false when it is no longer queued (e.g. failed as stale). */

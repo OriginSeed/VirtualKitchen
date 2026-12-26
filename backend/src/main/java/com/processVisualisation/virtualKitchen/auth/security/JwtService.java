@@ -92,6 +92,12 @@ public class JwtService {
         return Long.valueOf(parseClaims(token).getSubject());
     }
 
+    /** When the given token was issued (whole seconds). */
+    public Instant extractIssuedAt(String token) {
+        Date issuedAt = parseClaims(token).getIssuedAt();
+        return issuedAt == null ? null : issuedAt.toInstant();
+    }
+
     /**
      * Extracts the user type claim from the given token.
      *

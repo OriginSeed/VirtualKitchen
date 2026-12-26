@@ -4,6 +4,7 @@ import com.processVisualisation.virtualKitchen.auth.model.DeliveryAddress;
 import com.processVisualisation.virtualKitchen.auth.model.User;
 import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.auth.security.CurrentUser;
+import com.processVisualisation.virtualKitchen.auth.service.UserUpdates;
 import com.processVisualisation.virtualKitchen.common.web.ApiResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -20,9 +21,11 @@ import java.util.NoSuchElementException;
 public class DeliveryAddressController {
 
     private final UserRepository userRepository;
+    private final UserUpdates userUpdates;
 
-    public DeliveryAddressController(UserRepository userRepository) {
+    public DeliveryAddressController(UserRepository userRepository, UserUpdates userUpdates) {
         this.userRepository = userRepository;
+        this.userUpdates = userUpdates;
     }
 
     @GetMapping
@@ -32,10 +35,7 @@ public class DeliveryAddressController {
 
     @PutMapping
     public ApiResponse<DeliveryAddress> put(@RequestBody DeliveryAddress address) {
-        User user = currentUser();
-        user.setDeliveryAddress(address);
-        user.setUpdatedAt(LocalDateTime.now());
-        return build(userRepository.save(user).getDeliveryAddress(), "saved");
+        return build(userUpdates.changeDeliveryAddress(CurrentUser.requireUserId(), address).getDeliveryAddress(), "saved");
     }
 
     private User currentUser() {

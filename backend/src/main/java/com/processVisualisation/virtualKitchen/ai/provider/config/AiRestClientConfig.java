@@ -108,20 +108,23 @@ public class AiRestClientConfig {
         return createRestClient(properties.getUrl(), properties.getTimeoutMs());
     }
 
+    /** Reaching a server takes well under a second: a host that is down is given up on long before a slow answer is. */
+    private static final int MAX_CONNECT_TIMEOUT_MS = 8_000;
+
     // Helper method to eliminate duplicate timeout and builder logic
     /**
-     * Creates a {@link RestClient} for the given base URL with a shared
-     * connect and read timeout.
+     * Creates a {@link RestClient} for the given base URL with the given read timeout
+     * and a short connect timeout.
      *
      * @param baseUrl the base URL the client will send requests to
-     * @param configuredTimeout the connect/read timeout in milliseconds (at least 1)
+     * @param configuredTimeout the read timeout in milliseconds (at least 1)
      * @return a configured {@link RestClient} instance
      */
     private RestClient createRestClient(String baseUrl, long configuredTimeout) {
         int timeout = Math.toIntExact(Math.max(1L, configuredTimeout));
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofMillis(timeout));
+        requestFactory.setConnectTimeout(Duration.ofMillis(Math.min(timeout, MAX_CONNECT_TIMEOUT_MS)));
         requestFactory.setReadTimeout(Duration.ofMillis(timeout));
 
         return RestClient.builder()

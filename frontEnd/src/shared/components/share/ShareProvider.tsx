@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ShareApi, httpStatusOf } from '../../../api'
 import { errorMessage } from '../../errors'
 import { useNotifications } from '../notifications/notificationContext'
@@ -14,11 +14,19 @@ export function ShareProvider({ children }: { children: ReactNode }) {
   const { notifyError } = useNotifications()
   const [open, setOpen] = useState<ShareLinkInput | null>(null)
 
-  const shareLink = useCallback((input: ShareLinkInput) => setOpen(input), [])
+  /** Counts what was asked to be shared: only the last one may open the dialog when its link arrives. */
+  const asked = useRef(0)
+
+  const shareLink = useCallback((input: ShareLinkInput) => {
+    asked.current += 1
+    setOpen(input)
+  }, [])
 
   const shareRecipe = useCallback(async (input: ShareRecipeInput) => {
+    const request = ++asked.current
     try {
       const link = await ShareApi.getShareLink(input.id)
+      if (request !== asked.current) return
       setOpen({
         url: link.shareUrl,
         title: input.name,

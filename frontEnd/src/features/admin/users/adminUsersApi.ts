@@ -26,7 +26,10 @@ export const AdminUsersApi = {
   search: (text: string, page: number, size: number) =>
     apiPost<{ items: AdminUser[]; total: number }>(`${BASE}/search`, { text, page, size }),
   get: (userId: number) => apiGet<AdminUserDetails>(`${BASE}/${userId}`),
-  /** Positive gives credits, negative takes them; the backend refuses to push a balance below zero. */
-  changeCredits: (userId: number, amount: number) =>
-    apiPost<{ availableBalance: number }>(`${BASE}/${userId}/ai-credits/grant`, { amount }),
+  /**
+   * Positive gives credits, negative takes them; the backend refuses to push a balance below zero. Sent again with the
+   * same `requestId` (after an answer got lost), the change is made only once.
+   */
+  changeCredits: (userId: number, amount: number, requestId: string) =>
+    apiPost<{ availableBalance: number }>(`${BASE}/${userId}/ai-credits/grant`, { amount, requestId }),
 }

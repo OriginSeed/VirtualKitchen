@@ -101,7 +101,8 @@ class RecipeAssetImportServiceTest {
         });
 
         service = new RecipeAssetImportService(recipes, processes, assets, visualization, imageStorage, narrationStore,
-                narrationCopier, new NarrationScriptBuilder(new NarrationProperties()));
+                narrationCopier, new NarrationScriptBuilder(new NarrationProperties()),
+                new com.processVisualisation.virtualKitchen.common.concurrent.ThreadPoolTaskPool(1, "test-recipe-files"));
     }
 
     @Test

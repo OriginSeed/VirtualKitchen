@@ -32,6 +32,8 @@ export interface LoginRequest {
 
 export interface ResetPasswordRequest {
   email: string
+  /** Handed out by `verifyPasswordResetOtp`: only whoever entered the code may set the password. */
+  resetToken: string
   newPassword: string
   confirmNewPassword: string
 }
@@ -76,8 +78,9 @@ export const AuthenticationApi = {
     await apiPost(API.auth.sendEmailOtp, { email })
   },
 
-  async verifyEmailOtp(email: string, otp: string): Promise<AuthResponse> {
-    return apiPost<AuthResponse>(API.auth.verifyEmailOtp, { email, otp })
+  /** `password`: the one typed when signing up. It becomes the account's, whoever created the account before. */
+  async verifyEmailOtp(email: string, otp: string, password?: string): Promise<AuthResponse> {
+    return apiPost<AuthResponse>(API.auth.verifyEmailOtp, { email, otp, password })
   },
 
   async sendLoginOtp(email: string): Promise<void> {
@@ -92,8 +95,8 @@ export const AuthenticationApi = {
     await apiPost(API.auth.forgotPassword, { email })
   },
 
-  async verifyPasswordResetOtp(email: string, otp: string): Promise<void> {
-    await apiPost(API.auth.verifyPasswordResetOtp, { email, otp })
+  async verifyPasswordResetOtp(email: string, otp: string): Promise<{ resetToken: string }> {
+    return apiPost<{ resetToken: string }>(API.auth.verifyPasswordResetOtp, { email, otp })
   },
 
   async resetPassword(data: ResetPasswordRequest): Promise<void> {

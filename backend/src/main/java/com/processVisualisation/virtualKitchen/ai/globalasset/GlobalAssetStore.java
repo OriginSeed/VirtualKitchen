@@ -85,13 +85,17 @@ public class GlobalAssetStore {
         return insertFirstClaim(resource, assetKey, token, requestedBy, leaseUntil);
     }
 
-    /** Moves a claimed asset to GENERATING with its prompt, but only while {@code token} still owns it. */
-    public boolean markGenerating(String assetKey, String token, String imagePrompt) {
+    /**
+     * Moves a claimed asset to GENERATING with its prompt, but only while {@code token} still owns it. The lease starts
+     * again: the time spent waiting in the queue mustn't count against the drawing.
+     */
+    public boolean markGenerating(String assetKey, String token, String imagePrompt, Instant leaseUntil) {
         return mongoTemplate.updateFirst(
                 query(where("visualizationKey").is(assetKey).and("generationToken").is(token)),
                 new Update()
                         .set("generationStatus", GlobalAssetStatus.GENERATING)
                         .set("imagePrompt", imagePrompt)
+                        .set("leaseUntil", leaseUntil)
                         .set("updatedAt", LocalDateTime.now()),
                 VisualizationAsset.class).getModifiedCount() > 0;
     }

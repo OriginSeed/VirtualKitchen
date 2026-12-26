@@ -120,7 +120,8 @@ describe('recipe file: export', () => {
   it('reads image links from either node shape', () => {
     assert.deepEqual(imageLinksOf([{ id: 3, nodes: [
       { id: 'a', data: { imageUrl: ' https://x/a.png ' } },
-      { id: 'b', data: { visualization: { imageUrl: 'https://x/b.png' }, imageUrl: 'https://x/old.png' } },
+      // The server wrote the flat picture after the editor had nested the one before.
+      { id: 'b', data: { visualization: { imageUrl: 'https://x/old.png' }, imageUrl: 'https://x/b.png' } },
       { id: 'c', data: { visualization: { status: 'not_generated' } } },
       { id: 'd' },
     ] }]), [

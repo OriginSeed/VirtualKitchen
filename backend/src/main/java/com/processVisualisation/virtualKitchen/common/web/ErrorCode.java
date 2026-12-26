@@ -31,6 +31,8 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE,
     /** Too many requests from this user or address; retry after the {@code Retry-After} header. */
     RATE_LIMITED,
+    /** Something the server depends on (the database) can't be reached right now; try again shortly. */
+    SERVICE_UNAVAILABLE,
     /** The AI job queue is full; try again shortly. */
     AI_BUSY,
     /** An AI provider failed or timed out; the provider's own error text is logged, never sent. */
@@ -56,6 +58,7 @@ public enum ErrorCode {
             case 413 -> PAYLOAD_TOO_LARGE;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
             case 429 -> RATE_LIMITED;
+            case 503 -> SERVICE_UNAVAILABLE;
             default -> status.is4xxClientError() ? BAD_REQUEST : INTERNAL;
         };
     }

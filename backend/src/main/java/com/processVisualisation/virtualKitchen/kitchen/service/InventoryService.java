@@ -17,6 +17,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.BulkOperationException;
+import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -24,7 +26,10 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +51,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 public class InventoryService {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryService.class);
+
+    /** MongoDB's code for a unique index refusing a write. */
+    private static final int DUPLICATE_KEY = 11000;
 
     @Autowired
     private InventoryRepository repo;
@@ -122,6 +130,93 @@ public class InventoryService {
                 inv.getId(), inv.getKitchenId() != null ? inv.getKitchenId() : dto.getKitchenId(), inv.getUserId(),
                 inv.getItemType(), inv.getItemId(), dto.getUnit() != null && inv.getUnit() != null && dto.getUnit() != inv.getUnit());
         return mapper.toDTO(updated != null ? updated : inv);
+    }
+
+    /**
+     * Adds several items to one kitchen, reading and writing once instead of once per item. An item that is already
+     * there, or is listed twice, gets the amounts added up. Nothing is stored when one of the amounts can't be
+     * converted into its row's unit.
+     *
+     * @param items all for the same user and kitchen
+     * @throws com.processVisualisation.virtualKitchen.store.units.UnitConversionException when an amount can't be added
+     */
+    public void addAll(List<InventoryRequestDTO> items) {
+        if (items.isEmpty()) return;
+        Map<String, Inventory> rows = rowsFor(items);
+        Map<Long, Double> added = new LinkedHashMap<>();
+        List<Inventory> fresh = new ArrayList<>();
+        for (InventoryRequestDTO item : items) {
+            Inventory row = rows.get(keyOf(item.getItemType(), item.getItemId()));
+            if (row == null) {
+                row = mapper.toEntity(item);
+                rows.put(keyOf(item.getItemType(), item.getItemId()), row);
+                fresh.add(row);
+            } else if (row.getId() == null) {
+                row.setQuantity(row.getQuantity() + quantityInRowUnit(item, row));
+            } else {
+                added.merge(row.getId(), quantityInRowUnit(item, row), Double::sum);
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Long kitchenId = items.get(0).getKitchenId();
+        BulkOperations writes = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, Inventory.class);
+        added.forEach((id, amount) -> writes.updateOne(Query.query(where("_id").is(id)),
+                new Update().inc("quantity", amount).set("lastUpdated", now).set("kitchenId", kitchenId)));
+        if (!fresh.isEmpty()) {
+            long id = seq.generateSequences(Inventory.SEQUENCE_NAME, fresh.size());
+            for (Inventory row : fresh) {
+                row.setId(id++);
+                row.setLastUpdated(now);
+                writes.insert(row);
+            }
+        }
+        try {
+            writes.execute();
+        } catch (DuplicateKeyException | BulkOperationException partly) {
+            if (partly instanceof BulkOperationException bulk
+                    && bulk.getErrors().stream().anyMatch(error -> error.getCode() != DUPLICATE_KEY)) {
+                throw partly;
+            }
+            // Another server created the same row in between; everything else is stored. Add to the row that is there.
+            fresh.stream()
+                    .filter(row -> !mongoTemplate.exists(Query.query(where("_id").is(row.getId())), Inventory.class))
+                    .forEach(row -> addOrUpdate(requestOf(row)));
+        }
+        log.info("event=inventory_items_added kitchenId={} updated={} created={}", kitchenId, added.size(), fresh.size());
+    }
+
+    /** The rows the items would be added to, as {@link #findExisting} picks them. */
+    private Map<String, Inventory> rowsFor(List<InventoryRequestDTO> items) {
+        Map<String, Inventory> rows = new HashMap<>();
+        oldestFirst(repo.findByKitchenId(items.get(0).getKitchenId()))
+                .forEach(row -> rows.putIfAbsent(keyOf(row.getItemType(), row.getItemId()), row));
+        if (items.stream().anyMatch(item -> !rows.containsKey(keyOf(item.getItemType(), item.getItemId())))) {
+            // Rows from before items belonged to a kitchen.
+            oldestFirst(repo.findByUserId(items.get(0).getUserId())).stream()
+                    .filter(row -> row.getKitchenId() == null)
+                    .forEach(row -> rows.putIfAbsent(keyOf(row.getItemType(), row.getItemId()), row));
+        }
+        return rows;
+    }
+
+    private static List<Inventory> oldestFirst(List<Inventory> rows) {
+        return rows.stream().sorted(Comparator.comparing(Inventory::getId)).toList();
+    }
+
+    private static String keyOf(ItemType type, Long itemId) {
+        return type + ":" + itemId;
+    }
+
+    private static InventoryRequestDTO requestOf(Inventory row) {
+        InventoryRequestDTO request = new InventoryRequestDTO();
+        request.setUserId(row.getUserId());
+        request.setKitchenId(row.getKitchenId());
+        request.setItemType(row.getItemType());
+        request.setItemId(row.getItemId());
+        request.setQuantity(row.getQuantity());
+        request.setUnit(row.getUnit());
+        return request;
     }
 
     /**

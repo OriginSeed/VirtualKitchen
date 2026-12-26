@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import SearchableSelect from '../../../../shared/components/SearchableSelect'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
+import { ErrorState } from '../../../../shared/components/page'
 import { errorMessage } from '../../../../shared/errors'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import {
@@ -298,7 +299,7 @@ export default function QualityLevelsCard() {
         Users pick Low, Medium or High per capability. Each level runs its active model, then its fallbacks in order,
         and costs the credits set here.
       </small>
-      {quality.error && <div className="aia-alert aia-alert--bad" role="alert">{quality.error}</div>}
+      {quality.error && <ErrorState compact message={quality.error} onRetry={quality.reload} />}
       {quality.loading && !view && <div className="aia-loading">Loading…</div>}
       {warnings.length > 0 && (
         <div className="aia-alert qlc-warnings" role="status">

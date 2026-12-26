@@ -239,6 +239,7 @@ export default function RecipeProcessCanvas(props: RecipeProcessCanvasProps) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: 'var(--flow-text-muted)' }}>
         <div>{session.loadError ?? 'This process could not be loaded.'}</div>
+        <button type="button" className="vk-btn vk-btn-primary vk-btn-sm" onClick={session.retryLoad}>Try again</button>
         {props.onBack && (
           <button onClick={props.onBack} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--flow-border)', background: 'var(--flow-surface)', cursor: 'pointer' }}>
             ← Back

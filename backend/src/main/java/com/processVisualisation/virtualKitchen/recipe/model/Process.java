@@ -51,6 +51,13 @@ public class Process {
 
     private ProcessViewport viewport;
 
+    /**
+     * Counts the pictures written onto the steps outside the editor (null: none yet). A save of the steps only goes
+     * through while it is unchanged since the process was read, so it can't overwrite a picture that arrived in
+     * between. Internal: never sent to clients.
+     */
+    private Long picturesVersion;
+
     @CreatedDate
     private LocalDateTime createdAt;
 

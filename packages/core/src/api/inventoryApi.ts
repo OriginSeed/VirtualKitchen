@@ -52,13 +52,17 @@ export const PantryApi = {
     return apiGet<InventoryItem[]>(API.inventory.byKitchenId(kitchenId))
   },
 
-  /** Adds items in one go; one that is already there gets the new amount on top. */
-  add(kitchenId: number, items: NewPantryItem[]): Promise<InventoryItem[]> {
-    return apiPost<InventoryItem[]>(API.pantry.items(kitchenId), { items })
+  /**
+   * Adds items in one go; one that is already there gets the new amount on top. Tried again with the same `requestId`,
+   * because the answer never arrived, they aren't added twice.
+   */
+  add(kitchenId: number, items: NewPantryItem[], requestId: string): Promise<InventoryItem[]> {
+    return apiPost<InventoryItem[]>(API.pantry.items(kitchenId), { items, requestId })
   },
 
-  setAmount(kitchenId: number, inventoryId: number, quantity: number, unit: UnitType): Promise<InventoryItem[]> {
-    return apiPut<InventoryItem[]>(API.pantry.item(kitchenId, inventoryId), { quantity, unit })
+  /** `keepalive` lets the change go out while the page closes. */
+  setAmount(kitchenId: number, inventoryId: number, quantity: number, unit: UnitType, keepalive = false): Promise<InventoryItem[]> {
+    return apiPut<InventoryItem[]>(API.pantry.item(kitchenId, inventoryId), { quantity, unit }, { keepalive })
   },
 
   remove(kitchenId: number, inventoryId: number): Promise<InventoryItem[]> {

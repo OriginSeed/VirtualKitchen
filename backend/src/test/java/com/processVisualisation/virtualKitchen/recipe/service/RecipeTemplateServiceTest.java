@@ -21,6 +21,7 @@ import com.processVisualisation.virtualKitchen.recipe.model.Visibility;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import com.processVisualisation.virtualKitchen.recipe.validation.ProcessValidationException;
 import com.processVisualisation.virtualKitchen.store.units.UnitType;
+import com.processVisualisation.virtualKitchen.recipe.nutrition.RecipeNutritionInputsChangedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -70,6 +71,7 @@ class RecipeTemplateServiceTest {
 
     private final Map<Long, RecipeTemplate> recipeStore = new HashMap<>();
 
+    private RecipeTemplateRepository repo;
     private ProcessService processService;
     private ApplicationEventPublisher eventPublisher;
     private RecipeTemplateService service;
@@ -78,7 +80,17 @@ class RecipeTemplateServiceTest {
     void setUp() {
         recipeStore.clear();
 
-        RecipeTemplateRepository repo = mock(RecipeTemplateRepository.class);
+        repo = mock(RecipeTemplateRepository.class);
+        when(repo.findFirstByCreatedByAndCopiedFromRecipeIdOrderByCreatedAtDesc(anyLong(), anyLong()))
+                .thenAnswer(inv -> recipeStore.values().stream()
+                        .filter(recipe -> inv.getArgument(0).equals(recipe.getCreatedBy())
+                                && inv.getArgument(1).equals(recipe.getCopiedFromRecipeId()))
+                        .findFirst());
+        when(repo.findFirstByCreatedByAndClientRequestId(anyLong(), anyString()))
+                .thenAnswer(inv -> recipeStore.values().stream()
+                        .filter(recipe -> inv.getArgument(0).equals(recipe.getCreatedBy())
+                                && inv.getArgument(1).equals(recipe.getClientRequestId()))
+                        .findFirst());
         when(repo.findById(anyLong())).thenAnswer(inv -> Optional.ofNullable(recipeStore.get(inv.<Long>getArgument(0))));
         when(repo.save(any())).thenAnswer(inv -> {
             RecipeTemplate recipe = inv.getArgument(0);
@@ -308,6 +320,7 @@ class RecipeTemplateServiceTest {
         // Narration (kept outside the recipe documents) is copied by a listener keyed on the new ids.
         ArgumentCaptor<RecipeCopiedEvent> event = ArgumentCaptor.forClass(RecipeCopiedEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
+        verify(eventPublisher).publishEvent(new RecipeNutritionInputsChangedEvent(copy.getId()));
         assertEquals(sourceId, event.getValue().sourceRecipeId());
         assertEquals(copy.getId(), event.getValue().targetRecipeId());
         assertEquals(OTHER_USER_ID, event.getValue().userId());
@@ -317,6 +330,67 @@ class RecipeTemplateServiceTest {
         // The source recipe is untouched.
         assertEquals(10L, source.getMainProcessId());
         assertEquals(Visibility.PUBLIC, source.getVisibility());
+    }
+
+    @Test
+    void copyToUser_askedTwice_returnsTheCopyAlreadyMade() {
+        Long sourceId = seedRecipe(OWNER_ID, Visibility.PUBLIC);
+        when(processService.copyAllToRecipe(eq(sourceId), anyLong()))
+                .thenAnswer(inv -> new RecipeProcessCopyResult(Map.of(), 20L, Map.of()));
+        Long firstCopy = service.copyToUser(sourceId, OTHER_USER_ID).getId();
+        recipeStore.get(firstCopy).setCreatedAt(java.time.LocalDateTime.now());
+
+        assertEquals(firstCopy, service.copyToUser(sourceId, OTHER_USER_ID).getId());
+        assertEquals(2, recipeStore.size());
+
+        // Long after, it is a wish for a second copy.
+        recipeStore.get(firstCopy).setCreatedAt(java.time.LocalDateTime.now().minusDays(1));
+        assertNotEquals(firstCopy, service.copyToUser(sourceId, OTHER_USER_ID).getId());
+    }
+
+    @Test
+    void create_theSameRequestTwice_createsOneRecipe() {
+        com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateRequestDTO request =
+                new com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateRequestDTO();
+        request.setName("Soup");
+        request.setCreatedBy(OWNER_ID);
+        request.setClientRequestId("request-1");
+
+        Long first = service.create(request).getId();
+        assertEquals(first, service.create(request).getId());
+
+        request.setClientRequestId("request-2");
+        assertNotEquals(first, service.create(request).getId());
+    }
+
+    @Test
+    void update_changesOnlyWhatWasSent() {
+        Long recipeId = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+        recipeStore.get(recipeId).setName("Soup");
+        recipeStore.get(recipeId).setDescription("From another device");
+        com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateUpdateDTO update =
+                new com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateUpdateDTO();
+        update.setName("Tomato soup");
+
+        service.update(recipeId, OWNER_ID, update);
+
+        assertEquals("Tomato soup", recipeStore.get(recipeId).getName());
+        assertEquals("From another device", recipeStore.get(recipeId).getDescription());
+        update.setName(" ");
+        assertThrows(IllegalArgumentException.class, () -> service.update(recipeId, OWNER_ID, update));
+    }
+
+    @Test
+    void anExistingRecipeIsNeverSavedWhole() {
+        Long recipeId = seedRecipe(OWNER_ID, Visibility.PRIVATE);
+
+        service.updatePreparationNotes(recipeId, OWNER_ID, " Soak the beans ");
+        service.updateOwnerNotes(recipeId, OWNER_ID, " ");
+        service.updateVisibility(recipeId, OWNER_ID, Visibility.PUBLIC);
+
+        assertEquals("Soak the beans", recipeStore.get(recipeId).getPreparationNotes());
+        assertEquals(Visibility.PUBLIC, recipeStore.get(recipeId).getVisibility());
+        verify(repo, never()).save(any());
     }
 
     @Test

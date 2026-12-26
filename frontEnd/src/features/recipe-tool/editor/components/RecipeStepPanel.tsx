@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import '../../styles/RecipePropertiesPanel.css'
 import '../../../../styles/flow-ui.css'
+import AmountInput from '../../../../shared/components/AmountInput'
 import SearchableSelect, { type SearchableSelectOption } from '../../../../shared/components/SearchableSelect'
 import { useConfirm } from '../../../../shared/components/confirm/confirmContext'
 import IngredientSelector from './IngredientSelector'
@@ -296,7 +297,7 @@ export default function RecipeStepPanel({
           className="flow-properties-input"
           inputMode="decimal"
           value={step[valueField]}
-          onChange={(e) => updateStepField(node.id, valueField, e.target.value)}
+          onChange={(e) => updateStepField(node.id, valueField, e.target.value.replace(',', '.'))}
           placeholder={placeholder}
         />
         <select
@@ -347,7 +348,7 @@ export default function RecipeStepPanel({
                 className="flow-properties-input"
                 inputMode="decimal"
                 value={step.temperatureValue}
-                onChange={(e) => updateStepField(node.id, 'temperatureValue', e.target.value)}
+                onChange={(e) => updateStepField(node.id, 'temperatureValue', e.target.value.replace(',', '.'))}
                 placeholder="180"
               />
               <select
@@ -533,18 +534,14 @@ export default function RecipeStepPanel({
                     </div>
                     {quantityRelevant && (
                       <>
-                        <input
+                        <AmountInput
                           className="flow-properties-input"
                           style={{ width: 64 }}
-                          inputMode="decimal"
                           disabled={!quantifiable}
-                          value={quantifiable && entry.quantity != null ? String(entry.quantity) : ''}
+                          value={quantifiable ? entry.quantity : null}
                           placeholder={quantifiable ? 'qty' : '—'}
-                          onChange={(e) => {
-                            const text = e.target.value.trim()
-                            const parsed = Number(text)
-                            updateActionOnIngredientAt(index, { quantity: text && Number.isFinite(parsed) ? parsed : null })
-                          }}
+                          aria-label="Quantity"
+                          onChange={(quantity) => updateActionOnIngredientAt(index, { quantity })}
                         />
                         <UnitSelect
                           ingredientId={entry.ingredientId}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { parseAmount } from '@vk/core/format/parseAmount'
 import '../../../../styles/flow-ui.css'
 import '../../styles/RecipePropertiesPanel.css'
 import { RecipeDetailApi } from '../../../../api'
@@ -50,13 +51,13 @@ const toFormState = (nutrition: NutritionInfo | null | undefined): NutritionForm
 })
 
 const toNutritionPayload = (form: NutritionFormState): NutritionInfo => ({
-  calories: form.calories.trim() ? Number(form.calories) : undefined,
-  proteinGrams: form.proteinGrams.trim() ? Number(form.proteinGrams) : undefined,
-  carbohydratesGrams: form.carbohydratesGrams.trim() ? Number(form.carbohydratesGrams) : undefined,
-  fatGrams: form.fatGrams.trim() ? Number(form.fatGrams) : undefined,
-  fiberGrams: form.fiberGrams.trim() ? Number(form.fiberGrams) : undefined,
-  sodiumMilligrams: form.sodiumMilligrams.trim() ? Number(form.sodiumMilligrams) : undefined,
-  servings: form.servings.trim() ? Number(form.servings) : undefined,
+  calories: parseAmount(form.calories) ?? undefined,
+  proteinGrams: parseAmount(form.proteinGrams) ?? undefined,
+  carbohydratesGrams: parseAmount(form.carbohydratesGrams) ?? undefined,
+  fatGrams: parseAmount(form.fatGrams) ?? undefined,
+  fiberGrams: parseAmount(form.fiberGrams) ?? undefined,
+  sodiumMilligrams: parseAmount(form.sodiumMilligrams) ?? undefined,
+  servings: parseAmount(form.servings) ?? undefined,
 })
 
 /**
@@ -91,6 +92,11 @@ export default function NutritionEditor({ recipeId, nutrition, derived, onSaved,
   }
 
   const handleSave = async () => {
+    const notANumber = FIELDS.find(({ key }) => form[key].trim() !== '' && parseAmount(form[key]) === null)
+    if (notANumber) {
+      setSaveError(`${notANumber.label} must be a number, like 12 or 1.5.`)
+      return
+    }
     setSaving(true)
     setSaveError(null)
     try {

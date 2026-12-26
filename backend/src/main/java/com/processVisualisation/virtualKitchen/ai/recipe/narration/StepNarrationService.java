@@ -27,6 +27,7 @@ import com.processVisualisation.virtualKitchen.common.concurrent.NamedTask;
 import com.processVisualisation.virtualKitchen.common.concurrent.TaskPool;
 import com.processVisualisation.virtualKitchen.common.logging.FailureLogger;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import com.processVisualisation.virtualKitchen.recipe.model.Visibility;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
@@ -40,6 +41,7 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -195,14 +197,35 @@ public class StepNarrationService {
     public List<StepNarrationResponseDTO> list(Long userId, Long recipeId, Long processId) {
         requireViewable(recipeId, userId);
         Map<String, NarrationScript> scripts = loadScripts(recipeId, processId);
-        Map<String, StepNarration> records = store.findAll(
-                        scripts.keySet().stream().map(stepId -> narrationKey(recipeId, stepId)).toList())
-                .stream()
-                .collect(Collectors.toMap(StepNarration::getStepId, Function.identity(), (a, b) -> a));
+        return describe(scripts, recordsOf(recipeId, scripts.keySet()), now());
+    }
+
+    /**
+     * {@link #list} for all of a recipe's processes at once, by process id, with a single query. The caller has the
+     * processes loaded, and has checked that the user may see the recipe.
+     */
+    public Map<Long, List<StepNarrationResponseDTO>> listAll(Long recipeId, List<Process> processes) {
+        Map<Long, Map<String, NarrationScript>> scripts = new LinkedHashMap<>();
+        stepSource.prepareStepContexts(processes)
+                .forEach(preparation -> scripts.put(preparation.process().getId(), scriptsOf(preparation)));
+        Map<String, StepNarration> records = recordsOf(recipeId,
+                scripts.values().stream().flatMap(ofProcess -> ofProcess.keySet().stream()).toList());
         Instant now = now();
+        Map<Long, List<StepNarrationResponseDTO>> result = new LinkedHashMap<>();
+        scripts.forEach((processId, ofProcess) -> result.put(processId, describe(ofProcess, records, now)));
+        return result;
+    }
+
+    private List<StepNarrationResponseDTO> describe(Map<String, NarrationScript> scripts, Map<String, StepNarration> records, Instant now) {
         List<StepNarrationResponseDTO> result = new ArrayList<>();
         scripts.forEach((stepId, script) -> result.add(toDto(stepId, records.get(stepId), script, now)));
         return result;
+    }
+
+    /** The stored narration of these steps, by step id. */
+    private Map<String, StepNarration> recordsOf(Long recipeId, Collection<String> stepIds) {
+        return store.findAll(stepIds.stream().map(stepId -> narrationKey(recipeId, stepId)).toList()).stream()
+                .collect(Collectors.toMap(StepNarration::getStepId, Function.identity(), (a, b) -> a));
     }
 
     /** Narration state of one step. Never generates anything. */
@@ -227,7 +250,8 @@ public class StepNarrationService {
         }
         NarrationScript script = requireStep(loadScripts(recipeId, processId), stepId);
         List<PendingGeneration> pending = new ArrayList<>();
-        StepNarrationResponseDTO result = ensureStep(userId, recipeId, processId, stepId, script, force, pending);
+        StepNarrationResponseDTO result = ensureStep(userId, recipeId, processId, stepId, script,
+                store.find(narrationKey(recipeId, stepId)), force, pending);
         submitAll(userId, pending);
         return result;
     }
@@ -255,6 +279,7 @@ public class StepNarrationService {
         List<String> targets = stepIds == null || stepIds.isEmpty() ? new ArrayList<>(scripts.keySet()) : stepIds;
         log.info("event=narration_batch_requested recipeId={} processId={} steps={}", recipeId, processId, targets.size());
 
+        Map<String, StepNarration> records = recordsOf(recipeId, targets);
         List<StepNarrationResponseDTO> result = new ArrayList<>();
         List<PendingGeneration> pending = new ArrayList<>();
         for (String stepId : targets) {
@@ -263,7 +288,8 @@ public class StepNarrationService {
                 continue;
             }
             try {
-                result.add(ensureStep(userId, recipeId, processId, stepId, script, force, pending));
+                result.add(ensureStep(userId, recipeId, processId, stepId, script,
+                        Optional.ofNullable(records.get(stepId)), force, pending));
             } catch (RuntimeException e) {
                 FailureLogger.logFailure(log, "narration_batch_step_failed", e,
                         "narrationKey=" + narrationKey(recipeId, stepId));
@@ -299,7 +325,10 @@ public class StepNarrationService {
             try {
                 bundle = creditBundles.open(userId, AiCapability.TEXT_TO_SPEECH, pending.size());
             } catch (RuntimeException e) {
+                // Without the bundle each step would be charged on its own, for many times the price shown.
                 FailureLogger.logFailure(log, "narration_bundle_open_failed", e, "steps=" + pending.size());
+                pending.forEach(generation -> store.markFailed(generation.key(), generation.token(), describeFailure(e), now()));
+                return;
             }
         }
         String bundleId = bundle.map(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle::getId)
@@ -344,17 +373,19 @@ public class StepNarrationService {
         });
     }
 
-    /** @param pending collects the step's generation when it is claimed; the caller submits them together */
+    /**
+     * @param existing the step's narration as stored now
+     * @param pending  collects the step's generation when it is claimed; the caller submits them together
+     */
     private StepNarrationResponseDTO ensureStep(
-            Long userId, Long recipeId, Long processId, String stepId, NarrationScript script, boolean force,
-            List<PendingGeneration> pending) {
+            Long userId, Long recipeId, Long processId, String stepId, NarrationScript script, Optional<StepNarration> existing,
+            boolean force, List<PendingGeneration> pending) {
         String key = narrationKey(recipeId, stepId);
         Instant now = now();
         if (!script.narratable()) {
             return toDto(stepId, null, script, now);
         }
 
-        Optional<StepNarration> existing = store.find(key);
         if (existing.isPresent() && !force) {
             StepNarration record = existing.get();
             boolean sameText = script.hash().equals(record.getSourceTextHash());
@@ -381,7 +412,7 @@ public class StepNarrationService {
         String token = UUID.randomUUID().toString();
         Optional<StepNarration> claimed = store.claim(new StepNarrationStore.Claim(
                 key, recipeId, processId, stepId, script.hash(), token, userId,
-                now, now.plusMillis(properties.getLeaseMs()), force));
+                now, now.plusMillis(Math.max(properties.getQueuedLeaseMs(), properties.getLeaseMs())), force, existing.isPresent()));
         if (claimed.isEmpty()) {
             // Another request claimed this text first; report its state instead of generating again.
             log.debug("event=narration_generation_joined narrationKey={} reason=claim_lost", key);
@@ -401,9 +432,14 @@ public class StepNarrationService {
     boolean generate(Long userId, String key, String token, NarrationScript script, boolean force) {
         // The task may have waited in the pool queue past the claim's lease, and another request may have re-claimed
         // the step meanwhile: generate (and pay) only while this claim is still ours, with a fresh lease from now.
-        Instant start = now();
-        if (!store.renewLease(key, token, start.plusMillis(properties.getLeaseMs()), start)) {
-            log.info("event=narration_generation_skipped narrationKey={} reason=claim_lost_while_queued", key);
+        try {
+            if (!renewLease(key, token)) {
+                log.info("event=narration_generation_skipped narrationKey={} reason=claim_lost_while_queued", key);
+                return false;
+            }
+        } catch (RuntimeException e) {
+            FailureLogger.logFailure(log, "narration_generation_not_started", e, "narrationKey=" + key);
+            markFailed(key, token, e);
             return false;
         }
         OperationLog operation = OperationLog.start(log, "narration_generation", "narration:" + key,
@@ -439,6 +475,8 @@ public class StepNarrationService {
             if (audio == null || audio.data() == null || audio.data().length == 0) {
                 throw new IllegalStateException("TTS provider returned no audio");
             }
+            // Storing the audio gets the full time again, however long the provider took.
+            renewLease(key, token);
             String url = audioConsumer.commit(key, token, outcome.selection().model().getKey(), audio);
             if (url != null) {
                 analytics.outputStored(outcome.jobId(), "AUDIO", "step_narration", key, url, audio.mimeType(),
@@ -456,10 +494,24 @@ public class StepNarrationService {
             return !outcome.reused();
         } catch (Exception e) {
             operation.failed(e, "narrationKey=" + key);
-            store.markFailed(key, token, describeFailure(e), now());
+            markFailed(key, token, e);
             return false;
         } finally {
             operation.close();
+        }
+    }
+
+    private boolean renewLease(String key, String token) {
+        Instant now = now();
+        return store.renewLease(key, token, now.plusMillis(properties.getLeaseMs()), now);
+    }
+
+    /** Records a failure; when even that can't be written, the step reads as failed once its lease runs out. */
+    private void markFailed(String key, String token, Exception cause) {
+        try {
+            store.markFailed(key, token, describeFailure(cause), now());
+        } catch (RuntimeException e) {
+            FailureLogger.logFailure(log, "narration_failure_not_recorded", e, "narrationKey=" + key);
         }
     }
 
@@ -508,6 +560,11 @@ public class StepNarrationService {
         if (owningRecipeId == null || !owningRecipeId.equals(recipeId)) {
             throw new NoSuchElementException("Process " + processId + " not found in recipe " + recipeId);
         }
+        return scriptsOf(preparation);
+    }
+
+    /** What is spoken for each step, by step id, in step order. */
+    private Map<String, NarrationScript> scriptsOf(RecipeProcessVisualizationService.ProcessStepPreparation preparation) {
         Map<String, NarrationScript> scripts = new LinkedHashMap<>();
         for (RecipeProcessVisualizationService.StepContext step : preparation.steps()) {
             scripts.put(step.node().getId(), scriptBuilder.build(step.input()));

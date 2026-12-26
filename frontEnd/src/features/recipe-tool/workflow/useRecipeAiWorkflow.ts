@@ -32,12 +32,14 @@ export function useRecipeAiWorkflow(recipeId: number) {
       await work()
       return true
     } catch (caught) {
+      // The run is no longer where this page thinks it is (another tab or device was quicker): show it as it is.
+      if (httpStatusOf(caught) === 409 || httpStatusOf(caught) === 404) void tracker.discover(recipeId)
       setError(errorMessage(caught, 'Something went wrong. Please try again.'))
       return false
     } finally {
       setBusy(null)
     }
-  }, [])
+  }, [tracker, recipeId])
 
   /** Saves the session, so the backend holds exactly what the user sees. */
   const saveSteps = useCallback(async () => {
@@ -55,10 +57,10 @@ export function useRecipeAiWorkflow(recipeId: number) {
     try {
       tracker.applyWorkflow(recipeId, await RecipeAiWorkflowApi.approve(recipeId, workflow.workflowId, session.getPersistedRevision()))
     } catch (caught) {
-      if (httpStatusOf(caught) === 409) {
-        // Typically an edit that saved in between: the user's next click approves that version.
-        tracker.refresh(workflowJobKey(recipeId))
-        throw new Error(errorMessage(caught, 'The recipe changed while approving. Please approve again.'), { cause: caught })
+      // Steps saved on another device: what is on screen is not what would be approved. Show those steps; the user's
+      // next click approves them.
+      if (httpStatusOf(caught) === 409 && await session.refresh().catch(() => false)) {
+        throw new Error('The recipe was changed on another device. You now see those steps: check them, then press “Looks good” again.', { cause: caught })
       }
       throw caught
     }

@@ -30,6 +30,7 @@ import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAi
 import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAiWorkflowStatus;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeRevisionConflictException;
+import com.processVisualisation.virtualKitchen.recipe.event.RecipeDeletedEvent;
 import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.ProcessNodeKind;
 import com.processVisualisation.virtualKitchen.recipe.model.ProcessType;
@@ -105,6 +106,8 @@ class RecipeAiWorkflowServiceTest {
     private RecipeAiWorkflow stored;
     private final Map<String, RecipeProcessGenerationJob> generationJobs = new HashMap<>();
     private final Map<Long, List<String>> savedStepIds = new HashMap<>();
+    /** What the voice service answers for the recipe, by process. */
+    private final Map<Long, List<StepNarrationResponseDTO>> narrations = new LinkedHashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -138,8 +141,9 @@ class RecipeAiWorkflowServiceTest {
 
         savedStepIds.put(MAIN, List.of("s1", "s2"));
         savedStepIds.put(SUB, List.of("s3"));
-        when(processRepository.findByRecipeId(RECIPE)).thenAnswer(inv -> List.of(readyMain(), readyPreparation()));
-        when(stepSource.prepareStepContexts(anyLong())).thenAnswer(inv -> preparation(inv.getArgument(0)));
+        when(processRepository.findByRecipeId(RECIPE)).thenAnswer(inv -> savedProcesses());
+        when(narrationService.listAll(eq(RECIPE), anyList())).thenAnswer(inv -> narrations);
+        when(recipeRepository.findAllById(any())).thenAnswer(inv -> List.of(recipe));
 
         when(workflowRepository.insert(any(RecipeAiWorkflow.class))).thenAnswer(inv -> {
             stored = inv.getArgument(0);
@@ -162,7 +166,7 @@ class RecipeAiWorkflowServiceTest {
                     return stored;
                 });
 
-        when(generationJobRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(generationJobs.get(inv.<String>getArgument(0))));
+        when(generationJobRepository.findStateById(any())).thenAnswer(inv -> Optional.ofNullable(generationJobs.get(inv.<String>getArgument(0))));
         when(generationJobService.startJob(eq(USER), eq(RECIPE), any(RecipeProcessGenerationRequestDTO.class))).thenAnswer(inv -> {
             RecipeProcessGenerationJob job = new RecipeProcessGenerationJob();
             job.setId("gen-" + (generationJobs.size() + 1));
@@ -450,7 +454,7 @@ class RecipeAiWorkflowServiceTest {
     @Test
     void approvalForVisualsOrNarrationIsRefusedWhileTheRecipeIsNotReady() {
         // The main process has nothing in it: there is no recipe to visualize or narrate yet.
-        when(processRepository.findByRecipeId(RECIPE)).thenAnswer(inv -> List.of(process(MAIN, ProcessType.MAIN), readyPreparation()));
+        when(processRepository.findByRecipeId(RECIPE)).thenAnswer(inv -> List.of(process(MAIN, ProcessType.MAIN), savedPreparation()));
         service.create(USER, RECIPE, new RecipeAiWorkflowCreateRequestDTO(new RecipeAiTaskSelectionDTO(List.of(PROCESS, NARRATION), false), "Boil 2 eggs"));
         completeGeneration(true);
 
@@ -520,8 +524,8 @@ class RecipeAiWorkflowServiceTest {
     @Test
     void retryingNarrationReRequestsOnlyFailedSteps() {
         approvedWorkflow(NARRATION);
-        when(narrationService.list(USER, RECIPE, MAIN)).thenReturn(List.of(narration("s1", "READY"), narration("s2", "FAILED")));
-        when(narrationService.list(USER, RECIPE, SUB)).thenReturn(List.of(narration("s3", "READY")));
+        narrations.put(MAIN, List.of(narration("s1", "READY"), narration("s2", "FAILED")));
+        narrations.put(SUB, List.of(narration("s3", "READY")));
 
         service.retryTask(USER, RECIPE, stored.getId(), NARRATION);
 
@@ -564,8 +568,8 @@ class RecipeAiWorkflowServiceTest {
 
     @Test
     void estimate_countsExistingNarration_andPricesItOnlyWhenReplacing() {
-        when(narrationService.list(USER, RECIPE, MAIN)).thenReturn(List.of(narration("s1", "READY"), narration("s2", "FAILED")));
-        when(narrationService.list(USER, RECIPE, SUB)).thenReturn(List.of(narration("s3", "READY")));
+        narrations.put(MAIN, List.of(narration("s1", "READY"), narration("s2", "FAILED")));
+        narrations.put(SUB, List.of(narration("s3", "READY")));
         RecipeAiTaskSelectionDTO keep = new RecipeAiTaskSelectionDTO(List.of(NARRATION), false);
         RecipeAiTaskSelectionDTO replace = new RecipeAiTaskSelectionDTO(List.of(NARRATION), false);
         replace.setOverwriteExisting(true);
@@ -582,9 +586,10 @@ class RecipeAiWorkflowServiceTest {
     void estimate_countsTheStoryboard_whenItIsOutdatedAlthoughEveryStepHasAnImage() {
         RecipeStoryboardJobService storyboards = mock(RecipeStoryboardJobService.class);
         service.setStoryboard(storyboards, mock(RecipeStoryboardRepository.class), null);
-        Process main = readyMain();
-        main.getNodes().forEach(node -> node.setData(new HashMap<>(Map.of("imageUrl", "https://store/" + node.getId() + ".png"))));
-        when(processRepository.findById(MAIN)).thenReturn(Optional.of(main));
+        List<Process> pictured = savedProcesses();
+        pictured.forEach(process -> process.getNodes().forEach(node ->
+                node.getData().put("imageUrl", "https://store/" + node.getId() + ".png")));
+        when(processRepository.findByRecipeId(RECIPE)).thenReturn(pictured);
         RecipeAiTaskSelectionDTO visuals = new RecipeAiTaskSelectionDTO(List.of(VISUALS), false);
 
         when(storyboards.findLatest(USER, RECIPE)).thenReturn(Optional.of(storyboard(false)));
@@ -613,21 +618,103 @@ class RecipeAiWorkflowServiceTest {
 
     @Test
     void findOpenRecipeIds_listsTheUsersOpenRuns_newestFirst() {
-        RecipeAiWorkflow newest = new RecipeAiWorkflow();
-        newest.setRecipeId(12L);
-        RecipeAiWorkflow older = new RecipeAiWorkflow();
-        older.setRecipeId(4L);
-        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER)).thenReturn(List.of(newest, older));
+        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER))
+                .thenReturn(List.of(openRunOf(12L), openRunOf(4L)));
+        doReturn(List.of(recipe(4L), recipe(12L))).when(recipeRepository).findAllById(any());
 
         assertEquals(List.of(12L, 4L), service.findOpenRecipeIds(USER));
+    }
+
+    @Test
+    void findOpenRecipeIds_leavesOutAndClosesTheRunsOfRecipesThatAreGone() {
+        stored = openRunOf(4L);
+        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER)).thenReturn(List.of(openRunOf(12L), stored));
+        doReturn(List.of(recipe(12L))).when(recipeRepository).findAllById(any());
+        when(workflowRepository.findByRecipeIdInAndActiveKeyNotNull(List.of(4L))).thenReturn(List.of(stored));
+
+        assertEquals(List.of(12L), service.findOpenRecipeIds(USER));
+        assertEquals(RecipeAiWorkflowStatus.CANCELLED, stored.getStatus());
+        assertNull(stored.getActiveKey());
+    }
+
+    @Test
+    void deletingARecipeClosesItsRuns() {
+        service.create(USER, RECIPE, request("Boil 2 eggs", true));
+        when(workflowRepository.findByRecipeIdInAndActiveKeyNotNull(List.of(RECIPE))).thenReturn(List.of(stored));
+
+        service.onRecipesDeleted(new RecipeDeletedEvent(List.of(RECIPE), USER));
+
+        assertEquals(RecipeAiWorkflowStatus.CANCELLED, stored.getStatus());
+        assertNull(stored.getActiveKey());
+    }
+
+    // --- interrupted runs ----------------------------------------------------------------------
+
+    @Test
+    void aRunWhoseGenerationWasNeverStarted_isWaitedForBriefly_thenFailsAndCanBeRetried() {
+        service.create(USER, RECIPE, request("Boil 2 eggs", true));
+        stored.setGenerationJobId(null); // the server stopped between saving the run and starting its job
+        lastTouched(NOW.minusSeconds(30));
+        assertEquals(RecipeAiWorkflowStatus.GENERATING_PROCESS, service.getStatus(USER, RECIPE, stored.getId()).getStatus());
+
+        lastTouched(NOW.minusSeconds(180));
+        RecipeAiWorkflowResponseDTO status = service.getStatus(USER, RECIPE, stored.getId());
+
+        assertEquals(RecipeAiWorkflowStatus.FAILED, status.getStatus());
+        assertTrue(task(status, PROCESS).isRetryable());
+        assertNull(stored.getActiveKey(), "it no longer blocks the recipe");
+    }
+
+    @Test
+    void anApprovalInterruptedBeforeItsWorkStarted_isWaitedForBriefly_thenFailsAndCanBeRetried() {
+        approvedWorkflow(VISUALS, NARRATION);
+        stored.setStatus(RecipeAiWorkflowStatus.RUNNING_DOWNSTREAM_TASKS);
+        stored.setDownstreamStarting(true);
+        narrations.put(MAIN, List.of(narration("s1", "NOT_GENERATED"), narration("s2", "NOT_GENERATED")));
+        narrations.put(SUB, List.of(narration("s3", "NOT_GENERATED")));
+        assertEquals(RecipeAiWorkflowStatus.RUNNING_DOWNSTREAM_TASKS, service.getStatus(USER, RECIPE, stored.getId()).getStatus());
+
+        stored.getApprovedSnapshot().setApprovedAt(NOW.minusSeconds(180));
+        RecipeAiWorkflowResponseDTO status = service.getStatus(USER, RECIPE, stored.getId());
+
+        assertTrue(status.getStatus().isTerminal());
+        assertTrue(task(status, VISUALS).isRetryable());
+        assertTrue(task(status, NARRATION).isRetryable());
+    }
+
+    @Test
+    void aRetryThatCannotStart_leavesTheRecipeFreeForANewRun() {
+        service.create(USER, RECIPE, request("Boil 2 eggs", true));
+        generationJobs.get("gen-1").setStatus(RecipeProcessGenerationJobStatus.FAILED);
+        service.getStatus(USER, RECIPE, stored.getId());
+        when(generationJobService.startJob(eq(USER), eq(RECIPE), any(RecipeProcessGenerationRequestDTO.class)))
+                .thenThrow(new IllegalStateException("queue full"));
+
+        assertThrows(IllegalStateException.class, () -> service.retryTask(USER, RECIPE, stored.getId(), PROCESS));
+
+        assertNull(stored.getActiveKey());
+    }
+
+    @Test
+    void aFinishedRunStillHoldingTheRecipe_doesNotBlockANewOne() {
+        approvedWorkflow(NARRATION);
+        stored.setActiveKey(RecipeAiWorkflowService.activeKey(RECIPE));
+        narrations.put(MAIN, List.of(narration("s1", "READY"), narration("s2", "FAILED")));
+        narrations.put(SUB, List.of(narration("s3", "READY")));
+        lastTouched(NOW.minusSeconds(180));
+
+        RecipeAiWorkflowResponseDTO created = service.create(USER, RECIPE, request("Boil 2 eggs", true));
+
+        assertFalse(created.isReused());
+        assertEquals(RecipeAiWorkflowStatus.GENERATING_PROCESS, created.getStatus());
     }
 
     @Test
     void retryNeverReplacesWhatWasMade_evenWhenTheRunRegenerates() {
         approvedWorkflow(NARRATION);
         stored.setOverwriteExisting(true);
-        when(narrationService.list(USER, RECIPE, MAIN)).thenReturn(List.of(narration("s1", "READY"), narration("s2", "FAILED")));
-        when(narrationService.list(USER, RECIPE, SUB)).thenReturn(List.of(narration("s3", "READY")));
+        narrations.put(MAIN, List.of(narration("s1", "READY"), narration("s2", "FAILED")));
+        narrations.put(SUB, List.of(narration("s3", "READY")));
 
         service.retryTask(USER, RECIPE, stored.getId(), NARRATION);
 
@@ -638,7 +725,8 @@ class RecipeAiWorkflowServiceTest {
     @Test
     void aTaskThatHasNotFailedCannotBeRetried() {
         approvedWorkflow(NARRATION);
-        when(narrationService.list(USER, RECIPE, MAIN)).thenReturn(List.of(narration("s1", "READY"), narration("s2", "READY")));
+        narrations.put(MAIN, List.of(narration("s1", "READY"), narration("s2", "READY")));
+        narrations.put(SUB, List.of(narration("s3", "READY")));
 
         assertThrows(RecipeAiWorkflowException.class, () -> service.retryTask(USER, RECIPE, stored.getId(), NARRATION));
         assertThrows(RecipeAiWorkflowException.class, () -> service.retryTask(USER, RECIPE, stored.getId(), VISUALS));
@@ -690,18 +778,57 @@ class RecipeAiWorkflowServiceTest {
         return dto.getTasks().stream().filter(task -> task.getType() == type).findFirst().orElseThrow();
     }
 
-    /** MAIN: one step that uses the Preparation's one flow output. */
-    private static Process readyMain() {
-        Process main = process(MAIN, ProcessType.MAIN);
-        main.getNodes().add(stepNode("m1", Map.of("action", "add", "actionDescription", "Add the eggs",
-                "actionOn", Map.of("processes", List.of(Map.of("processId", SUB, "stepId", "p1"))))));
-        return main;
+    private void lastTouched(Instant at) {
+        stored.setCreatedAt(at);
+        stored.setUpdatedAt(at);
     }
 
-    private static Process readyPreparation() {
+    private static RecipeTemplate recipe(Long id) {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(id);
+        return recipe;
+    }
+
+    private static RecipeAiWorkflow openRunOf(Long recipeId) {
+        RecipeAiWorkflow workflow = new RecipeAiWorkflow();
+        workflow.setId("wf-" + recipeId);
+        workflow.setRecipeId(recipeId);
+        workflow.setActiveKey(RecipeAiWorkflowService.activeKey(recipeId));
+        return workflow;
+    }
+
+    /** The recipe as saved: a main process whose first step uses what the Preparation's last step makes. */
+    private List<Process> savedProcesses() {
+        List<String> preparationSteps = savedStepIds.get(SUB);
+        Process main = process(MAIN, ProcessType.MAIN);
+        for (String stepId : savedStepIds.get(MAIN)) {
+            Map<String, Object> step = new LinkedHashMap<>(Map.of("action", "add", "actionDescription", "Do " + stepId));
+            if (main.getNodes().isEmpty() && !preparationSteps.isEmpty()) {
+                step.put("actionOn", Map.of("processes", List.of(Map.of("processId", SUB,
+                        "stepId", preparationSteps.get(preparationSteps.size() - 1)))));
+            }
+            append(main, stepNode(stepId, step));
+        }
+        return List.of(main, savedPreparation());
+    }
+
+    private Process savedPreparation() {
         Process preparation = process(SUB, ProcessType.SUBPROCESS);
-        preparation.getNodes().add(stepNode("p1", Map.of("action", "boil", "actionDescription", "Boil the eggs", "expectedOutput", "Boiled Eggs")));
+        savedStepIds.get(SUB).forEach(stepId -> append(preparation, stepNode(stepId,
+                Map.of("action", "boil", "actionDescription", "Do " + stepId, "expectedOutput", "Result of " + stepId))));
         return preparation;
+    }
+
+    /** Adds a step after the process's last one. */
+    private static void append(Process process, Process.ProcessNode node) {
+        if (!process.getNodes().isEmpty()) {
+            Process.ProcessEdge edge = new Process.ProcessEdge();
+            edge.setSource(process.getNodes().get(process.getNodes().size() - 1).getId());
+            edge.setTarget(node.getId());
+            edge.setId(edge.getSource() + "-" + edge.getTarget());
+            process.getEdges().add(edge);
+        }
+        process.getNodes().add(node);
     }
 
     private static Process.ProcessNode stepNode(String id, Map<String, Object> step) {
@@ -719,16 +846,6 @@ class RecipeAiWorkflowServiceTest {
         process.setRecipeId(RECIPE);
         process.setName(type.name());
         return process;
-    }
-
-    private RecipeProcessVisualizationService.ProcessStepPreparation preparation(Long processId) {
-        List<RecipeProcessVisualizationService.StepContext> steps = new ArrayList<>();
-        for (String stepId : savedStepIds.getOrDefault(processId, List.of())) {
-            Process.ProcessNode node = new Process.ProcessNode();
-            node.setId(stepId);
-            steps.add(new RecipeProcessVisualizationService.StepContext(node, null));
-        }
-        return new RecipeProcessVisualizationService.ProcessStepPreparation(process(processId, ProcessType.MAIN), steps);
     }
 
     private static VisualizationJob vizJob(String id, VisualizationJobStatus status, int total, int succeeded) {
@@ -773,6 +890,10 @@ class RecipeAiWorkflowServiceTest {
                     case "visualizationJobs" -> stored.setVisualizationJobs(new ArrayList<>((List<RecipeAiWorkflow.VisualizationJobRef>) value));
                     case "activeKey" -> stored.setActiveKey((String) value);
                     case "completedAt" -> stored.setCompletedAt((Instant) value);
+                    case "updatedAt" -> stored.setUpdatedAt((Instant) value);
+                    case "downstreamStarting" -> stored.setDownstreamStarting((Boolean) value);
+                    case "storyboardVisuals" -> stored.setStoryboardVisuals((Boolean) value);
+                    case "storyboardJobId" -> stored.setStoryboardJobId((String) value);
                     case "dismissedAt" -> stored.setDismissedAt((Instant) value);
                     case "modelKeys" -> stored.setModelKeys(new LinkedHashMap<>((Map<String, String>) value));
                     case "overwriteExisting" -> stored.setOverwriteExisting((Boolean) value);

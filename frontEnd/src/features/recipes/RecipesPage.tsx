@@ -53,7 +53,8 @@ export default function RecipesPage({ userId, onOpenRecipe, onEditRecipe }: Reci
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null)
   const [visibilityRecipe, setVisibilityRecipe] = useState<Recipe | null>(null)
   const [visibilityLoading, setVisibilityLoading] = useState(false)
-  const [addingRecipeId, setAddingRecipeId] = useState<number | null>(null)
+  /** Public recipes being added right now: several can be, and none may be added twice. */
+  const [adding, setAdding] = useState<ReadonlySet<number>>(new Set())
 
   // A question asked on another page runs once: it leaves the history entry first, so a reload doesn't pay for it again.
   const { ask } = ai
@@ -105,9 +106,10 @@ export default function RecipesPage({ userId, onOpenRecipe, onEditRecipe }: Reci
     if (done) setVisibilityRecipe(null)
   }
   const add = async (recipe: Recipe) => {
-    setAddingRecipeId(recipe.id)
+    if (adding.has(recipe.id)) return
+    setAdding((current) => new Set(current).add(recipe.id))
     await library.addToMyRecipes(recipe)
-    setAddingRecipeId(null)
+    setAdding((current) => new Set([...current].filter((id) => id !== recipe.id)))
   }
 
   const card = (recipe: Recipe, reason?: string | null) => {
@@ -126,7 +128,7 @@ export default function RecipesPage({ userId, onOpenRecipe, onEditRecipe }: Reci
         onToggleVisibility={() => setVisibilityRecipe(recipe)}
         onShare={() => void library.share(recipe)}
         onAddToMyRecipes={() => void add(recipe)}
-        adding={addingRecipeId === recipe.id}
+        adding={adding.has(recipe.id)}
         ownCopyId={copyId}
         onOpenOwnCopy={() => { if (copyId != null) onOpenRecipe(copyId) }}
       />

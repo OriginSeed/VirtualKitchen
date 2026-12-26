@@ -139,6 +139,7 @@ public class RecipeReadinessEvaluator {
         Set<String> customUnits = new HashSet<>();
         for (Process process : ordered) {
             Map<String, Process.ProcessNode> nodesById = nodesById(process);
+            StepOrder order = new StepOrder(process);
             for (Process.ProcessNode node : stepsOf(process)) {
                 Map<?, ?> fields = fieldsOf(node);
                 String stepLabel = describe(process, node);
@@ -182,6 +183,9 @@ public class RecipeReadinessEvaluator {
                     if (source == null || source.getKind() != ProcessNodeKind.STEP || source == node || expectedOutputOf(source).isEmpty()) {
                         issues.add(new Issue("REF_DANGLING", Severity.BLOCKER, process.getId(), node.getId(),
                                 stepLabel + " uses the result of a step that is gone or has no Expected Output."));
+                    } else if (!order.comesBefore(stepId, node.getId())) {
+                        issues.add(new Issue("REF_LATER_STEP", Severity.BLOCKER, process.getId(), node.getId(),
+                                stepLabel + " uses the result of a step that comes later."));
                     }
                 }
 

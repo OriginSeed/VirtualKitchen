@@ -393,7 +393,9 @@ public class AiRequestQueueService {
             started = gate.startedAt.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException waitedTooLong) {
             if (gate.abandon()) {
-                throw new TimeoutException("AI request waited " + timeoutMs + " ms for a free worker");
+                // Our own queue is full, not the provider slow: another model would only wait in the same queue.
+                log.warn("event=ai_request_rejected reason=no_free_worker waitedMs={}", timeoutMs);
+                throw new AiQueueFullException(AiCapability.TEXT_TO_TEXT);
             }
             started = gate.startedAt.join();
         }
@@ -560,27 +562,23 @@ public class AiRequestQueueService {
             if (tracker != null) {
                 tracker.transportAttempt(i);
             }
+            R value = null;
+            lastError = null;
             try {
-                R value = attempt.run(selection);
-                AiUsageSummary summary = recordUsage(job, selection, usage);
-                if (selection.reservation() != null) {
-                    creditService.consume(job.getUserId(), selection.reservation(), job.getId(), summary);
-                }
-                job.setStatus(AiRequestStatus.COMPLETED);
-                markFinished(job);
-                jobRepository.save(job);
-                logOutcome("ai_request_completed", job, selection, summary, null);
-                analytics.complete(job.getId(), AnalyticsStatus.SUCCEEDED, null, i,
-                        tracker == null ? null : tracker.workStartedAt());
-                return AiRequestOutcome.fresh(job.getId(), value, selection, null);
-            } catch (TimeoutException te) {
-                lastError = te;
+                value = attempt.run(selection);
             } catch (Exception e) {
                 lastError = e;
             }
+            if (lastError == null) {
+                recordSuccess(job, selection, usage, tracker);
+                return AiRequestOutcome.fresh(job.getId(), value, selection, null);
+            }
 
             long backoffMs;
-            if (lastError instanceof AiRateLimitedException throttled && rateLimitRetriesLeft > 0) {
+            // Someone is waiting for a text answer: rather than sit out a limit, ask the level's next model at once.
+            // Pictures and voice wait instead, so one recipe keeps one style and one voice.
+            boolean askNextModel = job.getCapability() == AiCapability.TEXT_TO_TEXT && selection.nextFailover().isPresent();
+            if (lastError instanceof AiRateLimitedException throttled && rateLimitRetriesLeft > 0 && !askNextModel) {
                 // Throttling has its own, longer budget: a per-minute limit clears in seconds, not 500ms.
                 rateLimitRetriesLeft--;
                 backoffMs = rateLimitBackoffMs(throttled, rateLimitRetries++);
@@ -617,22 +615,65 @@ public class AiRequestQueueService {
             sleeper.sleep(backoffMs);
         }
 
-        AiUsageSummary summary = recordUsage(job, selection, usage);
-        if (selection.reservation() != null) {
-            creditService.release(job.getUserId(), selection.reservation(), job.getId(), summary);
-        }
-        job.setStatus(AiRequestStatus.FAILED);
-        job.setErrorMessage(lastError != null ? lastError.getMessage() : "Unknown failure");
-        markFinished(job);
-        jobRepository.save(job);
-        // WARN, no stack: the exception is rethrown and logged once by whichever boundary handles it.
-        logOutcome("ai_request_failed", job, selection, summary, lastError);
-        analytics.fail(job.getId(), lastError, job.getAttempt(), tracker == null ? null : tracker.workStartedAt());
+        recordFailure(job, selection, usage, tracker, lastError);
 
         if (lastError instanceof RuntimeException re) {
             throw re;
         }
         throw new AiRequestTimeoutException(job.getId());
+    }
+
+    /**
+     * Charges and records a request that succeeded. The answer is already here (and paid for at the provider), so
+     * nothing that goes wrong in these records may lose it or make the request run again: it is logged, and the
+     * stale-job sweep settles what is left open.
+     */
+    private void recordSuccess(AiRequestJob job, ModelSelectionOutcome selection, AiUsage usage,
+                               AiAnalyticsRecorder.RequestTracker tracker) {
+        AiUsageSummary summary = recordUsage(job, selection, usage);
+        if (selection.reservation() != null) {
+            keepRecord(job, "credits_consume", () ->
+                    creditService.consume(job.getUserId(), selection.reservation(), job.getId(), summary));
+        }
+        job.setStatus(AiRequestStatus.COMPLETED);
+        markFinished(job);
+        keepRecord(job, "job_save", () -> jobRepository.save(job));
+        logOutcome("ai_request_completed", job, selection, summary, null);
+        analytics.complete(job.getId(), AnalyticsStatus.SUCCEEDED, null, job.getAttempt(),
+                tracker == null ? null : tracker.workStartedAt());
+    }
+
+    /** Refunds and records a request that failed; the caller then throws {@code error}, whatever happens here. */
+    private void recordFailure(AiRequestJob job, ModelSelectionOutcome selection, AiUsage usage,
+                               AiAnalyticsRecorder.RequestTracker tracker, Exception error) {
+        AiUsageSummary summary = recordUsage(job, selection, usage);
+        if (selection.reservation() != null) {
+            keepRecord(job, "credits_release", () ->
+                    creditService.release(job.getUserId(), selection.reservation(), job.getId(), summary));
+        }
+        job.setStatus(AiRequestStatus.FAILED);
+        job.setErrorMessage(error != null ? error.getMessage() : "Unknown failure");
+        markFinished(job);
+        keepRecord(job, "job_save", () -> jobRepository.save(job));
+        // WARN, no stack: the exception is rethrown and logged once by whichever boundary handles it.
+        logOutcome("ai_request_failed", job, selection, summary, error);
+        analytics.fail(job.getId(), error, job.getAttempt(), tracker == null ? null : tracker.workStartedAt());
+    }
+
+    /** Runs one bookkeeping write, once more when it fails; both writes are safe to repeat. */
+    private void keepRecord(AiRequestJob job, String what, Runnable write) {
+        try {
+            write.run();
+        } catch (RuntimeException first) {
+            log.warn("event=ai_request_record_retry aiRequestId={} record={} errorType={}", job.getId(), what,
+                    first.getClass().getSimpleName());
+            try {
+                write.run();
+            } catch (RuntimeException e) {
+                log.error("event=ai_request_record_failed aiRequestId={} record={} errorType={}", job.getId(), what,
+                        e.getClass().getSimpleName(), e);
+            }
+        }
     }
 
     private AiUsageSummary recordUsage(AiRequestJob job, ModelSelectionOutcome selection, AiUsage usage) {

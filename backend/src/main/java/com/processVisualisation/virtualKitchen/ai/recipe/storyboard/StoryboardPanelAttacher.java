@@ -8,10 +8,14 @@ import com.processVisualisation.virtualKitchen.ai.provider.ImageStorageClient;
 import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.model.RecipeStoryboard;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.VisualizationGridSlicer;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.VisualizationKeyBuilder;
+import com.processVisualisation.virtualKitchen.common.concurrent.NamedTask;
+import com.processVisualisation.virtualKitchen.common.concurrent.TaskPool;
+import com.processVisualisation.virtualKitchen.common.concurrent.TaskResult;
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import com.processVisualisation.virtualKitchen.recipe.repository.ProcessRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -41,21 +45,25 @@ public class StoryboardPanelAttacher {
     private final VisualizationAssetRepository assetRepository;
     private final SequenceGeneratorService sequenceGeneratorService;
     private final ProcessRepository processRepository;
+    private final TaskPool filePool;
 
     public StoryboardPanelAttacher(ImageStorageClient imageStorageClient, VisualizationAssetRepository assetRepository,
-                                   SequenceGeneratorService sequenceGeneratorService, ProcessRepository processRepository) {
+                                   SequenceGeneratorService sequenceGeneratorService, ProcessRepository processRepository,
+                                   @Qualifier("recipeFilesTaskPool") TaskPool filePool) {
         this.imageStorageClient = imageStorageClient;
         this.assetRepository = assetRepository;
         this.sequenceGeneratorService = sequenceGeneratorService;
         this.processRepository = processRepository;
+        this.filePool = filePool;
     }
 
     /**
-     * Cuts {@code image} into the storyboard's grid and stores one image per panel, setting each panel's
-     * {@code imageUrl} and {@code crop}.
+     * Cuts {@code image} into the storyboard's grid and stores one image per panel that has none yet (several at a
+     * time), setting each panel's {@code imageUrl} and {@code crop}. A panel that could not be stored stays without
+     * an image; the others keep theirs.
      *
      * @return the size of the combined image as {@code [width, height]}
-     * @throws IOException when the image cannot be read or cut
+     * @throws IOException when the image cannot be read or cut, or not a single panel could be stored
      */
     public int[] cutPanels(RecipeStoryboard storyboard, byte[] image) throws IOException {
         RecipeStoryboard.Layout layout = storyboard.getLayout();
@@ -66,23 +74,40 @@ public class StoryboardPanelAttacher {
             width = Math.max(width, tile.x() + tile.width());
             height = Math.max(height, tile.y() + tile.height());
         }
+        List<NamedTask<Void>> uploads = new ArrayList<>();
         for (RecipeStoryboard.Panel panel : storyboard.getPanels()) {
             int index = panel.getSequence() - 1;
-            if (index < 0 || index >= tiles.size()) continue;
+            if (index < 0 || index >= tiles.size() || StringUtils.hasText(panel.getImageUrl())) continue;
             VisualizationGridSlicer.Tile tile = tiles.get(index);
             String path = String.format("storyboards/%s/%s/panels/%02d.png", storyboard.getRecipeId(), storyboard.getId(),
                     panel.getSequence());
-            panel.setImageUrl(imageStorageClient.upload(tile.png(), "image/png", path));
-            RecipeStoryboard.Crop crop = new RecipeStoryboard.Crop();
-            crop.setX(tile.x());
-            crop.setY(tile.y());
-            crop.setWidth(tile.width());
-            crop.setHeight(tile.height());
-            panel.setCrop(crop);
+            uploads.add(new NamedTask<>("storyboard-panel:" + storyboard.getId() + ":" + panel.getSequence(), () -> {
+                panel.setImageUrl(imageStorageClient.upload(tile.png(), "image/png", path));
+                panel.setCrop(cropOf(tile));
+                return null;
+            }));
+        }
+        List<TaskResult<Void>> failed = uploads.isEmpty() ? List.of() : filePool.submitAll(uploads, null).failures();
+        if (!failed.isEmpty()) {
+            Throwable first = failed.get(0).error();
+            log.warn("event=storyboard_panels_not_stored storyboardId={} failed={} of={} errorType={}", storyboard.getId(),
+                    failed.size(), uploads.size(), first == null ? null : first.getClass().getSimpleName());
+            if (failed.size() == uploads.size()) {
+                throw new IOException("No panel image could be stored", first);
+            }
         }
         log.debug("event=storyboard_panels_cut storyboardId={} panels={} rows={} columns={}", storyboard.getId(),
                 storyboard.getPanels().size(), layout.getRows(), layout.getColumns());
         return new int[]{width, height};
+    }
+
+    private static RecipeStoryboard.Crop cropOf(VisualizationGridSlicer.Tile tile) {
+        RecipeStoryboard.Crop crop = new RecipeStoryboard.Crop();
+        crop.setX(tile.x());
+        crop.setY(tile.y());
+        crop.setWidth(tile.width());
+        crop.setHeight(tile.height());
+        return crop;
     }
 
     /**

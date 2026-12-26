@@ -15,12 +15,14 @@ import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -93,6 +95,46 @@ class InventoryServiceTest {
                 .thenReturn(row(UnitType.KG, 1.5));
 
         service.addOrUpdate(request(500, UnitType.GRAM));
+
+        verify(mongoTemplate).findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class), eq(Inventory.class));
+    }
+
+    @Test
+    void addsAListInOneGo_toTheRowsThatAreThereAndAsNewOnes() {
+        BulkOperations writes = mock(BulkOperations.class);
+        SequenceGeneratorService seq = mock(SequenceGeneratorService.class);
+        ReflectionTestUtils.setField(service, "seq", seq);
+        when(seq.generateSequences(Inventory.SEQUENCE_NAME, 1)).thenReturn(50L);
+        when(mongoTemplate.bulkOps(any(), eq(Inventory.class))).thenReturn(writes);
+        when(repository.findByKitchenId(70L)).thenReturn(List.of(row(UnitType.KG, 2)));
+        InventoryRequestDTO sugar = request(100, UnitType.GRAM);
+        sugar.setItemId(102L);
+        InventoryRequestDTO moreSugar = request(50, UnitType.GRAM);
+        moreSugar.setItemId(102L);
+
+        service.addAll(List.of(request(500, UnitType.GRAM), sugar, moreSugar));
+
+        ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+        verify(writes).updateOne(any(Query.class), update.capture());
+        Document inc = (Document) update.getValue().getUpdateObject().get("$inc");
+        assertEquals(0.5, ((Number) inc.get("quantity")).doubleValue(), 1e-9);
+        ArgumentCaptor<Object> created = ArgumentCaptor.forClass(Object.class);
+        verify(writes).insert(created.capture());
+        Inventory row = (Inventory) created.getValue();
+        assertEquals(50L, row.getId());
+        assertEquals(150, row.getQuantity(), 1e-9, "listed twice, stored once");
+        verify(writes).execute();
+    }
+
+    @Test
+    void anItemAnotherServerAddedInBetweenGetsTheAmountOnTop() {
+        BulkOperations writes = mock(BulkOperations.class);
+        when(mongoTemplate.bulkOps(any(), eq(Inventory.class))).thenReturn(writes);
+        when(writes.execute()).thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
+        when(repository.findFirstByKitchenIdAndItemTypeAndItemIdOrderByIdAsc(70L, ItemType.INGREDIENT, 101L))
+                .thenReturn(Optional.of(row(UnitType.KG, 1)));
+
+        service.addAll(List.of(request(500, UnitType.GRAM)));
 
         verify(mongoTemplate).findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class), eq(Inventory.class));
     }

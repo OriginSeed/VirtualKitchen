@@ -8,4 +8,7 @@ import java.util.Optional;
 public interface StoryboardStepFixRepository extends MongoRepository<StoryboardStepFix, String> {
 
     Optional<StoryboardStepFix> findByActiveKey(String activeKey);
+
+    /** Whether any step image of the recipe is being fixed right now. */
+    boolean existsByRecipeIdAndActiveKeyNotNull(Long recipeId);
 }

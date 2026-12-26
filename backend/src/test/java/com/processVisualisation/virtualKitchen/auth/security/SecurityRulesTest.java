@@ -10,6 +10,7 @@ import com.processVisualisation.virtualKitchen.kitchen.controller.InventoryContr
 import com.processVisualisation.virtualKitchen.kitchen.controller.KitchenController;
 import com.processVisualisation.virtualKitchen.kitchen.model.Kitchen;
 import com.processVisualisation.virtualKitchen.kitchen.repository.KitchenRepository;
+import com.processVisualisation.virtualKitchen.kitchen.service.DefaultKitchenProvisioner;
 import com.processVisualisation.virtualKitchen.kitchen.service.InventoryService;
 import com.processVisualisation.virtualKitchen.kitchen.service.KitchenAccess;
 import com.processVisualisation.virtualKitchen.kitchen.service.KitchenService;
@@ -64,6 +65,8 @@ class SecurityRulesTest {
     @MockitoBean
     private KitchenService kitchenService;
     @MockitoBean
+    private DefaultKitchenProvisioner kitchenProvisioner;
+    @MockitoBean
     private InventoryService inventoryService;
     @MockitoBean
     private KitchenRepository kitchenRepository;
@@ -113,7 +116,7 @@ class SecurityRulesTest {
         kitchen.setId(3L);
         kitchen.setOwnerId(7L);
         when(kitchenRepository.findById(3L)).thenReturn(Optional.of(kitchen));
-        when(kitchenService.getByOwner(7L)).thenReturn(List.of());
+        when(kitchenProvisioner.kitchensOf(7L)).thenReturn(List.of());
         when(inventoryService.getByKitchen(3L)).thenReturn(List.of());
 
         mockMvc.perform(get("/api/v1/kitchens/owner/7").with(user(7L))).andExpect(status().isOk());

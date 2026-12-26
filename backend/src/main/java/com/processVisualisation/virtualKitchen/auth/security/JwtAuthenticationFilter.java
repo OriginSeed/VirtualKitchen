@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -34,9 +35,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtService jwtService;
+    private SignInCutoffs signInCutoffs;
 
     public JwtAuthenticationFilter(JwtService jwtService) {
         this.jwtService = jwtService;
+    }
+
+    /** Optional so web tests can run without a database; the application always has it. */
+    @Autowired(required = false)
+    void setSignInCutoffs(SignInCutoffs signInCutoffs) {
+        this.signInCutoffs = signInCutoffs;
     }
 
     /**
@@ -45,7 +53,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * populates the SecurityContextHolder with an authenticated principal
      * (using the user id as principal and a ROLE_&lt;UserType&gt; authority).
      * Any failure while parsing or validating the token (expired signature,
-     * malformed token, unknown claims, etc.) is swallowed and results in the
+     * malformed token, unknown claims, etc.), and a token from before the user
+     * reset the password, is swallowed and results in the
      * security context being cleared, so the request proceeds unauthenticated
      * rather than being rejected by this filter. Requests without a Bearer
      * header pass through untouched. In all cases the filter chain is invoked
@@ -70,6 +79,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String token = header.substring("Bearer ".length());
                 Long userId = jwtService.extractUserId(token);
                 UserType userType = jwtService.extractUserType(token);
+                if (signInCutoffs != null && !signInCutoffs.isValid(userId, jwtService.extractIssuedAt(token))) {
+                    throw new IllegalStateException("Signed in before the password was reset");
+                }
 
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + userType.name()));
                 var authentication = new UsernamePasswordAuthenticationToken(userId, null, authorities);

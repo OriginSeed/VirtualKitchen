@@ -10,14 +10,17 @@ import { useDraft } from '../../../shared/drafts/useDraft'
 import { INPUT_LIMITS, charCount, nearLimit } from '../../../shared/inputLimits'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { useKeyboardInset } from '../../../shared/hooks/useKeyboardInset'
+import { useOnReturn } from '../../../shared/hooks/useOnReturn'
 import { isTouchScreen } from '../../../shared/hooks/useViewport'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
+import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import AiCreditBadge from '../../recipe-tool/workflow/components/AiCreditBadge'
 import { creditsChanged } from '../../../shared/credits/creditSignal'
 import { accountPath } from '../../../shared/navigation/accountPaths'
 import {
   initialThreadState, isAwaitingReply, latestReply, newClientMessageId, threadReducer,
 } from '../model/threadState'
+import { createChatDraftKey, CREATE_CHAT_OPTIONS_KEY } from '../model/createChatDrafts'
 import { FOCUS_OPTIONS, STARTER_PROMPTS, profileSummary } from '../model/prompts'
 import { draftUse, showIdeaPrompt } from '../model/applyDraft'
 import { EMPTY_CREATOR_OPTIONS, preferencesRequest, type CreatorOptionsState } from '../model/creatorOptions'
@@ -57,9 +60,8 @@ type AssistantDrawerProps = {
   onStartCreate?: (draft: RecipeDraft) => void
   /** Text for the message box, ready to send or change. It never replaces what the user typed; a new token offers again. */
   prefill?: AssistantPrefill
-  /** Clear the saved conversation before showing it: the CREATE chat is one thread per user, so a new recipe starts it over. */
-  startFresh?: boolean
-  onStartedFresh?: () => void
+  /** CREATE: the conversation about the recipe being written; each new recipe has its own. */
+  conversationId?: string
   /** Sits beside the page's content on wide screens instead of over it. */
   docked?: boolean
   /** CREATE: the user's kitchen, so the chat can be given what is in its pantry. */
@@ -83,62 +85,59 @@ const REFINE_PLACEHOLDER = 'What should change? e.g. less spicy, no onion'
  */
 export default function AssistantDrawer({
   scope, recipe, onClose, beforeSend, onApply, onApplyDraft, applyBusy = false, onOpenRecipe,
-  onStartCreate, prefill, startFresh = false, onStartedFresh, docked = false, notice = null,
+  onStartCreate, prefill, conversationId, docked = false, notice = null,
   kitchenId,
 }: AssistantDrawerProps) {
   const recipeId = scope === 'RECIPE' ? recipe?.id ?? null : null
   const creating = scope === 'CREATE'
   const [state, dispatch] = useReducer(threadReducer, initialThreadState)
-  const draftKey = recipeId != null ? `recipe.${recipeId}.assistant` : 'assistant.create'
+  const draftKey = recipeId != null ? `recipe.${recipeId}.assistant` : createChatDraftKey(conversationId)
   const { value: text, setValue: setText, clear: clearText } = useDraft(draftKey, '')
   const [focus, setFocus] = useState<string[]>([])
   // The recipe creator's options stay set for the whole chat (and survive closing the drawer).
-  const creatorOptions = useDraft<CreatorOptionsState>(creating ? 'assistant.create.options' : null, EMPTY_CREATOR_OPTIONS)
+  const creatorOptions = useDraft<CreatorOptionsState>(creating ? CREATE_CHAT_OPTIONS_KEY : null, EMPTY_CREATOR_OPTIONS)
   const options = useMemo(() => ({ ...EMPTY_CREATOR_OPTIONS, ...creatorOptions.value }), [creatorOptions.value])
   const [refining, setRefining] = useState(false)
   const [applying, setApplying] = useState(false)
   const profile = useApiData('health-profile', () => HealthProfileApi.get())
   const confirm = useConfirm()
+  const { notifyError } = useNotifications()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const awaiting = isAwaitingReply(state)
 
-  // Offered once per token. A new conversation doesn't keep the last one's unsent message.
+  // Offered once per token.
   const [offeredToken, setOfferedToken] = useState<number | null>(null)
   if (prefill && prefill.token !== offeredToken) {
     setOfferedToken(prefill.token)
-    if (startFresh || !text.trim() || text === prefill.previous) setText(prefill.text)
+    if (!text.trim() || text === prefill.previous) setText(prefill.text)
   }
-
-  const freshRef = useRef(startFresh)
-  const startedFreshRef = useRef(onStartedFresh)
-  useEffect(() => { startedFreshRef.current = onStartedFresh })
 
   // `isCurrent` says whether this chat is still the one showing: a thread that arrives after it closed is ignored.
   const load = useCallback((isCurrent: () => boolean = () => true) => {
     dispatch({ type: 'loading' })
-    const ready = freshRef.current ? AssistantApi.clearThread(scope, recipeId) : Promise.resolve()
-    ready
-      .then(() => AssistantApi.getThread(scope, recipeId))
+    AssistantApi.getThread({ scope, recipeId, conversationId })
       .then((thread) => {
-        if (!isCurrent()) return
-        dispatch({ type: 'loaded', thread })
-        if (freshRef.current) {
-          freshRef.current = false
-          startedFreshRef.current?.()
-        }
+        if (isCurrent()) dispatch({ type: 'loaded', thread })
       })
       .catch((error) => {
         if (isCurrent()) dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to load the conversation') })
       })
-  }, [scope, recipeId])
+  }, [scope, recipeId, conversationId])
 
   useEffect(() => {
     let current = true
     load(() => current)
     return () => { current = false }
   }, [load])
+
+  // Coming back to an open chat shows what was asked in it on another device.
+  useOnReturn(() => {
+    AssistantApi.getThread({ scope, recipeId, conversationId })
+      .then((thread) => dispatch({ type: 'refreshed', thread }))
+      .catch(() => { /* the messages on screen stay */ })
+  }, state.status === 'ready' && !state.outgoing)
 
   // The message box is disabled while a chat loads, so it takes focus once that chat is ready (on a touch screen the
   // panel does: the keyboard would cover the suggestions). A question offered in the box is sent as it is or added to,
@@ -169,15 +168,18 @@ export default function AssistantDrawer({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const send = useCallback(async (messageText: string, messageFocus: string[]) => {
+  // Set at once, unlike `awaiting`: a double tap before the next render sends one message.
+  const sendingRef = useRef(false)
+  /** `clientId`: the failed message's own id when it is sent again; the server then answers it once at most. */
+  const send = useCallback(async (messageText: string, messageFocus: string[], clientId = newClientMessageId()) => {
     const trimmed = messageText.trim()
-    if (!trimmed || awaiting) return
-    const clientId = newClientMessageId()
+    if (!trimmed || awaiting || sendingRef.current) return
+    sendingRef.current = true
     dispatch({ type: 'sending', message: { clientId, text: trimmed, focus: messageFocus } })
     try {
       if (beforeSend) await beforeSend().catch(() => undefined)
       const exchange = await AssistantApi.send({
-        scope, recipeId, text: trimmed, focus: messageFocus, clientMessageId: clientId,
+        scope, recipeId, conversationId, text: trimmed, focus: messageFocus, clientMessageId: clientId,
         preferences: creating ? preferencesRequest(options) : undefined,
       })
       dispatch({ type: 'replied', exchange })
@@ -185,8 +187,10 @@ export default function AssistantDrawer({
       setRefining(false)
     } catch (error) {
       dispatch({ type: 'sendFailed', error: errorMessage(error, 'The assistant could not answer right now') })
+    } finally {
+      sendingRef.current = false
     }
-  }, [awaiting, beforeSend, scope, recipeId, creating, options])
+  }, [awaiting, beforeSend, scope, recipeId, conversationId, creating, options])
 
   const develop = (idea: RecipeIdea, message: AssistantMessage) =>
     void send(showIdeaPrompt(idea.title, creating || Boolean(message.differentDish)), [])
@@ -225,10 +229,10 @@ export default function AssistantDrawer({
       if (!ok) return
     }
     try {
-      await AssistantApi.clearThread(scope, recipeId)
+      await AssistantApi.clearThread({ scope, recipeId, conversationId })
       dispatch({ type: 'cleared' })
     } catch (error) {
-      dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to clear the conversation') })
+      notifyError(errorMessage(error, 'Unable to clear the conversation'))
     }
   }
 
@@ -400,7 +404,7 @@ export default function AssistantDrawer({
                 <span>{state.outgoing.error}</span>
                 <button type="button" onClick={() => {
                   const failed = state.outgoing
-                  if (failed) void send(failed.text, failed.focus)
+                  if (failed) void send(failed.text, failed.focus, failed.clientId)
                 }}>Retry</button>
                 <button type="button" onClick={() => {
                   if (state.outgoing) setText(state.outgoing.text)
@@ -426,7 +430,7 @@ export default function AssistantDrawer({
 
       <div className="assistant-composer">
         {creating ? (
-          <CreatorOptionsPanel options={options} onChange={creatorOptions.setValue} onClear={creatorOptions.clear} disabled={awaiting}
+          <CreatorOptionsPanel options={options} onChange={(update) => creatorOptions.setValue((current) => update({ ...EMPTY_CREATOR_OPTIONS, ...current }))} onClear={creatorOptions.clear} disabled={awaiting}
             kitchenId={kitchenId} />
         ) : (
         <div className="assistant-focus-row" role="group" aria-label="Focus for this message">

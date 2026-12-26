@@ -3,9 +3,13 @@
  * app from its Vite env in frontEnd/src/platform/webPlatform.ts; the mobile app from its Expo config).
  */
 
+/** For calls that wait for an AI answer or copy many files; anything else that takes this long is stuck. */
+export const LONG_TIMEOUT_MS = 300_000
+
 export const API_CONFIG = {
   baseURL: 'http://localhost:8080',
-  timeout: 300000,
+  /** How long an ordinary call may take, up to the last byte of its answer. */
+  timeout: 60_000,
   headers: {
     'Content-Type': 'application/json',
   },

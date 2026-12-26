@@ -17,6 +17,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
 /**
@@ -69,11 +70,11 @@ public class IngredientService {
      *
      * @param id the ingredient identifier
      * @return the matching ingredient
-     * @throws RuntimeException if no ingredient exists with the given id
+     * @throws NoSuchElementException if no ingredient exists with the given id
      */
     public IngredientResponseDTO getIngredientById(Long id) {
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new NoSuchElementException("Ingredient not found with id: " + id));
 
         return ingredientMapper.toDTO(ingredient);
     }
@@ -97,13 +98,13 @@ public class IngredientService {
      * @param id the identifier of the ingredient to update
      * @param request the replacement values
      * @return the updated ingredient
-     * @throws RuntimeException if no ingredient exists with the given id
+     * @throws NoSuchElementException if no ingredient exists with the given id
      * @throws CatalogNameTakenException if another ingredient has the name
      */
     public IngredientResponseDTO updateIngredient(Long id, IngredientUpdateDTO request) {
 
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new NoSuchElementException("Ingredient not found with id: " + id));
 
         String name = request.getName().strip();
         requireFreeName(name, id);
@@ -133,12 +134,12 @@ public class IngredientService {
      * Deletes an ingredient from the catalog.
      *
      * @param id the identifier of the ingredient to delete
-     * @throws RuntimeException if no ingredient exists with the given id
+     * @throws NoSuchElementException if no ingredient exists with the given id
      */
     public void deleteIngredient(Long id) {
 
         Ingredient ingredient = ingredientRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Ingredient not found with id: " + id));
+                .orElseThrow(() -> new NoSuchElementException("Ingredient not found with id: " + id));
 
         ingredientRepository.delete(ingredient);
         eventPublisher.publishEvent(new IngredientCatalogChangedEvent("delete"));

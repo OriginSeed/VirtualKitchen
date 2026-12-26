@@ -86,6 +86,22 @@ class RecipeReviewServiceTest {
     }
 
     @Test
+    void aReviewSentTwiceAtOnceIsStoredOnce() {
+        RecipeReview existing = new RecipeReview();
+        existing.setId("r1");
+        existing.setUserId(READER);
+        existing.setRecipeGroupId(9L);
+        when(reviews.findByRecipeGroupIdAndUserId(9L, READER)).thenReturn(Optional.empty(), Optional.of(existing));
+        when(reviews.save(any())).thenThrow(new org.springframework.dao.DuplicateKeyException("dup"))
+                .thenAnswer(call -> call.getArgument(0));
+
+        service.saveMine(10L, READER, 5, "Great");
+
+        assertThat(existing.getRating()).isEqualTo(5);
+        assertThat(existing.getComment()).isEqualTo("Great");
+    }
+
+    @Test
     void ownerCannotRateTheirOwnRecipe() {
         assertThatThrownBy(() -> service.saveMine(10L, OWNER, 5, null))
                 .isInstanceOf(RecipeAccessDeniedException.class);

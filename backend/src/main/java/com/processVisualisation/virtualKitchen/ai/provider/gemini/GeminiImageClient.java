@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -138,9 +138,12 @@ public class GeminiImageClient implements ImageGenerationClient {
             if (status == 401 || status == 403) {
                 throw new AiAuthenticationException("Gemini image authentication failed", ex);
             }
+            if (GeminiThrottling.isThrottled(status)) {
+                throw GeminiThrottling.toException("Gemini image", ex, objectMapper);
+            }
             throw new AiCommunicationException(
                     "Gemini image request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Gemini image request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process Gemini image JSON payload", ex);

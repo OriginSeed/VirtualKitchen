@@ -4,7 +4,7 @@
   --aia-series-soft: rgba(42, 120, 214, 0.14);
   --aia-grid: var(--flow-border);
   color-scheme: light;
-  max-width: 1400px;
+  max-width: var(--vk-page-width);
   margin: 0 auto;
   color: var(--flow-text);
   font-family: var(--flow-font);

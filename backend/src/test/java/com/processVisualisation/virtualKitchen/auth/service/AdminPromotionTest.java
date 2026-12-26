@@ -6,6 +6,7 @@ import com.processVisualisation.virtualKitchen.auth.model.User;
 import com.processVisualisation.virtualKitchen.auth.model.UserType;
 import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.auth.security.JwtService;
+import com.processVisualisation.virtualKitchen.auth.security.SignInCutoffs;
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,12 +29,17 @@ class AdminPromotionTest {
     private final UserRepository users = mock(UserRepository.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final JwtService jwt = mock(JwtService.class);
+    private final UserUpdates updates = mock(UserUpdates.class);
 
     private AuthService service(String allowlist) {
         when(encoder.matches(anyString(), anyString())).thenReturn(true);
-        when(users.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(updates.changeType(any(), any())).thenAnswer(inv -> {
+            User user = user("chef@example.test", true, inv.getArgument(1));
+            user.setId(inv.getArgument(0));
+            return user;
+        });
         when(jwt.generateToken(any(), any(), any())).thenReturn("token");
-        return new AuthService(users, mock(SequenceGeneratorService.class), new UserMapper(), encoder, jwt,
+        return new AuthService(users, updates, mock(SignInCutoffs.class), mock(SequenceGeneratorService.class), new UserMapper(), encoder, jwt,
                 mock(OtpService.class), mock(GoogleTokenVerifierService.class), mock(ApplicationEventPublisher.class),
                 new AdminAllowlist(allowlist));
     }
@@ -62,7 +68,7 @@ class AdminPromotionTest {
 
         service(" Chef@Example.test , other@example.test").login(login("chef@example.test"));
 
-        verify(users).save(any(User.class));
+        verify(updates).changeType(5L, UserType.ADMIN);
         verify(jwt).generateToken(eq(5L), eq("chef@example.test"), eq(UserType.ADMIN));
     }
 
@@ -72,7 +78,7 @@ class AdminPromotionTest {
 
         service("chef@example.test").login(login("cook@example.test"));
 
-        verify(users, never()).save(any(User.class));
+        verify(updates, never()).changeType(any(), any());
         verify(jwt).generateToken(eq(5L), eq("cook@example.test"), eq(UserType.USER));
     }
 

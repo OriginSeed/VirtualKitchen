@@ -12,7 +12,8 @@
  * - Revisions: every change bumps `editRevision`; a save that started at revision N only marks
  *   revision N as saved, so edits made during the request keep the session dirty.
  * - Failures keep everything (the session is never touched here). Network/5xx failures retry
- *   with exponential backoff up to `maxAutoRetries`; validation/permission failures wait for the
+ *   with exponential backoff, at least once a minute, for as long as the recipe is open (or up to
+ *   `maxAutoRetries`); validation/permission failures wait for the
  *   next edit or an explicit Save; a 409 parks the coordinator in `conflict` until resolved.
  */
 
@@ -88,7 +89,7 @@ export class SaveCoordinator {
     this.debounceMs = options.debounceMs ?? 1500
     this.retryBaseMs = options.retryBaseMs ?? 2000
     this.retryMaxMs = options.retryMaxMs ?? 60000
-    this.maxAutoRetries = options.maxAutoRetries ?? 8
+    this.maxAutoRetries = options.maxAutoRetries ?? Infinity
     this.autosave = options.autosave ?? true
     this.now = options.now ?? Date.now
     this.setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms))

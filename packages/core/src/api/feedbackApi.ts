@@ -4,6 +4,7 @@
  */
 
 import { apiGet, apiGetBlob, apiPatch, apiPostForm } from './client'
+import { LONG_TIMEOUT_MS } from './config'
 import { API } from './endpoints'
 
 export type FeedbackType = 'BUG' | 'IMPROVEMENT' | 'COMPLAINT' | 'OTHER'
@@ -58,7 +59,7 @@ export const FeedbackApi = {
     const form = new FormData()
     form.append('report', new Blob([JSON.stringify(report)], { type: 'application/json' }))
     if (screenshot) form.append('screenshot', screenshot, screenshot.name || 'screenshot.png')
-    return apiPostForm<MyFeedback>(API.feedback.create, form, { uiAction: 'feedback.submit' })
+    return apiPostForm<MyFeedback>(API.feedback.create, form, { uiAction: 'feedback.submit', timeout: LONG_TIMEOUT_MS })
   },
 
   /** The signed-in user's reports, newest first. */

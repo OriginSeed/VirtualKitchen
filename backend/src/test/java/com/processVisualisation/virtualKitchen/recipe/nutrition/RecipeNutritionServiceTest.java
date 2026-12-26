@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.recipe.nutrition;
 
+import com.processVisualisation.virtualKitchen.common.concurrent.NamedTask;
 import com.processVisualisation.virtualKitchen.common.concurrent.TaskPool;
 import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.ProcessNodeKind;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,8 +39,9 @@ class RecipeNutritionServiceTest {
     private final ProcessRepository processes = mock(ProcessRepository.class);
     private final IngredientRepository ingredients = mock(IngredientRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final TaskPool recalculations = mock(TaskPool.class);
     private final RecipeNutritionService service = new RecipeNutritionService(mongoTemplate, processes, ingredients,
-            UnitConversionService.withDefaults(), mock(TaskPool.class), events, false);
+            UnitConversionService.withDefaults(), mock(TaskPool.class), recalculations, events, false);
 
     @BeforeEach
     void recipeExists() {
@@ -74,7 +77,7 @@ class RecipeNutritionServiceTest {
         when(mongoTemplate.find(query.capture(), eq(RecipeTemplate.class))).thenReturn(List.of(old));
 
         new RecipeNutritionService(mongoTemplate, processes, ingredients,
-                UnitConversionService.withDefaults(), pool, events, true).onStartup();
+                UnitConversionService.withDefaults(), pool, mock(TaskPool.class), events, true).onStartup();
 
         verify(pool).submit(any());
         List<org.bson.Document> anyOf = query.getValue().getQueryObject().getList("$or", org.bson.Document.class);
@@ -86,6 +89,31 @@ class RecipeNutritionServiceTest {
         assertTrue(name.matcher("Ice Cubes").find());
         assertFalse(name.matcher("Coconut Water").find());
         assertFalse(name.matcher("Rice").find());
+    }
+
+    @Test
+    void savesInQuickSuccessionShareOneRecalculationInTheBackground() {
+        service.onInputsChanged(new RecipeNutritionInputsChangedEvent(30L));
+        service.onInputsChanged(new RecipeNutritionInputsChangedEvent(30L));
+        service.onInputsChanged(new RecipeNutritionInputsChangedEvent(31L));
+
+        ArgumentCaptor<NamedTask<Object>> tasks = ArgumentCaptor.captor();
+        verify(recalculations, org.mockito.Mockito.times(2)).submit(tasks.capture());
+        verify(processes, never()).findByRecipeId(any());
+
+        // Running it frees the recipe for the next save's recalculation.
+        assertDoesNotThrow(() -> tasks.getAllValues().get(0).task().execute());
+        verify(processes).findByRecipeId(30L);
+        service.onInputsChanged(new RecipeNutritionInputsChangedEvent(30L));
+        verify(recalculations, org.mockito.Mockito.times(3)).submit(any());
+    }
+
+    @Test
+    void aChangeOfServingsIsCalculatedBeforeTheAnswer() {
+        service.onInputsChanged(new RecipeNutritionInputsChangedEvent(30L, true));
+
+        verify(processes).findByRecipeId(30L);
+        verify(recalculations, never()).submit(any());
     }
 
     private static Ingredient ingredient(long id, String name) {

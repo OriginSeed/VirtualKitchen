@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import InfoPopover from '../../../../shared/components/InfoPopover'
+import { draftKeys } from '../../../../shared/drafts/draftStore'
+import { useDraft } from '../../../../shared/drafts/useDraft'
 import { errorMessage } from '../../../../shared/errors'
 import { DEFAULT_PREPARATION_NOTES, effectivePreparationNotes } from '../../model/preparationNotes'
+import { useRecipeSession } from '../../session/sessionContext'
 
 type PreparationNotesPopoverProps = {
   /** The recipe's own guidance; null for the default. */
@@ -15,7 +18,9 @@ type PreparationNotesPopoverProps = {
  * dry), so steps needn't repeat it. The owner can rewrite it for this recipe or go back to the default.
  */
 export default function PreparationNotesPopover({ notes, onSave }: PreparationNotesPopoverProps) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const recipeId = useRecipeSession()?.recipeId
+  const { value: draft, setValue: setDraft, clear } = useDraft<string | null>(
+    onSave && recipeId ? draftKeys.preparationNotes(recipeId) : null, null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const custom = notes != null && notes.trim() !== ''
@@ -26,7 +31,7 @@ export default function PreparationNotesPopover({ notes, onSave }: PreparationNo
     setError(null)
     try {
       await onSave(value && value.trim() && value.trim() !== DEFAULT_PREPARATION_NOTES ? value.trim() : null)
-      setDraft(null)
+      clear()
       close()
     } catch (caught) {
       setError(errorMessage(caught, 'Unable to save the notes'))
@@ -78,7 +83,7 @@ export default function PreparationNotesPopover({ notes, onSave }: PreparationNo
                   {saving ? 'Saving…' : 'Save'}
                 </button>
                 <button type="button" className="recipe-topbar-button" style={{ height: 26, padding: '0 10px' }}
-                  disabled={saving} onClick={() => setDraft(null)}>
+                  disabled={saving} onClick={clear}>
                   Cancel
                 </button>
               </span>

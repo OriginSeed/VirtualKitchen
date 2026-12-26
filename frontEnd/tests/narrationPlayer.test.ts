@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  NARRATION_PACE,
   NarrationPlayer,
   type NarrationAudio,
   type NarrationPlayerOptions,
@@ -108,6 +109,7 @@ const setup = (overrides: Partial<NarrationPlayerOptions> = {}) => {
     source,
     audio,
     dwellMs: 500,
+    minStepMs: 0,
     silentDwellMinMs: 2000,
     silentMsPerWord: 400,
     pollMs: 1000,
@@ -147,6 +149,24 @@ describe('NarrationPlayer', () => {
     assert.equal(state().index, 2)
     assert.equal(state().finished, true)
     assert.equal(state().autoplay, false)
+  })
+
+  it('keeps a step with very little to say on screen long enough to take in', async () => {
+    const { clock, audio, source, player, state } = setup({ minStepMs: 2200 })
+    for (const step of STEPS) source.narrations.set(step.id, ready(step.id))
+    await player.init()
+    player.play()
+    await clock.advance(900)
+    audio.end()
+    await clock.advance(1299)
+    assert.equal(state().index, 0)
+    await clock.advance(1)
+    assert.equal(state().index, 1)
+
+    await clock.advance(4000)
+    audio.end()
+    await clock.advance(500)
+    assert.equal(state().index, 2, 'a longer one is followed after the usual pause')
   })
 
   it('pauses and resumes the same audio without reloading it', async () => {
@@ -227,10 +247,11 @@ describe('NarrationPlayer', () => {
     await flushMicrotasks()
     const listCalls = source.listCalls
 
+    assert.equal(audio.rate, NARRATION_PACE, 'normal speed is a little livelier than recorded')
     player.setPlaybackRate(1.2)
     await flushMicrotasks()
 
-    assert.equal(audio.rate, 1.2)
+    assert.equal(audio.rate, 1.2 * NARRATION_PACE)
     assert.equal(state().playbackRate, 1.2)
     assert.equal(state().phase, 'playing')
     assert.equal(source.listCalls, listCalls)
@@ -430,6 +451,100 @@ describe('NarrationPlayer', () => {
     assert.equal(state().phase, 'failed')
     await clock.advance(2000)
     assert.equal(state().index, 1)
+  })
+
+  it('waits for the narrations when Play is pressed before they are listed', async () => {
+    const { audio, source, player, state } = setup()
+    const listed = deferred<StepNarration[]>()
+    source.list = () => {
+      source.listCalls += 1
+      return listed.promise
+    }
+    void player.init()
+    player.play()
+    await flushMicrotasks()
+    assert.equal(state().phase, 'loading')
+
+    listed.resolve([ready('a')])
+    await flushMicrotasks()
+    assert.equal(state().phase, 'playing')
+    assert.equal(audio.src, 'https://audio.example/a.wav')
+    assert.equal(source.listCalls, 1, 'one request serves both')
+  })
+
+  it('says so when the narrations cannot be listed, goes on silently, and tries again at the next step', async () => {
+    const { clock, audio, source, player, state } = setup()
+    for (const step of STEPS) source.narrations.set(step.id, ready(step.id))
+    const list = source.list.bind(source)
+    source.list = () => Promise.reject(new Error('offline'))
+    await player.init()
+
+    player.play()
+    await flushMicrotasks()
+    assert.equal(state().phase, 'failed')
+    assert.equal(state().failureReason, 'The narration could not be loaded')
+
+    source.list = list
+    await clock.advance(2000)
+    assert.equal(state().index, 1)
+    assert.equal(state().phase, 'playing')
+    assert.equal(audio.src, 'https://audio.example/b.wav')
+  })
+
+  it('shows the step without its voice when the audio never arrives', async () => {
+    const { clock, audio, source, player, state } = setup({ loadTimeoutMs: 5000 })
+    source.narrations.set('a', ready('a'))
+    await player.init()
+    audio.play = () => new Promise(() => {})
+
+    player.play()
+    await clock.advance(4999)
+    assert.equal(state().phase, 'loading')
+    await clock.advance(1)
+    assert.equal(state().phase, 'failed')
+    assert.equal(audio.src, null, 'a late start must not talk over the next step')
+    await clock.advance(2000)
+    assert.equal(state().index, 1)
+  })
+
+  it('has the audio of the coming steps prepared before they are reached', async () => {
+    const asked: string[] = []
+    const { clock, audio, source, player, state } = setup()
+    for (const step of STEPS) source.narrations.set(step.id, ready(step.id))
+    const slow = deferred()
+    const prepare = async (narration: StepNarration): Promise<StepNarration> => {
+      asked.push(narration.stepId)
+      if (narration.stepId === 'a') await slow.promise
+      return { ...narration, audioUrl: `blob:${narration.stepId}`, text: `tidy ${narration.stepId}` }
+    }
+    Object.assign(source, { prepare })
+    await player.init()
+    assert.deepEqual(asked, ['a', 'b', 'c'])
+
+    player.play()
+    await flushMicrotasks()
+    assert.equal(state().phase, 'loading', 'waits for the prepared audio')
+    slow.resolve()
+    await flushMicrotasks()
+    assert.equal(state().phase, 'playing')
+    assert.equal(audio.src, 'blob:a')
+    assert.equal(state().narrations.a.text, 'tidy a')
+
+    audio.end()
+    await clock.advance(500)
+    assert.equal(audio.src, 'blob:b')
+    assert.equal(asked.filter((id) => id === 'b').length, 1, 'prepared once')
+  })
+
+  it('starts prepared audio within the click, as some browsers require', async () => {
+    const { audio, source, player } = setup()
+    source.narrations.set('a', ready('a'))
+    Object.assign(source, { prepare: async (narration: StepNarration) => ({ ...narration, audioUrl: 'blob:a' }) })
+    await player.init()
+    await flushMicrotasks()
+
+    player.play()
+    assert.equal(audio.playing, true)
   })
 
   it('restarts from the first step when played again after finishing', async () => {

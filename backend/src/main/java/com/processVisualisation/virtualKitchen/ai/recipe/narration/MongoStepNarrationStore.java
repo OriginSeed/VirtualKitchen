@@ -48,6 +48,12 @@ public class MongoStepNarrationStore implements StepNarrationStore {
 
     @Override
     public Optional<StepNarration> claim(Claim claim) {
+        if (!claim.recorded()) {
+            Optional<StepNarration> first = insertFirstClaim(claim);
+            if (first.isPresent()) {
+                return first;
+            }
+        }
         List<Criteria> refused = new ArrayList<>();
         refused.add(where("status").is(StepNarrationStatus.GENERATING)
                 .and("sourceTextHash").is(claim.sourceTextHash())

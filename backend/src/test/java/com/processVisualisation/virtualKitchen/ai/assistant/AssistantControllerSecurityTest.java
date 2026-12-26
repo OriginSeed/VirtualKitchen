@@ -67,7 +67,7 @@ class AssistantControllerSecurityTest {
     void signedIn_readsOwnThread() throws Exception {
         AssistantThread thread = new AssistantThread();
         thread.setScope(AssistantScope.GLOBAL);
-        when(assistantService.thread(7L, AssistantScope.GLOBAL, null)).thenReturn(thread);
+        when(assistantService.thread(7L, AssistantScope.GLOBAL, null, null)).thenReturn(thread);
 
         mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "GLOBAL").with(user(7L)))
                 .andExpect(status().isOk())
@@ -76,7 +76,7 @@ class AssistantControllerSecurityTest {
 
     @Test
     void someoneElsesPrivateRecipeThread_isForbidden() throws Exception {
-        when(assistantService.thread(eq(7L), eq(AssistantScope.RECIPE), eq(99L)))
+        when(assistantService.thread(eq(7L), eq(AssistantScope.RECIPE), eq(99L), any()))
                 .thenThrow(new RecipeAccessDeniedException("You can't open this recipe"));
 
         mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "RECIPE").param("recipeId", "99").with(user(7L)))
@@ -99,8 +99,8 @@ class AssistantControllerSecurityTest {
 
         AssistantThread thread = new AssistantThread();
         thread.setScope(AssistantScope.CREATE);
-        when(assistantService.thread(7L, AssistantScope.CREATE, null)).thenReturn(thread);
-        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "CREATE").with(user(7L)))
+        when(assistantService.thread(7L, AssistantScope.CREATE, null, "new-1")).thenReturn(thread);
+        mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "CREATE").param("conversationId", "new-1").with(user(7L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.scope").value("CREATE"));
     }

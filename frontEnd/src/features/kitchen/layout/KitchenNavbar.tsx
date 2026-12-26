@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import type { User } from '../../../types/User'
 import { LOGO_URL } from '../../../shared/brand'
 import AccountItemButton from './AccountItemButton'
-import { areaLinks, KITCHEN_BASE, kitchenAreaOf, NEW_RECIPE_PATH } from './kitchenSections'
+import { areaLinks, kitchenAreaOf, NEW_RECIPE_PATH } from './kitchenSections'
 import { useAccountItems } from './useAccountItems'
 import './KitchenNavbar.css'
 
@@ -98,7 +98,7 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
   return (
     <nav className="kitchen-navbar" aria-label="Main">
       <div className="navbar-brand">
-        <Link to={KITCHEN_BASE} className="navbar-brand-link" aria-label="Virtual Kitchen, home">
+        <Link to="/" className="navbar-brand-link" aria-label="Virtual Kitchen, home page">
           <span className="kitchen-logo">
             <img src={LOGO_URL} alt="" />
           </span>

@@ -16,6 +16,9 @@ public interface UserRepository extends MongoRepository<User, Long> {
     /** Fetches the user document whose email matches the given address, if one exists. */
     Optional<User> findByEmail(String email);
 
+    /** Fetches the account linked to a Google identity, if one exists. */
+    Optional<User> findByGoogleId(String googleId);
+
     /** Checks whether a user document already exists for the given email address. */
     boolean existsByEmail(String email);
 }

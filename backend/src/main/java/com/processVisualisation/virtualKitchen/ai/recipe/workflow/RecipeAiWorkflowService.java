@@ -35,16 +35,19 @@ import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAi
 import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAiWorkflowStatus;
 import com.processVisualisation.virtualKitchen.common.logging.FailureLogger;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import com.processVisualisation.virtualKitchen.recipe.event.RecipeDeletedEvent;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeRevisionConflictException;
 import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import com.processVisualisation.virtualKitchen.recipe.repository.ProcessRepository;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
+import com.processVisualisation.virtualKitchen.recipe.service.ProcessStepOrder;
 import com.processVisualisation.virtualKitchen.recipe.validation.RecipeReadinessEvaluator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -67,6 +70,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
@@ -233,7 +237,8 @@ public class RecipeAiWorkflowService {
         // A new process has new steps: nothing of it exists yet, so there is nothing to keep or replace.
         RemainingWork work = tasks.contains(RecipeAiTaskType.PROCESS)
                 ? new RemainingWork(estimator.assumedStepCounts(), 0, 0)
-                : remainingWork(userId, recipeId, savedSteps(recipeId), selection.isOverwriteExisting());
+                : remainingWork(userId, recipeId, savedProcesses(recipeId), selection.isOverwriteExisting(),
+                        tasks.contains(RecipeAiTaskType.VISUALS), tasks.contains(RecipeAiTaskType.NARRATION));
         // Priced with the models this run would use.
         try (AiRunModels.Scope ignored = AiRunModels.open(runChoices(selection.getModelKeys()))) {
             return work.describe(estimator.estimate(userId, tasks, work.counts()));
@@ -262,7 +267,8 @@ public class RecipeAiWorkflowService {
         RecipeAiWorkflow workflow = findOwned(userId, recipeId, workflowId);
         List<RecipeAiTaskType> downstream = workflow.getSelectedTasks().stream().filter(RecipeAiTaskType::isDownstream).toList();
         boolean overwrite = overwriteExisting != null ? overwriteExisting : workflow.isOverwriteExisting();
-        RemainingWork work = remainingWork(userId, recipeId, savedSteps(recipeId), overwrite);
+        RemainingWork work = remainingWork(userId, recipeId, savedProcesses(recipeId), overwrite,
+                downstream.contains(RecipeAiTaskType.VISUALS), downstream.contains(RecipeAiTaskType.NARRATION));
         try (AiRunModels.Scope ignored = AiRunModels.open(withRunChoices(workflow.getModelKeys(), modelKeys))) {
             return work.describe(estimator.estimate(userId, downstream, work.counts()));
         }
@@ -289,7 +295,8 @@ public class RecipeAiWorkflowService {
         }
 
         boolean needsExistingSteps = !tasks.contains(RecipeAiTaskType.PROCESS);
-        boolean hasSteps = needsExistingSteps && savedSteps(recipeId).values().stream().anyMatch(steps -> !steps.isEmpty());
+        boolean hasSteps = needsExistingSteps
+                && savedSteps(savedProcesses(recipeId)).values().stream().anyMatch(steps -> !steps.isEmpty());
         RecipeAiTaskSelection.validate(tasks, request.getRecipeText(), hasSteps);
         // "Refine my flow first": the PROCESS task refines the saved flow, and runs (and is approved) before the rest.
         boolean refine = Boolean.TRUE.equals(request.getRefine()) && needsExistingSteps && hasSteps;
@@ -381,12 +388,12 @@ public class RecipeAiWorkflowService {
         RecipeAiWorkflow workflow = findOwned(userId, recipeId, workflowId);
         Map<String, String> runModels = withRunChoices(workflow.getModelKeys(), modelKeys);
         boolean overwrite = overwriteExisting != null ? overwriteExisting : workflow.isOverwriteExisting();
-        Resolution current = resolve(userId, workflow);
+        Resolved current = resolve(userId, workflow);
         if (current.status() != RecipeAiWorkflowStatus.WAITING_FOR_APPROVAL) {
             throw RecipeAiWorkflowException.conflict("This AI Recipe Creation is not waiting for approval");
         }
         if (workflow.isSelected(RecipeAiTaskType.PROCESS)) {
-            RecipeProcessGenerationJob generation = generationJob(workflow);
+            RecipeProcessGenerationJob generation = current.generation();
             if (generation == null || generation.getResultAppliedAt() == null) {
                 throw RecipeAiWorkflowException.conflict("The generated recipe process hasn't been loaded into the editor yet");
             }
@@ -397,14 +404,12 @@ public class RecipeAiWorkflowService {
                     "The recipe changed since you approved it. Let it save, then approve again.");
         }
 
-        Map<Long, List<String>> steps = savedSteps(recipeId);
-        List<ApprovedProcess> approvedProcesses = new ArrayList<>();
-        Map<Long, String> names = processNames(recipeId);
-        steps.forEach((processId, stepIds) -> {
-            if (!stepIds.isEmpty()) {
-                approvedProcesses.add(new ApprovedProcess(processId, names.get(processId), stepIds));
-            }
-        });
+        List<Process> processes = savedProcesses(recipeId);
+        Map<Long, List<String>> steps = savedSteps(processes);
+        List<ApprovedProcess> approvedProcesses = processes.stream()
+                .filter(process -> !steps.get(process.getId()).isEmpty())
+                .map(process -> new ApprovedProcess(process.getId(), process.getName(), steps.get(process.getId())))
+                .toList();
         boolean hasDownstream = workflow.getSelectedTasks().stream().anyMatch(RecipeAiTaskType::isDownstream);
         if (hasDownstream && approvedProcesses.isEmpty()) {
             throw RecipeAiWorkflowException.conflict("The recipe process has no steps to create visuals or narration for");
@@ -412,12 +417,14 @@ public class RecipeAiWorkflowService {
         // Visuals and narration for the whole recipe need its whole structure (preparations used by one connected
         // main process); the editor shows the same blockers before the user can approve.
         if (hasDownstream) {
-            RecipeReadinessEvaluator.Readiness readiness = readinessEvaluator.evaluate(processRepository.findByRecipeId(recipeId));
+            RecipeReadinessEvaluator.Readiness readiness = readinessEvaluator.evaluate(processes);
             if (!readiness.ready()) throw RecipeAiWorkflowException.unprocessable(RecipeReadinessEvaluator.summarize(readiness));
         }
         ApprovedSnapshot snapshot = new ApprovedSnapshot(savedRevision, now(), approvedProcesses);
 
-        // Atomic gate: exactly one approval wins, even if the button is pressed twice.
+        boolean storyboardVisuals = workflow.isSelected(RecipeAiTaskType.VISUALS) && visualsAsStoryboard();
+        // Atomic gate: exactly one approval wins, even if the button is pressed twice. It also records what is about
+        // to be started, so a run the server never got to start is recognised as failed and can be tried again.
         RecipeAiWorkflow approved = mongoTemplate.findAndModify(
                 query(where("_id").is(workflowId).and("approvedSnapshot").is(null)
                         .and("status").ne(RecipeAiWorkflowStatus.CANCELLED)),
@@ -425,6 +432,8 @@ public class RecipeAiWorkflowService {
                         .set("modelKeys", runModels)
                         .set("overwriteExisting", overwrite)
                         .set("status", RecipeAiWorkflowStatus.RUNNING_DOWNSTREAM_TASKS)
+                        .set("storyboardVisuals", storyboardVisuals)
+                        .set("downstreamStarting", hasDownstream)
                         .set("updatedAt", now()),
                 FindAndModifyOptions.options().returnNew(true),
                 RecipeAiWorkflow.class);
@@ -436,13 +445,14 @@ public class RecipeAiWorkflowService {
                 approvedProcesses.stream().mapToInt(process -> process.getStepIds().size()).sum());
 
         // Both only submit work to their own pools and return: neither waits for the other.
-        if (approved.isSelected(RecipeAiTaskType.VISUALS) && visualsAsStoryboard()) {
+        if (storyboardVisuals) {
             approved.setStoryboardVisuals(true);
             approved.setStoryboardJobId(startStoryboard(userId, recipeId, workflow.getId(), approved.getModelKeys(),
                     overwrite ? StoryboardMode.REPLACE : StoryboardMode.FILL));
-            Update storyboardUpdate = new Update().set("storyboardVisuals", true).set("updatedAt", now());
-            if (approved.getStoryboardJobId() != null) storyboardUpdate.set("storyboardJobId", approved.getStoryboardJobId());
-            mongoTemplate.updateFirst(query(where("_id").is(workflowId)), storyboardUpdate, RecipeAiWorkflow.class);
+            if (approved.getStoryboardJobId() != null) {
+                mongoTemplate.updateFirst(query(where("_id").is(workflowId)), new Update()
+                        .set("storyboardJobId", approved.getStoryboardJobId()).set("updatedAt", now()), RecipeAiWorkflow.class);
+            }
         } else if (approved.isSelected(RecipeAiTaskType.VISUALS)) {
             approved.setVisualizationJobs(startVisuals(userId, recipeId, workflow.getId(), approved.getModelKeys(), approvedProcesses.stream()
                     .map(ApprovedProcess::getProcessId).toList(), approved.getVisualizationJobs(), overwrite));
@@ -456,6 +466,12 @@ public class RecipeAiWorkflowService {
                 stepsByProcess.put(process.getProcessId(), process.getStepIds());
             }
             startNarration(userId, recipeId, workflow.getId(), approved.getModelKeys(), stepsByProcess, overwrite);
+        }
+        if (hasDownstream) {
+            // Everything that could be started now has its work recorded; whatever has none did not start.
+            approved.setDownstreamStarting(false);
+            mongoTemplate.updateFirst(query(where("_id").is(workflowId)),
+                    new Update().set("downstreamStarting", false).set("updatedAt", now()), RecipeAiWorkflow.class);
         }
         return toDto(approved, resolve(userId, approved), false, null);
     }
@@ -481,7 +497,7 @@ public class RecipeAiWorkflowService {
         requireOwned(recipeId, userId);
         RecipeAiWorkflow workflow = findOwned(userId, recipeId, workflowId);
         Map<String, String> runModels = withRunChoices(workflow.getModelKeys(), modelKeys);
-        Resolution current = resolve(userId, workflow);
+        Resolved current = resolve(userId, workflow);
         RecipeAiWorkflowResponseDTO.TaskDTO taskState = current.task(task);
         if (!workflow.isSelected(task) || !taskState.isRetryable()) {
             throw RecipeAiWorkflowException.conflict("Only a failed task can be retried");
@@ -489,9 +505,20 @@ public class RecipeAiWorkflowService {
         if (task == RecipeAiTaskType.NARRATION && taskState.getRetryAfter() != null && taskState.getRetryAfter().isAfter(now())) {
             throw RecipeAiWorkflowException.conflict("Narration failed moments ago; try again in a few seconds");
         }
-        reopen(workflow);
+        boolean reopened = reopen(workflow);
         workflow.setModelKeys(runModels);
+        try {
+            return startAgain(userId, recipeId, workflow, task, runModels);
+        } catch (RuntimeException e) {
+            // Nothing was started: the finished run must not keep the recipe's slot, or no new one could begin.
+            if (reopened) releaseSlot(workflow);
+            throw e;
+        }
+    }
 
+    private RecipeAiWorkflowResponseDTO startAgain(Long userId, Long recipeId, RecipeAiWorkflow workflow, RecipeAiTaskType task,
+                                                   Map<String, String> runModels) {
+        String workflowId = workflow.getId();
         RecipeProcessGenerationJobResponseDTO generation = null;
         Update update = new Update().set("updatedAt", now()).set("modelKeys", runModels).unset("completedAt");
         switch (task) {
@@ -512,9 +539,12 @@ public class RecipeAiWorkflowService {
                     break;
                 }
                 Map<String, VisualizationJob> jobs = visualizationJobs(workflow);
-                List<Long> toRestart = workflow.getVisualizationJobs().stream()
-                        .filter(ref -> needsVisualsRetry(jobs.get(ref.getJobId())))
-                        .map(VisualizationJobRef::getProcessId)
+                Map<Long, String> jobIds = new HashMap<>();
+                workflow.getVisualizationJobs().forEach(ref -> jobIds.put(ref.getProcessId(), ref.getJobId()));
+                // Including approved processes no job was ever recorded for.
+                List<Long> toRestart = workflow.getApprovedSnapshot().getProcesses().stream()
+                        .map(ApprovedProcess::getProcessId)
+                        .filter(processId -> needsVisualsRetry(jobs.get(jobIds.get(processId))))
                         .toList();
                 // Retries only redo what failed: images that were drawn are kept, whatever the run chose.
                 workflow.setVisualizationJobs(startVisuals(userId, recipeId, workflow.getId(), workflow.getModelKeys(), toRestart,
@@ -604,9 +634,35 @@ public class RecipeAiWorkflowService {
 
     /** The recipes the user's open workflows (running, or waiting for their check) belong to, newest run first. */
     public List<Long> findOpenRecipeIds(Long userId) {
-        return workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(userId).stream()
+        List<Long> open = workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(userId).stream()
                 .map(RecipeAiWorkflow::getRecipeId)
                 .toList();
+        if (open.isEmpty()) return open;
+        Set<Long> existing = recipeTemplateRepository.findAllById(open).stream().map(RecipeTemplate::getId).collect(Collectors.toSet());
+        List<Long> gone = open.stream().filter(recipeId -> !existing.contains(recipeId)).toList();
+        if (!gone.isEmpty()) closeRunsOf(gone);
+        return open.stream().filter(existing::contains).toList();
+    }
+
+    /** Ends the open runs of deleted recipes: nobody can open the recipe any more to check or discard them. */
+    @EventListener
+    public void onRecipesDeleted(RecipeDeletedEvent event) {
+        try {
+            closeRunsOf(event.recipeIds());
+        } catch (RuntimeException e) {
+            // The recipe is gone already; findOpenRecipeIds closes what is left over.
+            FailureLogger.logFailure(log, "ai_workflow_close_failed", e, "recipeIds=" + event.recipeIds());
+        }
+    }
+
+    private void closeRunsOf(List<Long> recipeIds) {
+        for (RecipeAiWorkflow workflow : workflowRepository.findByRecipeIdInAndActiveKeyNotNull(recipeIds)) {
+            mongoTemplate.updateFirst(query(where("_id").is(workflow.getId())),
+                    new Update().set("status", RecipeAiWorkflowStatus.CANCELLED).set("completedAt", now())
+                            .set("dismissedAt", now()).set("updatedAt", now()).unset("activeKey"),
+                    RecipeAiWorkflow.class);
+            log.info("event=ai_workflow_closed reason=recipe_deleted workflowId={} recipeId={}", workflow.getId(), workflow.getRecipeId());
+        }
     }
 
     // --- internals -----------------------------------------------------------------------------
@@ -713,19 +769,26 @@ public class RecipeAiWorkflowService {
                 && ("FAILED".equals(narration.getStatus()) || "NOT_GENERATED".equals(narration.getStatus()));
     }
 
-    /** Re-acquires the recipe's open-workflow slot for a retry of a finished workflow. */
-    private void reopen(RecipeAiWorkflow workflow) {
+    /** Re-acquires the recipe's open-workflow slot for a retry of a finished workflow; false when it still has it. */
+    private boolean reopen(RecipeAiWorkflow workflow) {
         if (workflow.getActiveKey() != null) {
-            return;
+            return false;
         }
         String key = activeKey(workflow.getRecipeId());
         try {
             mongoTemplate.updateFirst(query(where("_id").is(workflow.getId())),
-                    new Update().set("activeKey", key).unset("dismissedAt"), RecipeAiWorkflow.class);
+                    new Update().set("activeKey", key).set("updatedAt", now()).unset("dismissedAt"), RecipeAiWorkflow.class);
         } catch (DuplicateKeyException e) {
             throw RecipeAiWorkflowException.conflict("Another AI Recipe Creation is in progress for this recipe");
         }
         workflow.setActiveKey(key);
+        return true;
+    }
+
+    private void releaseSlot(RecipeAiWorkflow workflow) {
+        mongoTemplate.updateFirst(query(where("_id").is(workflow.getId())),
+                new Update().unset("activeKey").set("updatedAt", now()), RecipeAiWorkflow.class);
+        workflow.setActiveKey(null);
     }
 
     /**
@@ -733,8 +796,8 @@ public class RecipeAiWorkflowService {
      * the stored record. The write is conditional on the status it was read with, so it can never
      * undo a concurrent approval or discard.
      */
-    private Resolution refresh(Long userId, RecipeAiWorkflow workflow) {
-        Resolution resolution = resolve(userId, workflow);
+    private Resolved refresh(Long userId, RecipeAiWorkflow workflow) {
+        Resolved resolution = resolve(userId, workflow);
         RecipeAiWorkflowStatus previous = workflow.getStatus();
         if (resolution.status() != previous) {
             Update update = new Update().set("status", resolution.status()).set("updatedAt", now());
@@ -750,15 +813,33 @@ public class RecipeAiWorkflowService {
         return resolution;
     }
 
-    private Resolution resolve(Long userId, RecipeAiWorkflow workflow) {
+    /** A workflow's state with the jobs it was read from, so an answer needs each of them only once. */
+    private record Resolved(Resolution state, RecipeProcessGenerationJob generation, RecipeStoryboard storyboard) {
+
+        RecipeAiWorkflowStatus status() {
+            return state.status();
+        }
+
+        boolean cancellable() {
+            return state.cancellable();
+        }
+
+        RecipeAiWorkflowResponseDTO.TaskDTO task(RecipeAiTaskType type) {
+            return state.task(type);
+        }
+    }
+
+    private Resolved resolve(Long userId, RecipeAiWorkflow workflow) {
         boolean approved = workflow.getApprovedSnapshot() != null;
-        return resolver.resolve(new RecipeAiWorkflowStatusResolver.Inputs(
+        RecipeProcessGenerationJob generation = generationJob(workflow);
+        RecipeStoryboard storyboard = storyboardOf(workflow);
+        return new Resolved(resolver.resolve(new RecipeAiWorkflowStatusResolver.Inputs(
                 workflow,
-                generationJob(workflow),
+                generation,
                 approved && workflow.isSelected(RecipeAiTaskType.VISUALS) ? visualizationJobs(workflow) : Map.of(),
                 approved && workflow.isSelected(RecipeAiTaskType.NARRATION) ? narrations(userId, workflow) : Map.of(),
                 now(),
-                storyboardOf(workflow)));
+                storyboard)), generation, storyboard);
     }
 
     private Optional<RecipeAiWorkflow> findOpen(Long userId, Long recipeId) {
@@ -767,12 +848,21 @@ public class RecipeAiWorkflowService {
             return open;
         }
         // An open workflow that has in fact finished is closed here instead of blocking a new one.
-        return refresh(userId, open.get()).status().isTerminal() ? Optional.empty() : open;
+        RecipeAiWorkflow workflow = open.get();
+        RecipeAiWorkflowStatus stored = workflow.getStatus();
+        if (!refresh(userId, workflow).status().isTerminal()) return open;
+        if (stored.isTerminal()) {
+            // Finished, and still in the way: a retry is being started this moment (join it), or one never got that far.
+            Instant touched = workflow.getUpdatedAt();
+            if (touched != null && now().isBefore(touched.plus(RecipeAiWorkflowStatusResolver.START_GRACE))) return open;
+            releaseSlot(workflow);
+        }
+        return Optional.empty();
     }
 
     private RecipeProcessGenerationJob generationJob(RecipeAiWorkflow workflow) {
         return workflow.getGenerationJobId() == null ? null
-                : generationJobRepository.findById(workflow.getGenerationJobId()).orElse(null);
+                : generationJobRepository.findStateById(workflow.getGenerationJobId()).orElse(null);
     }
 
     private RecipeStoryboard storyboardOf(RecipeAiWorkflow workflow) {
@@ -793,34 +883,32 @@ public class RecipeAiWorkflowService {
     /** Narration state of the approved steps that still exist, by step id. */
     private Map<String, StepNarrationResponseDTO> narrations(Long userId, RecipeAiWorkflow workflow) {
         Map<String, StepNarrationResponseDTO> byStep = new HashMap<>();
+        // A process or step deleted after the approval isn't listed: it no longer counts.
+        Map<Long, List<StepNarrationResponseDTO>> byProcess =
+                narrationService.listAll(workflow.getRecipeId(), savedProcesses(workflow.getRecipeId()));
         for (ApprovedProcess process : workflow.getApprovedSnapshot().getProcesses()) {
             Set<String> approvedIds = new HashSet<>(process.getStepIds());
-            try {
-                narrationService.list(userId, workflow.getRecipeId(), process.getProcessId()).stream()
-                        .filter(narration -> approvedIds.contains(narration.getStepId()))
-                        .forEach(narration -> byStep.put(narration.getStepId(), narration));
-            } catch (NoSuchElementException e) {
-                // The process was deleted after approval: its steps no longer count.
-            }
+            byProcess.getOrDefault(process.getProcessId(), List.of()).stream()
+                    .filter(narration -> approvedIds.contains(narration.getStepId()))
+                    .forEach(narration -> byStep.put(narration.getStepId(), narration));
         }
         return byStep;
     }
 
-    /** STEP node ids per saved process of the recipe, in step order (MAIN first). */
-    private Map<Long, List<String>> savedSteps(Long recipeId) {
-        Map<Long, List<String>> steps = new LinkedHashMap<>();
-        processRepository.findByRecipeId(recipeId).stream()
+    /** The recipe's saved processes, MAIN first. */
+    private List<Process> savedProcesses(Long recipeId) {
+        return processRepository.findByRecipeId(recipeId).stream()
                 .sorted(Comparator.comparing((Process process) -> process.getType() == null ? 1 : process.getType().ordinal())
                         .thenComparing(Process::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .forEach(process -> steps.put(process.getId(), stepSource.prepareStepContexts(process.getId()).steps().stream()
-                        .map(step -> step.node().getId()).toList()));
-        return steps;
+                .toList();
     }
 
-    private Map<Long, String> processNames(Long recipeId) {
-        Map<Long, String> names = new HashMap<>();
-        processRepository.findByRecipeId(recipeId).forEach(process -> names.put(process.getId(), process.getName()));
-        return names;
+    /** STEP node ids per process, in step order. */
+    private static Map<Long, List<String>> savedSteps(List<Process> processes) {
+        Map<Long, List<String>> steps = new LinkedHashMap<>();
+        processes.forEach(process -> steps.put(process.getId(),
+                ProcessStepOrder.orderedSteps(process).stream().map(Process.ProcessNode::getId).toList()));
+        return steps;
     }
 
     /**
@@ -829,43 +917,43 @@ public class RecipeAiWorkflowService {
      * steps already have. With {@code overwrite}, existing images and narration are generated again, so every step
      * counts (the scene anchor is always kept). A storyboard is drawn again as a whole once the recipe has changed,
      * even when every step still has its old image.
+     *
+     * @param withVisuals   count the images (else zero)
+     * @param withNarration count the narration (else zero)
      */
-    private RemainingWork remainingWork(Long userId, Long recipeId, Map<Long, List<String>> steps, boolean overwrite) {
+    private RemainingWork remainingWork(Long userId, Long recipeId, List<Process> processes, boolean overwrite,
+                                        boolean withVisuals, boolean withNarration) {
         int visual = 0;
         int narration = 0;
         int existingImages = 0;
         int existingNarrations = 0;
-        for (Map.Entry<Long, List<String>> entry : steps.entrySet()) {
-            if (entry.getValue().isEmpty()) {
-                continue;
-            }
-            // Image calls, not steps: Preparation steps can share one panel image and look-alike steps reuse one.
-            int[] calls = new int[2];
-            processRepository.findById(entry.getKey()).ifPresent(process -> {
+        if (withVisuals) {
+            for (Process process : processes) {
                 Set<String> withImage = new HashSet<>();
                 process.getNodes().stream()
                         .filter(node -> hasImage(node.getData()))
                         .forEach(node -> withImage.add(node.getId()));
-                calls[0] = stepSource.missingImageCalls(recipeId, process, overwrite ? Set.of() : withImage);
-                calls[1] = withImage.size();
-            });
-            visual += calls[0];
-            existingImages += calls[1];
-            try {
-                List<StepNarrationResponseDTO> narrations = narrationService.list(userId, recipeId, entry.getKey()).stream()
-                        .filter(StepNarrationResponseDTO::isNarratable)
-                        .toList();
+                existingImages += withImage.size();
+                // A storyboard is one image, whatever the number of steps: it only matters whether one is missing.
+                // Else image calls, not steps: Preparation steps can share one panel image and look-alike steps reuse one.
+                visual += visualsAsStoryboard()
+                        ? (int) ProcessStepOrder.orderedSteps(process).stream()
+                                .filter(node -> overwrite || !withImage.contains(node.getId())).count()
+                        : stepSource.missingImageCalls(recipeId, process, overwrite ? Set.of() : withImage);
+            }
+            if (visual == 0 && existingImages > 0 && storyboardOutdated(userId, recipeId)) {
+                visual = 1;
+            }
+        }
+        if (withNarration) {
+            for (List<StepNarrationResponseDTO> listed : narrationService.listAll(recipeId, processes).values()) {
+                List<StepNarrationResponseDTO> narrations = listed.stream().filter(StepNarrationResponseDTO::isNarratable).toList();
                 int ready = (int) narrations.stream().filter(dto -> "READY".equals(dto.getStatus())).count();
                 existingNarrations += ready;
                 narration += overwrite ? narrations.size() : narrations.size() - ready;
-            } catch (NoSuchElementException e) {
-                narration += entry.getValue().size();
             }
         }
-        if (visual == 0 && existingImages > 0 && storyboardOutdated(userId, recipeId)) {
-            visual = 1;
-        }
-        boolean sceneImageNeeded = stepSource.findScene(recipeId)
+        boolean sceneImageNeeded = withVisuals && !visualsAsStoryboard() && stepSource.findScene(recipeId)
                 .map(scene -> scene.getImageUrl() == null || scene.getImageUrl().isBlank())
                 .orElse(true);
         return new RemainingWork(RecipeAiWorkflowEstimator.StepCounts.exact(visual, narration, sceneImageNeeded),
@@ -924,9 +1012,10 @@ public class RecipeAiWorkflowService {
         return "wf:" + recipeId;
     }
 
-    private RecipeAiWorkflowResponseDTO toDto(RecipeAiWorkflow workflow, Resolution resolution, boolean reused,
+    private RecipeAiWorkflowResponseDTO toDto(RecipeAiWorkflow workflow, Resolved resolved, boolean reused,
                                               RecipeProcessGenerationJobResponseDTO generation) {
-        RecipeProcessGenerationJob generationJob = generationJob(workflow);
+        Resolution resolution = resolved.state();
+        RecipeProcessGenerationJob generationJob = resolved.generation();
         // One query for all of the workflow's visualization jobs (this runs on every status poll).
         List<String> visualizationJobIds = workflow.getVisualizationJobs().stream()
                 .map(VisualizationJobRef::getJobId).filter(Objects::nonNull).toList();
@@ -953,7 +1042,7 @@ public class RecipeAiWorkflowService {
                 .generationApplied(generationJob != null && generationJob.getResultAppliedAt() != null)
                 .generation(generation)
                 .visualizationJobs(visualizationJobs)
-                .storyboardJob(storyboardJob(workflow))
+                .storyboardJob(resolved.storyboard() == null ? null : RecipeStoryboardJobService.statusOf(resolved.storyboard()))
                 .approvedRevision(workflow.getApprovedSnapshot() != null ? workflow.getApprovedSnapshot().getRevision() : null)
                 .approvedAt(workflow.getApprovedSnapshot() != null ? workflow.getApprovedSnapshot().getApprovedAt() : null)
                 .createdAt(workflow.getCreatedAt())
@@ -963,15 +1052,6 @@ public class RecipeAiWorkflowService {
                 .refine(workflow.isRefine())
                 .reused(reused)
                 .build();
-    }
-
-    private RecipeStoryboardResponseDTO storyboardJob(RecipeAiWorkflow workflow) {
-        if (workflow.getStoryboardJobId() == null || storyboardJobService == null) return null;
-        try {
-            return storyboardJobService.getJobStatus(workflow.getUserId(), workflow.getRecipeId(), workflow.getStoryboardJobId());
-        } catch (NoSuchElementException e) {
-            return null;
-        }
     }
 
     private Instant now() {

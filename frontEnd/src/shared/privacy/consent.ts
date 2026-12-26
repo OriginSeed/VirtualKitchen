@@ -18,6 +18,8 @@ export type ConsentChoice = {
   policyVersion: string
   source: ConsentSource
   decidedAt: string
+  /** The account it was made with or saved to; undefined for a choice made while signed out. */
+  accountId?: number
 }
 
 /** Must match the backend's default `vk.privacy.policy-version`; the server's value wins once signed in. */
@@ -27,8 +29,18 @@ const STORAGE_KEY = 'virtual-kitchen.consent'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-let storage: StorageLike | null = typeof localStorage === 'undefined' ? null : localStorage
+/** The browser's localStorage, or null when there is none or site data is blocked (reading it then throws). */
+function browserStorage(): StorageLike | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch {
+    return null
+  }
+}
+
+let storage: StorageLike | null = browserStorage()
 let policyVersion = DEFAULT_POLICY_VERSION
+let accountId: number | null = null
 const listeners = new Set<(choice: ConsentChoice | null) => void>()
 
 /** Tests swap in an in-memory storage. */
@@ -60,6 +72,7 @@ function readRaw(): ConsentChoice | null {
       policyVersion: parsed.policyVersion,
       source: parsed.source === 'banner' || parsed.source === 'gpc' ? parsed.source : 'settings',
       decidedAt: typeof parsed.decidedAt === 'string' ? parsed.decidedAt : '',
+      ...(typeof parsed.accountId === 'number' ? { accountId: parsed.accountId } : {}),
     }
   } catch {
     return null
@@ -82,7 +95,10 @@ export function replayAllowed(): boolean {
 
 /** Saves the visitor's choice in this browser and tells listeners (the tracker, the server sync, the banner). */
 export function setConsent(analytics: boolean, replay: boolean, source: ConsentSource, decidedAt = new Date().toISOString()): ConsentChoice {
-  const choice: ConsentChoice = { analytics, replay: analytics && replay, policyVersion, source, decidedAt }
+  const choice: ConsentChoice = {
+    analytics, replay: analytics && replay, policyVersion, source, decidedAt,
+    ...(accountId === null ? {} : { accountId }),
+  }
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify(choice))
   } catch {
@@ -90,6 +106,39 @@ export function setConsent(analytics: boolean, replay: boolean, source: ConsentS
   }
   notify(choice)
   return choice
+}
+
+/** Whose choices are made from now on; null while signed out. */
+export function setConsentAccount(next: number | null): void {
+  accountId = next
+}
+
+/** Forgets the choice (it was someone else's), so the visitor is asked. */
+export function clearConsent(): void {
+  try {
+    storage?.removeItem(STORAGE_KEY)
+  } catch {
+    // Storage is blocked: nothing was kept.
+  }
+  notify(null)
+}
+
+/**
+ * What to do on sign-in with the choice in this browser and the one the account holds:
+ * - `use-account`: the account's applies here too;
+ * - `save-local`: the user made theirs here, and later than the account's (or the account has none);
+ * - `ask`: there is none of theirs. A choice another account left in this browser never counts.
+ */
+export function reconcileConsent(
+  local: ConsentChoice | null,
+  account: { decided: boolean; updatedAt: string | null },
+  userId: number,
+): 'use-account' | 'save-local' | 'ask' {
+  const own = local && (local.accountId === undefined || local.accountId === userId) ? local : null
+  if (!account.decided) return own ? 'save-local' : 'ask'
+  // The browser's privacy signal is applied by itself; it doesn't undo what the user chose.
+  if (!own || own.source === 'gpc') return 'use-account'
+  return Date.parse(own.decidedAt) > Date.parse(account.updatedAt ?? '') ? 'save-local' : 'use-account'
 }
 
 /** Whether the browser sends the Global Privacy Control signal (treated as "do not sell / track"). */

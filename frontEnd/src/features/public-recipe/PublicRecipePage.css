@@ -13,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem var(--vk-page-gutter);
   border-bottom: 1px solid var(--flow-border);
   background: var(--flow-surface);
 }
@@ -30,9 +30,9 @@
 .public-recipe-main {
   flex: 1;
   width: 100%;
-  max-width: 880px;
+  max-width: var(--vk-page-width);
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 20px var(--vk-page-gutter) 3rem;
 }
 
 .public-recipe-status {
@@ -55,6 +55,8 @@
 
 .public-recipe-image {
   width: 100%;
+  /* On a wide screen the picture is cropped rather than pushing the recipe off the screen. */
+  max-height: 440px;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--flow-radius-xl, 1rem);

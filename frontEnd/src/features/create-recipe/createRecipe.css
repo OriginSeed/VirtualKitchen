@@ -90,18 +90,26 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 28px 20px 40px;
+  padding: 20px var(--vk-page-gutter) 32px;
+  /* The chat beside the form takes room from it, so the form goes by its own width. */
+  container: create-form / inline-size;
 }
 
 .create-form {
-  display: flex;
-  max-width: 760px;
-  flex-direction: column;
+  display: grid;
+  max-width: var(--vk-page-width);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   margin: 0 auto;
 }
 
 .create-form[hidden] { display: none; }
+
+/* Name and description side by side, the rest over the full width. */
+@container create-form (min-width: 800px) {
+  .create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .create-form > :nth-child(n + 3) { grid-column: 1 / -1; }
+}
 
 .create-field label,
 .create-label {

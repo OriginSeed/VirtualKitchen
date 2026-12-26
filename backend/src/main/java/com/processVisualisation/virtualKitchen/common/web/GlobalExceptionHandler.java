@@ -1,5 +1,7 @@
 package com.processVisualisation.virtualKitchen.common.web;
 
+import com.mongodb.MongoSocketException;
+import com.mongodb.MongoTimeoutException;
 import com.processVisualisation.virtualKitchen.common.logging.FailureLogger;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -11,7 +13,10 @@ import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -61,6 +66,9 @@ public class GlobalExceptionHandler {
     static final String UNREADABLE_BODY = "We couldn't read that request. Please refresh the page and try again.";
     static final String NOT_FOUND = "We couldn't find what you were looking for.";
     static final String INVALID_PARAMETER = "Part of that request isn't valid. Please check the link and try again.";
+    static final String DATABASE_UNAVAILABLE = "We can't reach our database right now. Please try again in a moment.";
+    /** Seconds a client should wait before trying again while the database is unreachable. */
+    private static final String DATABASE_RETRY_AFTER = "5";
 
     /**
      * Catches a MongoDB unique-index violation and reports it as a conflict.
@@ -73,6 +81,22 @@ public class GlobalExceptionHandler {
         // No message: a duplicate-key error quotes the duplicated value (e.g. a user's email).
         log.warn("event=request_rejected status=409 {} errorType={}", route(), ex.getClass().getSimpleName());
         return respond(HttpStatus.CONFLICT, "Conflict", "This record already exists.", ErrorCode.CONFLICT);
+    }
+
+    /**
+     * The database can't be reached, is electing a new primary, or took too long. Nothing is wrong with the request,
+     * so it is a 503 with a wait instead of a generic 500: the editor keeps the changes and tries again by itself.
+     */
+    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class,
+            MongoTimeoutException.class, MongoSocketException.class})
+    public ResponseEntity<ErrorResponse> handleDatabaseUnavailable(Exception ex) {
+        // One line, no stack: during an outage every request ends here. The driver's message names servers, so it stays out.
+        log.error("event=request_failed status=503 {} reason=database_unavailable errorType={}", route(),
+                ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, DATABASE_RETRY_AFTER)
+                .body(ErrorResponse.of(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", DATABASE_UNAVAILABLE,
+                        ErrorCode.SERVICE_UNAVAILABLE));
     }
 
     /**

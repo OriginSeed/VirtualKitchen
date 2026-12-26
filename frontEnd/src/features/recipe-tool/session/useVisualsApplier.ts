@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { JobTracker } from '../jobs/jobTracker'
+import { isTrackedJobActive, type JobTracker, type TrackedJob } from '../jobs/jobTracker'
 import { withRecipeStepVisualization } from '../model/recipeStepData'
 import { storyboardStepChanges } from '../model/storyboardView'
 import type { SessionStore } from './persistence/sessionStore'
@@ -9,20 +9,32 @@ import type { SessionStore } from './persistence/sessionStore'
  * the steps) to the session as they arrive, whether or not that process's
  * canvas is open — so leaving a process mid-job (or coming back after a reload) still shows every image
  * generated so far, and a later save can't send nodes missing them. Not an edit: no history entry and no
- * autosave of its own (the job already stored these images on the backend); the next save simply carries
- * them along. Calls `onApplied` after changing the session. Idle while `enabled` is false (still loading).
+ * autosave of its own (the job already stored these images on the backend). Calls `onApplied` after changing the
+ * session, and `onFinished` once a job that was running has ended, to read the pictures as they are stored (a job
+ * can start and end between two looks at it). Idle while `enabled` is false (still loading).
  */
-export function useVisualsApplier({ enabled, recipeId, jobTracker, store, onApplied }: {
+export function useVisualsApplier({ enabled, recipeId, jobTracker, store, onApplied, onFinished }: {
   enabled: boolean
   recipeId: number
   jobTracker: JobTracker
   store: SessionStore
   onApplied: () => void
+  onFinished: () => void
 }) {
   const appliedStepsRef = useRef(new Set<string>())
   useEffect(() => {
     if (!enabled) return undefined
+    const pictureJobs = () => jobTracker.all().filter((tracked) => tracked.recipeId === recipeId && tracked.kind !== 'generation')
+    // Pictures of a job that had ended before the recipe was loaded are in what was loaded, or have been replaced
+    // since (a picture fixed from feedback): they are not put on the steps again.
+    for (const tracked of pictureJobs()) {
+      if (!isTrackedJobActive(tracked)) appliedKeysOf(tracked).forEach((key) => appliedStepsRef.current.add(key))
+    }
+    let running = new Set(pictureJobs().filter(isTrackedJobActive).map(jobIdOf))
     const applyVisuals = () => {
+      const jobs = pictureJobs()
+      if (jobs.some((tracked) => running.has(jobIdOf(tracked)) && !isTrackedJobActive(tracked))) onFinished()
+      running = new Set(jobs.filter(isTrackedJobActive).map(jobIdOf))
       let changed = false
       for (const tracked of jobTracker.all()) {
         if (tracked.kind !== 'visuals' || tracked.recipeId !== recipeId) continue
@@ -107,5 +119,18 @@ export function useVisualsApplier({ enabled, recipeId, jobTracker, store, onAppl
     }
     applyVisuals()
     return jobTracker.subscribe(applyVisuals)
-  }, [enabled, recipeId, jobTracker, store, onApplied])
+  }, [enabled, recipeId, jobTracker, store, onApplied, onFinished])
+}
+
+const jobIdOf = (tracked: TrackedJob) => (tracked.kind === 'workflow' ? tracked.job.workflowId
+  : tracked.kind === 'stepfix' ? tracked.job.fixId : tracked.job.jobId)
+
+/** The keys under which everything a job has drawn so far counts as applied. */
+const appliedKeysOf = (tracked: TrackedJob): string[] => {
+  switch (tracked.kind) {
+    case 'visuals': return tracked.job.steps.map((step) => `${tracked.job.jobId}:${step.stepId}`)
+    case 'storyboard': return storyboardStepChanges(tracked.job).map((step) => `${tracked.job.jobId}:${step.stepId}`)
+    case 'stepfix': return [`${tracked.job.fixId}:${tracked.job.reverted ? 'reverted' : 'fixed'}`]
+    default: return []
+  }
 }

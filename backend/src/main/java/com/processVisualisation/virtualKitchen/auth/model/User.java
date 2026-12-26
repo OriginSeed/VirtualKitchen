@@ -7,6 +7,7 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
@@ -58,6 +59,10 @@ public class User {
      * analytics; used for active / at-risk / churned segments.
      */
     private LocalDateTime lastActiveAt;
+
+    /** Sign-ins from before this moment no longer count (set by a password reset); null when all do. */
+    @Indexed(sparse = true)
+    private Instant signInsValidFrom;
 
     /** The address recipe orders are delivered to by default; each order keeps its own copy. */
     private DeliveryAddress deliveryAddress;

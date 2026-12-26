@@ -18,6 +18,7 @@ export interface ThreadState {
 export type ThreadAction =
   | { type: 'loading' }
   | { type: 'loaded'; thread: AssistantThread }
+  | { type: 'refreshed'; thread: AssistantThread }
   | { type: 'loadFailed'; error: string }
   | { type: 'sending'; message: Omit<OutgoingMessage, 'error'> }
   | { type: 'replied'; exchange: AssistantExchange }
@@ -37,6 +38,11 @@ export function threadReducer(state: ThreadState, action: ThreadAction): ThreadS
       return { ...state, status: 'loading', loadError: null }
     case 'loaded':
       return { status: 'ready', loadError: null, messages: action.thread.messages ?? [], outgoing: null }
+    case 'refreshed':
+      // Asked for before the user sent something: what they see is newer.
+      return state.status === 'ready' && !state.outgoing && (action.thread.messages ?? []).length >= state.messages.length
+        ? { ...state, messages: action.thread.messages ?? [] }
+        : state
     case 'loadFailed':
       return { ...state, status: 'error', loadError: action.error }
     case 'sending':

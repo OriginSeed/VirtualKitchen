@@ -5,6 +5,7 @@ import com.processVisualisation.virtualKitchen.common.web.ApiResponse;
 import com.processVisualisation.virtualKitchen.kitchen.dto.KitchenRequestDTO;
 import com.processVisualisation.virtualKitchen.kitchen.dto.KitchenResponseDTO;
 import com.processVisualisation.virtualKitchen.kitchen.dto.KitchenUpdateDTO;
+import com.processVisualisation.virtualKitchen.kitchen.service.DefaultKitchenProvisioner;
 import com.processVisualisation.virtualKitchen.kitchen.service.KitchenAccess;
 import com.processVisualisation.virtualKitchen.kitchen.service.KitchenService;
 
@@ -28,6 +29,9 @@ public class KitchenController {
 
     @Autowired
     private KitchenAccess kitchenAccess;
+
+    @Autowired
+    private DefaultKitchenProvisioner defaultKitchens;
 
     /**
      * Creates a new kitchen. Handles {@code POST /api/v1/kitchens}.
@@ -65,7 +69,9 @@ public class KitchenController {
     @GetMapping("/owner/{ownerId}")
     public ApiResponse<List<KitchenResponseDTO>> getByOwner(@PathVariable Long ownerId){
         CurrentUser.requireSelfOrAdmin(ownerId);
-        return build(service.getByOwner(ownerId), "fetched");
+        // Without a kitchen a user can't open the app, so their own request makes the missing one.
+        boolean own = CurrentUser.requireUserId().equals(ownerId);
+        return build(own ? defaultKitchens.kitchensOf(ownerId) : service.getByOwner(ownerId), "fetched");
     }
 
     /**

@@ -76,6 +76,13 @@ class RecipeProcessGenerationPromptBuilderTest {
     }
 
     @Test
+    void asksForShortSpokenStepsWithoutFiller() {
+        assertTrue(prompt.contains("one short sentence,\n"));
+        assertTrue(prompt.contains("never announce that something is ready or done"));
+        assertTrue(prompt.contains("never tell again what the step before did"));
+    }
+
+    @Test
     void describesStepIdsOnlyForReferencedStepsAndFromSteps() {
         assertTrue(prompt.contains("STEP OUTPUTS"));
         assertTrue(prompt.contains("\"fromSteps\":[\"b1\"]"));

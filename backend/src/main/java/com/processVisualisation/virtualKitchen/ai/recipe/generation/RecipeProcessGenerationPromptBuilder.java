@@ -38,7 +38,7 @@ public class RecipeProcessGenerationPromptBuilder {
      * Logged with every generation so a change in output quality can be tied to a prompt change.
      * Bump it whenever the system/initial/retry prompt wording or structure changes.
      */
-    public static final String PROMPT_VERSION = "7";
+    public static final String PROMPT_VERSION = "8";
 
     /** Aliases shown per ingredient — enough to recognise regional names without bloating the prompt. */
     private static final int MAX_INGREDIENT_ALIASES = 3;
@@ -117,14 +117,17 @@ public class RecipeProcessGenerationPromptBuilder {
                   when the action and its ingredients already say it.
 
                 STEP SUMMARY (summary, REQUIRED ON EVERY STEP)
-                - summary is what a cooking guide would SAY aloud for this step: 1-3 plain sentences in the second
-                  person ("Now add ...", "Keep stirring until ..."). It is read by text-to-speech, so no annotations,
-                  no markdown, no lists, no abbreviations like "tbsp" or "min" (say "tablespoons", "minutes").
-                - It continues the story: open from where the previous step left the food ("Once the onions are
-                  golden, ..."), and say what to look for before moving on (the expectedOutput in natural words).
-                - The first step of a preparation starts that component fresh; its last step names what is ready.
-                - The first MAIN step that uses a prepared component names it and says it was made earlier
-                  ("Bring back the marinated chicken you set aside ...").
+                - summary is what a cooking guide would SAY aloud while the cook does this step: one short sentence,
+                  two at most, in the second person, starting with what to do ("Add ...", "Keep stirring until ...").
+                  It is read by text-to-speech, so no annotations, no markdown, no lists, no abbreviations like
+                  "tbsp" or "min" (say "tablespoons", "minutes").
+                - Say what to look for when it decides when to move on ("... until golden"), and any warning that
+                  matters. Everything else holds the cook up, so leave it out:
+                  - never announce that something is ready or done ("Your chopped onions are ready");
+                  - never tell again what the step before did ("Once the onions are chopped, ...");
+                  - never say when something was made ("the onions you prepared earlier"): just name it
+                    ("the chopped onions").
+                - Only the last step of the recipe may say that the dish is ready.
                 - Mention amounts only when they help the cook (e.g. "two cups of water"); never read out every
                   ingredient quantity. Never invent facts the recipe does not support.
 
@@ -228,7 +231,7 @@ public class RecipeProcessGenerationPromptBuilder {
                 actionDescription; every prepared component it uses is in "uses";
               - the action is the most specific catalog action for what the step says;
               - a missing expectedOutput is written when the step clearly implies one;
-              - every STEP gets a "summary" (and a "title" where it helps), continuous across the recipe;
+              - every STEP gets a "summary" (and a "title" where it helps);
               - prep work that sits in MAIN moves into a preparation (and MAIN "uses" it); cooking that sits in a
                 preparation moves into MAIN; a preparation that is never used is joined to the step that needs it.
             - Add a step only when the recipe cannot be followed without it (e.g. an ingredient used but never

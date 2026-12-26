@@ -4,17 +4,33 @@
  */
 
 import type { Process, ProcessNode } from '../../types/process'
+import { withStepPictureOf } from '../model/stepPicture.ts'
 
-/** STEP data keys written by Generate Visuals (nested by the editor, flat by the backend job). */
-const VISUALIZATION_KEYS = ['visualization', 'visualizationAssetId', 'imagePrompt', 'imageUrl'] as const
+/** `node` with the picture `source` (the same step) has; pictures are the server's, never part of an edit. */
+const carryPicture = (node: ProcessNode, source: ProcessNode | undefined): ProcessNode => {
+  if (!source?.data || node.kind !== 'STEP') return node
+  const data = withStepPictureOf(node.data ?? {}, source.data)
+  return data === node.data ? node : { ...node, data }
+}
 
-const carryVisualization = (restored: ProcessNode, current: ProcessNode | undefined): ProcessNode => {
-  if (!current?.data || restored.kind !== 'STEP') return restored
-  const carried: Record<string, unknown> = {}
-  for (const key of VISUALIZATION_KEYS) {
-    if (current.data[key] !== undefined && current.data[key] !== restored.data?.[key]) carried[key] = current.data[key]
-  }
-  return Object.keys(carried).length === 0 ? restored : { ...restored, data: { ...restored.data, ...carried } }
+/** `process` with the step pictures `source` has, for the steps both have; the same object when nothing changes. */
+const withPicturesFrom = (process: Process, source: Process): Process => {
+  const sourceNodes = new Map(source.nodes.map((node) => [node.id, node]))
+  const nodes = process.nodes.map((node) => carryPicture(node, sourceNodes.get(node.id)))
+  return nodes.some((node, index) => node !== process.nodes[index]) ? { ...process, nodes } : process
+}
+
+/**
+ * The session with the step pictures the backend has now, and nothing else changed (unsaved edits stay). Returns
+ * `current` itself when every picture is up to date.
+ */
+export const withBackendPictures = (current: Process[], backend: Process[]): Process[] => {
+  const backendById = new Map(backend.map((process) => [process.id, process]))
+  const next = current.map((process) => {
+    const source = backendById.get(process.id)
+    return source ? withPicturesFrom(process, source) : process
+  })
+  return next.some((process, index) => process !== current[index]) ? next : current
 }
 
 /**
@@ -28,16 +44,8 @@ export const restoreSnapshot = (snapshot: Process[], current: Process[]): Proces
   return snapshot.map((process) => {
     const live = currentById.get(process.id)
     if (!live || live === process) return process
-    const liveNodes = new Map(live.nodes.map((node) => [node.id, node]))
-    let nodesChanged = false
-    const nodes = process.nodes.map((node) => {
-      const next = carryVisualization(node, liveNodes.get(node.id))
-      if (next !== node) nodesChanged = true
-      return next
-    })
-    const viewportChanged = live.viewport !== process.viewport
-    if (!nodesChanged && !viewportChanged) return process
-    return { ...process, nodes: nodesChanged ? nodes : process.nodes, viewport: live.viewport }
+    const restored = withPicturesFrom(process, live)
+    return live.viewport === process.viewport ? restored : { ...restored, viewport: live.viewport }
   })
 }
 

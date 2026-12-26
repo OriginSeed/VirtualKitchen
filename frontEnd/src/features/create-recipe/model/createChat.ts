@@ -30,6 +30,6 @@ export function chatPromptWithNotes(draft: Pick<CreateRecipeDraft, 'title' | 'de
  */
 export function promptToOffer(draft: CreateRecipeDraft): string | null {
   const prompt = createChatPrompt(draft)
-  if (!draft.chat.started) return chatPromptWithNotes(draft)
+  if (!draft.chat.id) return chatPromptWithNotes(draft)
   return prompt && prompt !== draft.chat.prompt ? prompt : null
 }

@@ -3,6 +3,8 @@
  * over it and which caption shows when. Pure, so the player, the saved video and the tests all agree.
  */
 
+import { MIN_STEP_SECONDS, STEP_PAUSE_SECONDS } from '../walkthrough/narration/narrationPlayer.ts'
+
 /** The part of a Cook mode slide the clip uses (see buildCookModeSlides). */
 export type ClipSlide = {
   id: string
@@ -14,7 +16,7 @@ export type ClipSlide = {
   silent?: boolean
 }
 
-/** One step's narration as the clip plays it: its script, and how long its (trimmed, sped up) audio lasts. */
+/** One step's narration as the clip plays it: what is said, and how long that takes. */
 export type ClipNarration = { text: string; durationSeconds: number }
 
 export type ClipCaption = { text: string; start: number; end: number }
@@ -39,9 +41,10 @@ export type ClipScene = {
 export type ClipTimeline = { scenes: ClipScene[]; duration: number; stepCount: number }
 
 export const CARD_SECONDS = 2.2
-/** Narration waits for the picture to arrive, and lets the last word land before the next one. */
+/** Narration waits for the picture to arrive, and lets the last word land before the next one: together Cook mode's
+ *  pause between two steps. */
 const LEAD_SECONDS = 0.15
-const TAIL_SECONDS = 0.2
+const TAIL_SECONDS = STEP_PAUSE_SECONDS - LEAD_SECONDS
 const SILENT_MIN_SECONDS = 2
 const SILENT_MAX_SECONDS = 3
 const SILENT_SECONDS_PER_WORD = 0.25
@@ -113,7 +116,7 @@ export function buildClipTimeline(
     const text = clean(narration?.text) || clean(slide.instruction) || clean(slide.title)
     const words = text ? text.split(' ').length : 0
     const seconds = spoken
-      ? LEAD_SECONDS + narration.durationSeconds + TAIL_SECONDS
+      ? Math.max(MIN_STEP_SECONDS, LEAD_SECONDS + narration.durationSeconds + TAIL_SECONDS)
       : Math.min(SILENT_MAX_SECONDS, Math.max(SILENT_MIN_SECONDS, words * SILENT_SECONDS_PER_WORD))
     const end = at + seconds
     scenes.push({

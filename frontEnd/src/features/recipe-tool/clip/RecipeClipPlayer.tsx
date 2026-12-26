@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useWakeLock } from '../../../shared/hooks/useWakeLock'
+import { SPEECH_SAMPLE_RATE } from '../walkthrough/narration/speechAudio'
 import { CLIP_HEIGHT, CLIP_WIDTH, drawClipFrame, type ClipFrameOptions } from './clipRenderer'
 import { clipFileName, clipVideoFormat, ClipRecordingInterrupted, recordClip } from './clipRecorder'
 import { sceneIndexAt, type ClipSlide } from './clipTimeline'
-import { CLIP_SAMPLE_RATE, loadClip, type LoadedClip } from './loadClip'
+import { loadClip, type LoadedClip } from './loadClip'
 import { useClipPlayback } from './useClipPlayback'
 import './RecipeClipPlayer.css'
 
@@ -89,7 +90,7 @@ export default function RecipeClipPlayer({ recipeId, recipeName, slides, onClose
     recording.current = controller
     setSaving({ status: 'recording', time: 0 })
     try {
-      const track = new AudioBuffer({ length: clip.track.length, numberOfChannels: 1, sampleRate: CLIP_SAMPLE_RATE })
+      const track = new AudioBuffer({ length: clip.track.length, numberOfChannels: 1, sampleRate: SPEECH_SAMPLE_RATE })
       track.copyToChannel(clip.track, 0)
       let shown = 0
       const blob = await recordClip({

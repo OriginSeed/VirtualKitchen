@@ -7,7 +7,7 @@
 
 .vk-page {
   width: 100%;
-  max-width: 1400px;
+  max-width: var(--vk-page-width);
   margin: 0 auto;
 }
 

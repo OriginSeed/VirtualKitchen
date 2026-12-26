@@ -2,8 +2,11 @@ package com.processVisualisation.virtualKitchen.auth.service;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import com.processVisualisation.virtualKitchen.auth.dto.GoogleAuthRequestDTO;
 import com.processVisualisation.virtualKitchen.auth.dto.LoginRequestDTO;
+import com.processVisualisation.virtualKitchen.auth.dto.ResetPasswordRequestDTO;
 import com.processVisualisation.virtualKitchen.auth.dto.SignupRequestDTO;
+import com.processVisualisation.virtualKitchen.auth.dto.VerifyOtpRequestDTO;
 import com.processVisualisation.virtualKitchen.auth.exception.AuthException;
 import com.processVisualisation.virtualKitchen.auth.mapper.UserMapper;
 import com.processVisualisation.virtualKitchen.auth.model.AuthProvider;
@@ -12,11 +15,13 @@ import com.processVisualisation.virtualKitchen.auth.model.User;
 import com.processVisualisation.virtualKitchen.auth.model.UserType;
 import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.auth.security.JwtService;
+import com.processVisualisation.virtualKitchen.auth.security.SignInCutoffs;
 import com.processVisualisation.virtualKitchen.common.logging.LogCapture;
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import com.processVisualisation.virtualKitchen.common.web.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -26,8 +31,13 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,8 +51,11 @@ class AuthServiceTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final JwtService jwt = mock(JwtService.class);
     private final OtpService otpService = mock(OtpService.class);
-    private final AuthService service = new AuthService(users, mock(SequenceGeneratorService.class), new UserMapper(),
-            encoder, jwt, otpService, mock(GoogleTokenVerifierService.class),
+    private final UserUpdates updates = mock(UserUpdates.class);
+    private final SignInCutoffs cutoffs = mock(SignInCutoffs.class);
+    private final GoogleTokenVerifierService google = mock(GoogleTokenVerifierService.class);
+    private final AuthService service = new AuthService(users, updates, cutoffs, mock(SequenceGeneratorService.class),
+            new UserMapper(), encoder, jwt, otpService, google,
             mock(ApplicationEventPublisher.class), new AdminAllowlist(""));
 
     @Test
@@ -111,7 +124,6 @@ class AuthServiceTest {
     @Test
     void signupForUnverifiedLocalAccount_keeps409_andCarriesEmailNotVerifiedCode() {
         seedUser(false);
-        when(users.existsByEmail(EMAIL)).thenReturn(true);
 
         AuthException error = assertThrows(AuthException.class, () -> service.signup(signup()));
 
@@ -123,7 +135,6 @@ class AuthServiceTest {
     @Test
     void signupForVerifiedAccount_staysAPlainConflict() {
         seedUser(true);
-        when(users.existsByEmail(EMAIL)).thenReturn(true);
 
         AuthException error = assertThrows(AuthException.class, () -> service.signup(signup()));
 
@@ -140,6 +151,109 @@ class AuthServiceTest {
         verify(otpService).generateAndSendOtp(EMAIL, OtpPurpose.EMAIL_VERIFICATION);
     }
 
+    @Test
+    void signingUpTwiceAtOnce_isAConflictLikeAnyOther() {
+        User other = new User();
+        other.setEmail(EMAIL);
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.empty(), Optional.of(other));
+        when(users.save(any())).thenThrow(new DuplicateKeyException("dup"));
+
+        AuthException error = assertThrows(AuthException.class, () -> service.signup(signup()));
+
+        assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(error.getCode()).isEqualTo(ErrorCode.EMAIL_NOT_VERIFIED);
+    }
+
+    @Test
+    void verifyingTheEmail_keepsThePasswordOfWhoeverHasTheMailbox() {
+        User user = seedUser(false);
+        when(updates.verifyEmail(any(), any())).thenReturn(user);
+        when(encoder.encode(PASSWORD)).thenReturn("theirs");
+        VerifyOtpRequestDTO request = codeRequest("123456");
+        request.setPassword(PASSWORD);
+
+        when(encoder.matches(PASSWORD, "hash")).thenReturn(true);
+        service.verifyEmailOtp(request);
+        verify(updates).verifyEmail(5L, null);
+
+        // The account was made with a password someone else chose.
+        when(encoder.matches(PASSWORD, "hash")).thenReturn(false);
+        service.verifyEmailOtp(request);
+        verify(updates).verifyEmail(5L, "theirs");
+    }
+
+    @Test
+    void googleSignIn_endsThePasswordOfAnAddressNobodyVerified() {
+        User user = seedUser(false);
+        when(google.verify("id-token")).thenReturn(new GoogleUserInfo("g1", EMAIL, "Cook"));
+        when(updates.linkGoogle(any(), any(), anyBoolean())).thenReturn(user);
+        GoogleAuthRequestDTO request = new GoogleAuthRequestDTO();
+        request.setIdToken("id-token");
+
+        service.googleAuth(request);
+        verify(updates).linkGoogle(5L, "g1", true);
+
+        user.setEmailVerified(true);
+        service.googleAuth(request);
+        verify(updates).linkGoogle(5L, "g1", false);
+    }
+
+    @Test
+    void firstGoogleSignInOnTwoDevicesAtOnce_usesOneAccount() {
+        User made = new User();
+        made.setId(9L);
+        made.setEmail(EMAIL);
+        made.setGoogleId("g1");
+        made.setEmailVerified(true);
+        when(google.verify("id-token")).thenReturn(new GoogleUserInfo("g1", EMAIL, "Cook"));
+        when(users.findByEmail(EMAIL)).thenReturn(Optional.empty(), Optional.of(made));
+        when(users.save(any())).thenThrow(new DuplicateKeyException("dup"));
+        GoogleAuthRequestDTO request = new GoogleAuthRequestDTO();
+        request.setIdToken("id-token");
+
+        assertThat(service.googleAuth(request).getUser().getId()).isEqualTo(9L);
+    }
+
+    @Test
+    void codeSignIn_dropsThePasswordOnlyWhenTheAddressWasUnverified() {
+        User user = seedUser(false);
+        when(updates.verifyEmailAndDropPassword(5L)).thenReturn(user);
+
+        service.verifyLoginOtp(codeRequest("123456"));
+        verify(updates).verifyEmailAndDropPassword(5L);
+
+        user.setEmailVerified(true);
+        service.verifyLoginOtp(codeRequest("123456"));
+        verify(updates, times(1)).verifyEmailAndDropPassword(any());
+    }
+
+    @Test
+    void aNewPasswordNeedsTheTokenFromTheCode_andEndsOtherSignIns() {
+        seedUser(true);
+        when(encoder.encode("new-password")).thenReturn("new-hash");
+        ResetPasswordRequestDTO request = new ResetPasswordRequestDTO();
+        request.setEmail(EMAIL);
+        request.setResetToken("permit");
+        request.setNewPassword("new-password");
+        request.setConfirmNewPassword("new-password");
+        doThrow(new AuthException("Please verify your code first", HttpStatus.BAD_REQUEST))
+                .doNothing().when(otpService).consumeVerified(EMAIL, OtpPurpose.PASSWORD_RESET, "permit");
+
+        assertThrows(AuthException.class, () -> service.resetPassword(request));
+        verify(updates, never()).resetPassword(any(), any(), any());
+
+        service.resetPassword(request);
+        verify(updates).resetPassword(eq(5L), eq("new-hash"), any());
+        verify(cutoffs).endBefore(eq(5L), any());
+    }
+
+    private static VerifyOtpRequestDTO codeRequest(String code) {
+        VerifyOtpRequestDTO request = new VerifyOtpRequestDTO();
+        request.setEmail(EMAIL);
+        request.setOtp(code);
+        return request;
+    }
+
     private static SignupRequestDTO signup() {
         SignupRequestDTO request = new SignupRequestDTO();
         request.setName("Cook");
@@ -154,7 +268,7 @@ class AuthServiceTest {
         assertThat(all).doesNotContain(EMAIL).doesNotContain("example.test").doesNotContain(PASSWORD);
     }
 
-    private void seedUser(boolean verified) {
+    private User seedUser(boolean verified) {
         User user = new User();
         user.setId(5L);
         user.setEmail(EMAIL);
@@ -163,6 +277,7 @@ class AuthServiceTest {
         user.setUserType(UserType.USER);
         user.setAuthProvider(AuthProvider.LOCAL);
         when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        return user;
     }
 
     private static LoginRequestDTO login() {

@@ -1,6 +1,9 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { RecipeDetailApi, RecipeReviewApi, REVIEW_COMMENT_MAX } from '../../../../api'
 import type { RecipeReview, RecipeReviewSummary } from '../../../../api'
+import { useConfirmDiscard } from '../../../../shared/components/confirm/useConfirmDiscard'
+import { draftKeys } from '../../../../shared/drafts/draftStore'
+import { useDraft } from '../../../../shared/drafts/useDraft'
 import { errorMessage } from '../../../../shared/errors'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
 import '../styles/recipe-feedback.css'
@@ -16,6 +19,7 @@ type RecipeFeedbackSectionProps = {
   /** The recipe's ratings; null while loading (or when they couldn't be loaded, with `reviewsError`). */
   reviews: RecipeReviewSummary | null
   reviewsError?: string | null
+  onReloadReviews: () => void
   onReviewsChanged: (summary: RecipeReviewSummary) => void
   anchorId: string
 }
@@ -26,7 +30,7 @@ type RecipeFeedbackSectionProps = {
  * any).
  */
 export default function RecipeFeedbackSection({
-  recipeId, isOwner, ownerNotes, onOwnerNotesSaved, reviews, reviewsError, onReviewsChanged, anchorId,
+  recipeId, isOwner, ownerNotes, onOwnerNotesSaved, reviews, reviewsError, onReloadReviews, onReviewsChanged, anchorId,
 }: RecipeFeedbackSectionProps) {
   const showNotes = isOwner || Boolean(ownerNotes)
   return (
@@ -54,6 +58,7 @@ export default function RecipeFeedbackSection({
         isOwner={isOwner}
         summary={reviews}
         error={reviewsError ?? null}
+        onReload={onReloadReviews}
         onChanged={onReviewsChanged}
       />
     </section>
@@ -69,14 +74,21 @@ function ChefNotesCard({ recipeId, notes, isOwner, onSaved }: {
   onSaved: (notes: string | null) => void
 }) {
   const { notifySuccess, notifyError } = useNotifications()
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(notes ?? '')
+  // Kept until saved or cancelled, so leaving the page doesn't lose what was typed.
+  const draft = useDraft<string | null>(isOwner ? draftKeys.chefsNotes(recipeId) : null, null)
+  const [editing, setEditing] = useState(draft.value !== null)
+  const text = draft.value ?? notes ?? ''
   const [saving, setSaving] = useState(false)
   const inputId = useId()
+  const confirmDiscard = useConfirmDiscard()
 
-  const startEditing = () => {
-    setText(notes ?? '')
-    setEditing(true)
+  const close = () => {
+    draft.clear()
+    setEditing(false)
+  }
+  const cancel = () => {
+    if (draft.value === null) close()
+    else void confirmDiscard("chef's notes", close)
   }
 
   const save = async () => {
@@ -85,7 +97,7 @@ function ChefNotesCard({ recipeId, notes, isOwner, onSaved }: {
       const trimmed = text.trim()
       const updated = await RecipeDetailApi.updateOwnerNotes(recipeId, trimmed || null)
       onSaved(updated.ownerNotes ?? null)
-      setEditing(false)
+      close()
       notifySuccess(updated.ownerNotes ? "Chef's notes saved." : "Chef's notes removed.")
     } catch (error) {
       notifyError(errorMessage(error, "Couldn't save your notes. Try again."))
@@ -99,7 +111,7 @@ function ChefNotesCard({ recipeId, notes, isOwner, onSaved }: {
       <div className="rf-card-head">
         <h3 className="rf-card-title"><span aria-hidden>👩‍🍳</span> Chef's notes</h3>
         {isOwner && !editing && (
-          <button type="button" className="rp-button rp-button-ghost rf-small-button" onClick={startEditing}>
+          <button type="button" className="rp-button rp-button-ghost rf-small-button" onClick={() => setEditing(true)}>
             ✏️ {notes ? 'Edit' : 'Add'}
           </button>
         )}
@@ -116,12 +128,12 @@ function ChefNotesCard({ recipeId, notes, isOwner, onSaved }: {
             value={text}
             autoFocus
             placeholder="Tips, swaps, what to watch for… e.g. “Toast the spices until they just smell nutty.”"
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => draft.setValue(event.target.value === (notes ?? '') ? null : event.target.value)}
           />
           <div className="rf-form-footer">
             <span className="rf-muted rf-count">{text.length}/{OWNER_NOTES_MAX}</span>
             <div className="rf-form-actions">
-              <button type="button" className="rp-button rp-button-ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
+              <button type="button" className="rp-button rp-button-ghost" onClick={cancel} disabled={saving}>Cancel</button>
               <button type="button" className="rp-button" onClick={() => void save()} disabled={saving}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
@@ -139,21 +151,28 @@ function ChefNotesCard({ recipeId, notes, isOwner, onSaved }: {
 
 // ---------- ratings & comments ----------
 
-function ReviewsCard({ recipeId, isOwner, summary, error, onChanged }: {
+type ReviewDraft = { rating: number; comment: string }
+
+function ReviewsCard({ recipeId, isOwner, summary, error, onReload, onChanged }: {
   recipeId: number
   isOwner: boolean
   summary: RecipeReviewSummary | null
   error: string | null
+  onReload: () => void
   onChanged: (summary: RecipeReviewSummary) => void
 }) {
   const { notifySuccess, notifyError } = useNotifications()
-  const [editingMine, setEditingMine] = useState(false)
+  // Kept until posted or cancelled, so leaving the page doesn't lose what was typed.
+  const draft = useDraft<ReviewDraft | null>(isOwner ? null : draftKeys.review(recipeId), null)
+  const [editingMine, setEditingMine] = useState(draft.value !== null)
+  const confirmDiscard = useConfirmDiscard()
   const [busy, setBusy] = useState(false)
 
   if (!summary) {
     return (
       <div className="rf-card">
         <p className="rf-muted">{error ? `Couldn't load reviews: ${error}` : 'Loading reviews…'}</p>
+        {error && <button type="button" className="rp-button rp-button-ghost rf-small-button" onClick={onReload}>Try again</button>}
       </div>
     )
   }
@@ -172,13 +191,18 @@ function ReviewsCard({ recipeId, isOwner, summary, error, onChanged }: {
     }
   }
 
-  const saveMine = async (rating: number, comment: string) => {
+  const closeMine = () => {
+    draft.clear()
+    setEditingMine(false)
+  }
+
+  const saveMine = async ({ rating, comment }: ReviewDraft) => {
     const ok = await run(
       () => RecipeReviewApi.saveMine(recipeId, rating, comment.trim() || null),
       'Thanks for your review!',
       "Couldn't save your review. Try again.",
     )
-    if (ok) setEditingMine(false)
+    if (ok) closeMine()
   }
 
   const deleteMine = () => {
@@ -203,12 +227,12 @@ function ReviewsCard({ recipeId, isOwner, summary, error, onChanged }: {
       {summary.canReview && (mine == null || editingMine ? (
         <ReviewForm
           key={mine?.id ?? 'new'}
-          initialRating={mine?.rating ?? 0}
-          initialComment={mine?.comment ?? ''}
+          value={draft.value ?? { rating: mine?.rating ?? 0, comment: mine?.comment ?? '' }}
+          onChange={draft.setValue}
           saving={busy}
           isEdit={mine != null}
           onSave={saveMine}
-          onCancel={mine ? () => setEditingMine(false) : undefined}
+          onCancel={mine ? () => { if (draft.value === null) closeMine(); else void confirmDiscard('review', closeMine) } : undefined}
         />
       ) : (
         <div className="rf-mine">
@@ -253,29 +277,28 @@ function ReviewsCard({ recipeId, isOwner, summary, error, onChanged }: {
   )
 }
 
-function ReviewForm({ initialRating, initialComment, saving, isEdit, onSave, onCancel }: {
-  initialRating: number
-  initialComment: string
+function ReviewForm({ value, onChange, saving, isEdit, onSave, onCancel }: {
+  value: ReviewDraft
+  onChange: (value: ReviewDraft) => void
   saving: boolean
   isEdit: boolean
-  onSave: (rating: number, comment: string) => void
+  onSave: (review: ReviewDraft) => void
   onCancel?: () => void
 }) {
-  const [rating, setRating] = useState(initialRating)
-  const [comment, setComment] = useState(initialComment)
+  const { rating, comment } = value
   const [touched, setTouched] = useState(false)
   const commentId = useId()
 
   const submit = () => {
     setTouched(true)
     if (rating < 1) return
-    onSave(rating, comment)
+    onSave(value)
   }
 
   return (
     <div className="rf-form rf-review-form">
       <span className="rf-mine-label">{isEdit ? 'Edit your review' : 'Rate this recipe'}</span>
-      <StarInput value={rating} onChange={setRating} />
+      <StarInput value={rating} onChange={(next) => onChange({ ...value, rating: next })} />
       {touched && rating < 1 && <p className="rf-error" role="alert">Tap a star to rate it.</p>}
       <label htmlFor={commentId} className="rf-sr-only">Comment (optional)</label>
       <textarea
@@ -285,7 +308,7 @@ function ReviewForm({ initialRating, initialComment, saving, isEdit, onSave, onC
         maxLength={REVIEW_COMMENT_MAX}
         value={comment}
         placeholder="How did it turn out? Any tips for others? (optional)"
-        onChange={(event) => setComment(event.target.value)}
+        onChange={(event) => onChange({ ...value, comment: event.target.value })}
       />
       <div className="rf-form-footer">
         <span className="rf-muted rf-count">{comment.length}/{REVIEW_COMMENT_MAX}</span>

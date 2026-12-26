@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { User } from '../../types/User'
 import { ApiError, AuthenticationApi, KitchenApi } from '../../api'
@@ -11,7 +11,8 @@ import { clearDraft, draftKeys, readDraft, writeDraft } from '../../shared/draft
 import './Auth.css'
 
 interface LoginPageProps {
-  onLoginSuccess: (user: User, kitchen: Kitchen) => void
+  /** The user is signed in; `kitchen` is null when it couldn't be opened yet. */
+  onLoginSuccess: (user: User, kitchen: Kitchen | null) => void
   onClose?: () => void
   /** The tab to open on ("Log in" vs "Get started"); a step already in progress this page load wins. */
   initialMode?: 'signup' | 'login'
@@ -35,9 +36,20 @@ type View =
   | 'forgot-reset'
 
 type AuthDraft = { view: 'signup' | 'login'; name: string; email: string }
-type AuthSecrets = { view: View | null; password: string; confirmPassword: string; otp: string; newPassword: string; confirmNewPassword: string }
+type AuthSecrets = {
+  view: View | null
+  password: string
+  confirmPassword: string
+  otp: string
+  /** What the server gave for the reset code; setting the new password needs it. */
+  resetToken: string
+  newPassword: string
+  confirmNewPassword: string
+}
 
-const EMPTY_SECRETS: AuthSecrets = { view: null, password: '', confirmPassword: '', otp: '', newPassword: '', confirmNewPassword: '' }
+const EMPTY_SECRETS: AuthSecrets = {
+  view: null, password: '', confirmPassword: '', otp: '', resetToken: '', newPassword: '', confirmNewPassword: '',
+}
 
 // What was typed survives the form being closed by accident: the tab, name and email as a draft (so a
 // reload keeps them too); passwords, codes and the exact step (a code / reset step that only makes
@@ -70,6 +82,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
   const [password, setPassword] = useState(secretsDraft.password)
   const [confirmPassword, setConfirmPassword] = useState(secretsDraft.confirmPassword)
   const [otp, setOtp] = useState(secretsDraft.otp)
+  const [resetToken, setResetToken] = useState(secretsDraft.resetToken)
   const [newPassword, setNewPassword] = useState(secretsDraft.newPassword)
   const [confirmNewPassword, setConfirmNewPassword] = useState(secretsDraft.confirmNewPassword)
 
@@ -80,10 +93,12 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
   }, [tab, name, email])
 
   useEffect(() => {
-    secretsDraft = { view, password, confirmPassword, otp, newPassword, confirmNewPassword }
-  }, [view, password, confirmPassword, otp, newPassword, confirmNewPassword])
+    secretsDraft = { view, password, confirmPassword, otp, resetToken, newPassword, confirmNewPassword }
+  }, [view, password, confirmPassword, otp, resetToken, newPassword, confirmNewPassword])
 
   const [loading, setLoading] = useState(false)
+  /** Set at once, unlike `loading`: a second Enter before the next render sends nothing twice. */
+  const busy = useRef(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   // Set when sign-in or sign-up hit an account whose email was never verified: offers to send a fresh code.
@@ -100,24 +115,24 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
     resetMessages()
     setPassword('')
     setConfirmPassword('')
+    setOtp('')
+    setResetToken('')
   }
 
   const completeLogin = async (token: string, user: User) => {
     setStoredToken(token)
-
-    const kitchensData = await KitchenApi.getKitchenByOwnerId(user.id)
-    const kitchens = Array.isArray(kitchensData) ? kitchensData : [kitchensData]
-    const kitchen = kitchens[0]
-
-    if (!kitchen) {
-      throw new Error('No kitchen found for this user')
-    }
+    // The code is used up and the token is kept, so from here on the user is signed in: a kitchen that can't be
+    // opened right now is tried again by the app, not by filling in this form once more.
+    const kitchensData = await KitchenApi.getKitchenByOwnerId(user.id).catch(() => null)
+    const kitchen = (Array.isArray(kitchensData) ? kitchensData[0] : kitchensData) ?? null
 
     clearAuthDrafts()
     onLoginSuccess(user, kitchen)
   }
 
   const withLoading = async (action: () => Promise<void>) => {
+    if (busy.current) return
+    busy.current = true
     setLoading(true)
     resetMessages()
 
@@ -127,6 +142,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
       setError(errorMessage(err, 'An error occurred'))
       setNeedsVerification(err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED')
     } finally {
+      busy.current = false
       setLoading(false)
     }
   }
@@ -158,7 +174,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
         throw new Error('Please enter the verification code')
       }
 
-      const response = await AuthenticationApi.verifyEmailOtp(email.trim(), otp.trim())
+      const response = await AuthenticationApi.verifyEmailOtp(email.trim(), otp.trim(), password || undefined)
       await completeLogin(response.token, response.user)
     })
 
@@ -235,7 +251,8 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
         throw new Error('Please enter the reset code')
       }
 
-      await AuthenticationApi.verifyPasswordResetOtp(email.trim(), otp.trim())
+      const permit = await AuthenticationApi.verifyPasswordResetOtp(email.trim(), otp.trim())
+      setResetToken(permit.resetToken)
       setView('forgot-reset')
       resetMessages()
     })
@@ -252,6 +269,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
 
       await AuthenticationApi.resetPassword({
         email: email.trim(),
+        resetToken,
         newPassword,
         confirmNewPassword,
       })
@@ -261,6 +279,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
       setConfirmNewPassword('')
       setPassword('')
       setOtp('')
+      setResetToken('')
       setInfo('Password updated. Please sign in.')
     })
 

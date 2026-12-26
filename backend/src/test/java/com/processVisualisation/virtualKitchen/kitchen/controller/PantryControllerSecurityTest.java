@@ -68,7 +68,7 @@ class PantryControllerSecurityTest {
 
     @Test
     void theOwnerAddsChangesAndRemovesItems() throws Exception {
-        when(pantry.add(any(), any())).thenReturn(List.of(InventoryResponseDTO.builder().id(9L).itemName("Paneer").quantity(400).build()));
+        when(pantry.add(any(), any(), any())).thenReturn(List.of(InventoryResponseDTO.builder().id(9L).itemName("Paneer").quantity(400).build()));
 
         mockMvc.perform(post(ITEMS).with(user(7L)).contentType(MediaType.APPLICATION_JSON).content(ADD.formatted("400")))
                 .andExpect(status().isOk())
@@ -77,7 +77,7 @@ class PantryControllerSecurityTest {
                 .andExpect(status().isOk());
         mockMvc.perform(delete(ITEMS + "/9").with(user(7L))).andExpect(status().isOk());
 
-        verify(pantry).add(eq(kitchen), eq(List.of(new PantryService.NewItem(ItemType.INGREDIENT, 101L, 400, UnitType.GRAM))));
+        verify(pantry).add(eq(kitchen), any(), eq(List.of(new PantryService.NewItem(ItemType.INGREDIENT, 101L, 400, UnitType.GRAM))));
         verify(pantry).setAmount(kitchen, 9L, 250, UnitType.GRAM);
         verify(pantry).remove(kitchen, 9L);
     }

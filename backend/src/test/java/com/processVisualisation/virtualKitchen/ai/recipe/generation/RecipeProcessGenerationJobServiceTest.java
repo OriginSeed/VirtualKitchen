@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.recipe.generation;
 
+import com.mongodb.client.result.UpdateResult;
 import com.processVisualisation.virtualKitchen.ai.recipe.edit.RecipeProcessEditService;
 import com.processVisualisation.virtualKitchen.ai.recipe.edit.dto.EditTargetProcessDTO;
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.dto.ProcessGenerationMode;
@@ -18,6 +19,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.data.mongodb.core.query.UpdateDefinition;
 
 import java.time.Instant;
 import java.util.List;
@@ -174,6 +176,25 @@ class RecipeProcessGenerationJobServiceTest {
         ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).updateFirst(any(Query.class), update.capture(), eq(RecipeProcessGenerationJob.class));
         assertTrue(setValue(update.getValue(), "resultAppliedAt") instanceof Instant);
+    }
+
+    @Test
+    void claimResult_onlyOneOfTwoOpenPagesLoadsTheResult() {
+        when(jobRepository.findById("j1")).thenReturn(Optional.of(job("j1", RecipeProcessGenerationJobStatus.COMPLETED)));
+        when(mongoTemplate.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(RecipeProcessGenerationJob.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null), UpdateResult.acknowledged(0, 0L, null));
+
+        assertEquals(new RecipeProcessGenerationJobService.ResultClaim(true, false), service.claimResult(USER, RECIPE, "j1", "phone"));
+        assertEquals(new RecipeProcessGenerationJobService.ResultClaim(false, false), service.claimResult(USER, RECIPE, "j1", "laptop"));
+    }
+
+    @Test
+    void claimResult_alreadyInTheRecipe_saysSo() {
+        RecipeProcessGenerationJob applied = job("j1", RecipeProcessGenerationJobStatus.COMPLETED);
+        applied.setResultAppliedAt(Instant.now());
+        when(jobRepository.findById("j1")).thenReturn(Optional.of(applied));
+
+        assertEquals(new RecipeProcessGenerationJobService.ResultClaim(false, true), service.claimResult(USER, RECIPE, "j1", "laptop"));
     }
 
     private RecipeProcessGenerationJob job(String id, RecipeProcessGenerationJobStatus status) {

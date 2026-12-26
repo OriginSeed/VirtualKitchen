@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
-import { clearRecovery, writeRecovery, type StorageLike } from './persistence/recoveryStore'
+import { PAGE_ID } from '../../../shared/openPage'
+import { clearOwnRecovery, writeRecovery, type StorageLike } from './persistence/recoveryStore'
 import type { SaveCoordinator } from './persistence/saveCoordinator'
 import type { SessionStore } from './persistence/sessionStore'
 
@@ -12,7 +13,8 @@ const RECOVERY_WRITE_THROTTLE_MS = 500
  * copy once a save confirms them, keeps it on tab close/refresh and warns when leaving with unsaved
  * changes, and saves what's pending when the session unmounts. Readers (`canEdit` false) keep no copy.
  *
- * Returns `noteChange`, to call after every edit (it also schedules the autosave).
+ * Returns `noteChange`, to call after every edit (it also schedules the autosave), and `mirrorNow` to write the copy
+ * right away.
  */
 export function useRecoveryMirror({ recipeId, canEdit, coordinator, store, storage }: {
   recipeId: number
@@ -36,7 +38,7 @@ export function useRecoveryMirror({ recipeId, canEdit, coordinator, store, stora
       baseRevision: store.persisted.revision,
       persistedIds: Array.from(store.persisted.processes.keys()),
       processes: store.processes,
-    })
+    }, PAGE_ID)
     if (!result.ok && !recoveryWarnedRef.current) {
       recoveryWarnedRef.current = true
       console.warn('Unable to keep a local recovery copy of unsaved recipe changes:', result.error)
@@ -68,7 +70,7 @@ export function useRecoveryMirror({ recipeId, canEdit, coordinator, store, stora
       if (status === 'saved') {
         if (recoveryTimerRef.current != null) clearTimeout(recoveryTimerRef.current)
         recoveryTimerRef.current = null
-        clearRecovery(storage, recipeId)
+        clearOwnRecovery(storage, recipeId, PAGE_ID)
       } else {
         writeRecoveryNow()
       }
@@ -106,11 +108,11 @@ export function useRecoveryMirror({ recipeId, canEdit, coordinator, store, stora
         // Only clear when *this* flush actually saved something — StrictMode's simulated unmount
         // must not wipe a recovery copy nobody has been offered yet.
         if (ok && coordinator.getState().lastSavedAt !== savedAtBefore && !coordinator.hasPendingChanges()) {
-          clearRecovery(storage, recipeId)
+          clearOwnRecovery(storage, recipeId, PAGE_ID)
         }
       })
       .finally(() => coordinator.dispose())
   }, [coordinator, writeRecoveryNow, storage, recipeId])
 
-  return { noteChange }
+  return { noteChange, mirrorNow: writeRecoveryNow }
 }

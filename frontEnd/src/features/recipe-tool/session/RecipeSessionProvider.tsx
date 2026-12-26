@@ -2,30 +2,57 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import type { ReactNode } from 'react'
 import { ProcessApi, RecipeDetailApi, httpStatusOf } from '../../../api'
 import type { Process } from '../../../types/process'
+import type { RecipeDetail } from '../../../types/recipe'
 import { remapActionOnProcessRefs } from '../model/subprocessReferences'
 import { useJobTracker } from '../jobs/useJobTracker'
 import { SaveCoordinator } from './persistence/saveCoordinator'
 import { SessionHistory } from './persistence/sessionHistory'
 import { fingerprint, persistSnapshot, remapProcessIds, type PersistenceApi } from './persistence/snapshotPersistence'
 import { browserStorage, clearRecovery, pruneRecoveries, readRecovery, type RecoverySnapshot } from './persistence/recoveryStore'
-import { mergeRecoveredProcesses, restoreSnapshot } from './persistence/sessionSnapshot'
+import { mergeRecoveredProcesses, restoreSnapshot, withBackendPictures } from './persistence/sessionSnapshot'
 import { SessionStore } from './persistence/sessionStore'
 import { RecipeSessionContext, type RecipeSessionContextValue } from './sessionContext'
 import RecoveryPrompt from './RecoveryPrompt'
 import { useRecoveryMirror } from './useRecoveryMirror'
+import { useRefreshOnReturn } from './useRefreshOnReturn'
 import { useVisualsApplier } from './useVisualsApplier'
 import { withoutStrayMainProcesses } from '../model/mainProcess'
+import { loadNewIngredientsOf } from './newIngredients'
 import { errorMessage } from '../../../shared/errors'
+import { otherOpenPages, PAGE_ID } from '../../../shared/openPage'
 
 /** Pause in editing after which the session autosaves. */
 const AUTOSAVE_DEBOUNCE_MS = 1500
 /** Recovery copies nobody came back for are dropped after this long. */
 const RECOVERY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
-type RecoveryOffer = { snapshot: RecoverySnapshot; backendChanged: boolean }
+type RecoveryOffer = { snapshot: RecoverySnapshot; backendChanged: boolean; openPages: ReadonlySet<string> }
+
+type RecipeSessionProviderProps = {
+  recipeId: number
+  canEdit?: boolean
+  /** The recipe's details, when the page has just loaded them: saves asking for them again. */
+  detail?: RecipeDetail
+  /** The recipe's details were read again and may have changed elsewhere. */
+  onDetailRefreshed?: (detail: RecipeDetail) => void
+  children: ReactNode
+}
+
+/** What the backend has now. */
+const fetchRecipe = async (recipeId: number, known: RecipeDetail | null) => {
+  // The revision is read *before* the processes: a save landing between the two reads can then
+  // only cause a false conflict later, never a silent overwrite.
+  const detail = known ?? await RecipeDetailApi.getRecipeDetail(recipeId)
+  // A MAIN process created twice at once is briefly duplicated on the backend; never keep the doomed copy.
+  const processes = withoutStrayMainProcesses(await ProcessApi.listByRecipe(recipeId), detail.mainProcessId)
+  await loadNewIngredientsOf(processes)
+  return { detail, revision: detail.processRevision ?? 0, processes }
+}
 
 /** Provides one recipe's editing session (see RecipeSessionContextValue) to the editor and recipe view. */
-export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { recipeId: number; canEdit?: boolean; children: ReactNode }) {
+export function RecipeSessionProvider({ recipeId, canEdit = true, detail, onDetailRefreshed, children }: RecipeSessionProviderProps) {
+  // Good for the first load only: a later one is there to see what changed since.
+  const [initialDetail] = useState(() => new Map(detail ? [[0, detail]] : []))
   const [store] = useState(() => new SessionStore())
   const [history] = useState(() => new SessionHistory<Process[]>())
   const [loadNonce, setLoadNonce] = useState(0)
@@ -66,7 +93,8 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
     const api: PersistenceApi = {
       createMainProcess: () => RecipeDetailApi.createMainProcess(recipeId),
       createProcess: (request) => ProcessApi.create(recipeId, request),
-      updateAll: (items, baseRevision) => ProcessApi.updateAll(recipeId, items, baseRevision, { uiAction: 'editor.save' }),
+      updateAll: (items, baseRevision, save) => ProcessApi.updateAll(recipeId, items, baseRevision, save, { uiAction: 'editor.save' }),
+      listProcesses: () => ProcessApi.listByRecipe(recipeId),
       deleteProcess: async (processId) => {
         try {
           await ProcessApi.delete(recipeId, processId)
@@ -88,38 +116,38 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
   })
   const saveState = useSyncExternalStore(coordinator.subscribe, coordinator.getState)
 
-  const { noteChange } = useRecoveryMirror({ recipeId, canEdit, coordinator, store, storage })
+  const { noteChange, mirrorNow } = useRecoveryMirror({ recipeId, canEdit, coordinator, store, storage })
 
   // --- loading -------------------------------------------------------------------------------
 
+  /** Starts the session over from what the backend has. */
+  const install = useCallback((processes: Process[], revision: number) => {
+    store.load(processes, revision)
+    history.clear()
+    coordinator.reset()
+    syncHistoryFlags()
+    bumpVersion()
+    notifyReseed()
+  }, [store, history, coordinator, syncHistoryFlags, bumpVersion, notifyReseed])
+
   useEffect(() => {
     let cancelled = false
-    const load = async () => {
-      // The revision is read *before* the processes: a save landing between the two reads can then
-      // only cause a false conflict later, never a silent overwrite.
-      const detail = canEdit ? await RecipeDetailApi.getRecipeDetail(recipeId) : null
-      const revision = detail?.processRevision ?? 0
-      // A MAIN process created twice at once is briefly duplicated on the backend; never keep the doomed copy.
-      const processes = withoutStrayMainProcesses(await ProcessApi.listByRecipe(recipeId), detail?.mainProcessId)
-      return { revision, processes }
-    }
+    const load = async () => ({
+      ...await fetchRecipe(recipeId, initialDetail.get(loadNonce) ?? null),
+      openPages: canEdit ? await otherOpenPages() : new Set<string>(),
+    })
     load()
-      .then(({ revision, processes }) => {
+      .then(({ revision, processes, openPages }) => {
         if (cancelled) return
-        store.load(processes, revision)
-        history.clear()
-        coordinator.reset()
-        syncHistoryFlags()
-        bumpVersion()
-        notifyReseed()
+        install(processes, revision)
 
         if (canEdit) {
           pruneRecoveries(storage, RECOVERY_MAX_AGE_MS)
-          const recovered = readRecovery(storage, recipeId)
+          const recovered = readRecovery(storage, recipeId, openPages)
           if (recovered && fingerprint(recovered.processes) === store.persisted.fingerprint) {
-            clearRecovery(storage, recipeId) // the backend already has exactly this
+            clearRecovery(storage, recipeId, openPages) // the backend already has exactly this
           } else if (recovered) {
-            setRecoveryOffer({ snapshot: recovered, backendChanged: recovered.baseRevision !== revision })
+            setRecoveryOffer({ snapshot: recovered, backendChanged: recovered.baseRevision !== revision, openPages })
           }
         }
         setLoadResult({ key: loadKey, error: null })
@@ -133,9 +161,39 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
     return () => {
       cancelled = true
     }
-  }, [loadKey, recipeId, canEdit, jobTracker, store, coordinator, history, storage, syncHistoryFlags, notifyReseed, bumpVersion])
+  }, [loadKey, loadNonce, initialDetail, recipeId, canEdit, jobTracker, store, storage, install])
 
-  useVisualsApplier({ enabled: !loading, recipeId, jobTracker, store, onApplied: bumpVersion })
+  const retryLoad = useCallback(() => setLoadNonce((nonce) => nonce + 1), [])
+
+  const refresh = useCallback(async () => {
+    const { detail: latest, revision, processes } = await fetchRecipe(recipeId, null)
+    onDetailRefreshed?.(latest)
+    if (revision > store.persisted.revision && !coordinator.hasPendingChanges()) {
+      install(processes, revision)
+      return true
+    }
+    // An older revision can only be an answer that crossed with a save from here: its steps are out of date, but the
+    // pictures on them are not part of any save.
+    const pictured = withBackendPictures(store.processes, processes)
+    if (pictured !== store.processes) {
+      store.setProcesses(pictured)
+      notifyReseed()
+      bumpVersion()
+    }
+    return false
+  }, [recipeId, store, coordinator, install, notifyReseed, bumpVersion, onDetailRefreshed])
+
+  const handlePicturesApplied = useCallback(() => {
+    notifyReseed()
+    bumpVersion()
+  }, [notifyReseed, bumpVersion])
+  const handlePicturesFinished = useCallback(() => {
+    refresh().catch((error) => console.error('Unable to load the newest pictures:', error))
+  }, [refresh])
+  useVisualsApplier({
+    enabled: !loading && !loadError, recipeId, jobTracker, store, onApplied: handlePicturesApplied, onFinished: handlePicturesFinished,
+  })
+  useRefreshOnReturn({ enabled: canEdit && !loading && !loadError, recipeId, jobTracker, refresh })
 
   // --- mutations -----------------------------------------------------------------------------
 
@@ -152,6 +210,8 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
     const next = current.slice()
     next[index] = { ...current[index], ...patch }
     store.setProcesses(next)
+    // Looking around (pan, zoom) is not an edit: it goes along with the next save.
+    if (Object.keys(patch).every((key) => key === 'viewport')) return
     bumpVersion()
     noteChange()
   }, [store, noteChange, bumpVersion])
@@ -204,21 +264,21 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
 
   const resolveConflict = useCallback(async (choice: 'reload' | 'keepMine') => {
     if (choice === 'reload') {
-      clearRecovery(storage, recipeId)
+      clearRecovery(storage, recipeId, await otherOpenPages())
       coordinator.reset()
       setLoadNonce((nonce) => nonce + 1)
       return
     }
-    // Rebase this session onto the recipe's current revision and save it over the newer one.
-    const detail = await RecipeDetailApi.getRecipeDetail(recipeId)
-    store.rebase(detail.processRevision ?? 0)
+    // Rebase this session onto what the recipe is now and save it over that.
+    const { revision, processes } = await fetchRecipe(recipeId, null)
+    store.rebase(processes, revision)
     coordinator.resolveConflict()
     await coordinator.flush()
   }, [coordinator, store, storage, recipeId])
 
   const recoverChanges = useCallback(() => {
     if (!recoveryOffer) return
-    const { snapshot } = recoveryOffer
+    const { snapshot, openPages } = recoveryOffer
     // Undoable like any other operation: Undo returns to what the backend had.
     history.record(store.processes, { focusProcessId: null })
     // A recovered copy can hold a MAIN process the backend has since dropped as a duplicate; keep the backend's.
@@ -228,18 +288,21 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
     syncHistoryFlags()
     notifyReseed()
     bumpVersion()
-    noteChange() // autosave persists it; the recovery copy is cleared once that's confirmed
-  }, [store, recoveryOffer, history, syncHistoryFlags, noteChange, notifyReseed, bumpVersion])
+    noteChange() // autosave persists it; this page's recovery copy is cleared once that's confirmed
+    mirrorNow() // from here on this page keeps the copy, so the one it came from can go
+    clearRecovery(storage, recipeId, new Set([...openPages, PAGE_ID]))
+  }, [store, storage, recipeId, recoveryOffer, history, syncHistoryFlags, noteChange, mirrorNow, notifyReseed, bumpVersion])
 
   const discardRecovery = useCallback(() => {
-    clearRecovery(storage, recipeId)
+    clearRecovery(storage, recipeId, recoveryOffer?.openPages)
     setRecoveryOffer(null)
-  }, [storage, recipeId])
+  }, [storage, recipeId, recoveryOffer])
 
   const value = useMemo<RecipeSessionContextValue>(() => ({
     recipeId,
     loading,
     loadError,
+    retryLoad,
     canEdit,
     version,
     getProcesses,
@@ -259,9 +322,10 @@ export function RecipeSessionProvider({ recipeId, canEdit = true, children }: { 
     subscribeReseed,
     focusRequest,
     resolveProcessId,
+    refresh,
     resolveConflict,
-  }), [recipeId, loading, loadError, canEdit, version, getProcesses, getProcess, saveState, updateProcess, addProcess, removeProcess,
-    saveNow, getPersistedRevision, recordHistory, undo, redo, historyFlags, subscribeReseed, focusRequest, resolveProcessId, resolveConflict])
+  }), [recipeId, loading, loadError, retryLoad, canEdit, version, getProcesses, getProcess, saveState, updateProcess, addProcess, removeProcess,
+    saveNow, getPersistedRevision, recordHistory, undo, redo, historyFlags, subscribeReseed, focusRequest, resolveProcessId, refresh, resolveConflict])
 
   return (
     <RecipeSessionContext.Provider value={value}>

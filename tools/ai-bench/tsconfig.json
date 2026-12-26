@@ -9,6 +9,7 @@
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "paths": { "@vk/core/*": ["../../packages/core/src/*"] },
     "typeRoots": ["../../frontEnd/node_modules/@types", "../../frontEnd/node_modules"],
     "types": ["node", "vite/client"]
   },

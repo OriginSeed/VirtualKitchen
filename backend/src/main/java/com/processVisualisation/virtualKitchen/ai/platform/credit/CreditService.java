@@ -14,8 +14,10 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -163,6 +165,35 @@ public class CreditService {
     }
 
     /**
+     * Refunds credits held since before {@code olderThan} by nothing that is still running (a request or bundle whose
+     * own record was lost, say), so a hold can never last forever.
+     *
+     * @param inUse whether something still running holds the reservation with this id
+     * @return how many reservations were released
+     */
+    public int releaseAbandoned(Instant olderThan, Predicate<String> inUse) {
+        int released = 0;
+        for (UserAiCredit account : mongoTemplate.find(Query.query(where("openReservations.0").exists(true)), UserAiCredit.class)) {
+            for (String reservationId : account.getOpenReservations()) {
+                // The id carries the time it was made.
+                if (!ObjectId.isValid(reservationId) || !new ObjectId(reservationId).getDate().toInstant().isBefore(olderThan)
+                        || inUse.test(reservationId)) {
+                    continue;
+                }
+                AiCreditTransaction reserve = transactionRepository.findById(reservationId).orElse(null);
+                if (reserve == null || reserve.getAmount() >= 0) {
+                    log.warn("event=ai_credit_abandoned_hold_unknown userId={} reservationId={}", account.getUserId(), reservationId);
+                    continue;
+                }
+                release(account.getUserId(), new CreditReservation(reservationId, -reserve.getAmount(), reserve.getCapability(),
+                        reserve.getModelKey(), reserve.getTier(), reserve.getQualityLevel()), "abandoned", null);
+                released++;
+            }
+        }
+        return released;
+    }
+
+    /**
      * Moves a reservation's credits out of {@code reservedBalance}, refunding {@code refund} of them to the available
      * balance, only while the reservation is still open; closes it in the same update.
      *
@@ -271,25 +302,38 @@ public class CreditService {
      * Admin-only manual balance adjustment (grant or deduction), applied atomically and always
      * ledgered as {@link CreditTransactionType#ADMIN_ADJUSTMENT} — never a raw balance write.
      *
-     * @param amount signed amount to add (positive) or deduct (negative)
+     * @param amount    signed amount to add (positive) or deduct (negative)
+     * @param requestId the same for a change that is sent again, which is then not made twice; null to always make it
      * @return the updated account, or empty if a deduction would have pushed the balance negative
      */
-    public Optional<UserAiCredit> adjust(Long userId, int amount) {
-        ensureAccount(userId);
+    public Optional<UserAiCredit> adjust(Long userId, int amount, String requestId) {
+        UserAiCredit before = ensureAccount(userId);
+        String ref = requestId == null || requestId.isBlank() ? null : "adjustment:" + requestId;
+        if (ref != null && before.getAppliedPaymentRefs().contains(ref)) {
+            return Optional.of(before);
+        }
         int minRequiredBalance = amount < 0 ? -amount : 0;
 
         Query query = Query.query(where("_id").is(userId).and("availableBalance").gte(minRequiredBalance));
         Update update = new Update().inc("availableBalance", amount);
+        if (ref != null) {
+            query.addCriteria(where("appliedPaymentRefs").ne(ref));
+            update.addToSet("appliedPaymentRefs", ref);
+        }
 
         UserAiCredit updated = mongoTemplate.findAndModify(
                 query, update, FindAndModifyOptions.options().returnNew(true), UserAiCredit.class);
 
         if (updated == null) {
+            Optional<UserAiCredit> now = findAccount(userId);
+            if (ref != null && now.isPresent() && now.get().getAppliedPaymentRefs().contains(ref)) {
+                return now; // the same request, sent twice at once
+            }
             log.warn("event=ai_credits_grant_rejected targetUserId={} amount={} reason=insufficient_balance", userId, amount);
             return Optional.empty();
         }
         appendLedger(null, userId, CreditTransactionType.ADMIN_ADJUSTMENT, amount, updated.getAvailableBalance(),
-                null, null, null, null, null);
+                null, null, null, ref, null);
         log.info("event=ai_credits_granted targetUserId={} amount={} availableBalance={}",
                 userId, amount, updated.getAvailableBalance());
         return Optional.of(updated);

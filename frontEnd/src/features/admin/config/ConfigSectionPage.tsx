@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
-import { PageHeader } from '../../../shared/components/page'
+import { ErrorState, PageHeader } from '../../../shared/components/page'
 import { errorMessage } from '../../../shared/errors'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { AdminConfigApi, AdminModelApi, type ConfigField } from './api/adminConfigApi'
@@ -162,7 +162,7 @@ export default function ConfigSectionPage() {
         )}
       />
 
-      {section.error && <div className="aia-alert aia-alert--bad" role="alert">{section.error}</div>}
+      {section.error && <ErrorState compact message={section.error} onRetry={section.reload} />}
       {section.loading && !view && <div className="aia-loading">Loading…</div>}
       {view && !view.available && (
         <div className="aia-alert aia-alert--bad" role="status">{view.unavailableReason}</div>

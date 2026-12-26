@@ -103,6 +103,26 @@ class CreditBundleServiceTest {
     }
 
     @Test
+    void creditsAreHandedBackWhenTheBundleCannotBeSaved() {
+        when(mongo.save(any(CreditBundle.class))).thenThrow(new IllegalStateException("database away"));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> bundles.open(USER, AiCapability.TEXT_TO_SPEECH, 12));
+
+        verify(credits).release(eq(USER), any(CreditReservation.class), any(), any());
+    }
+
+    @Test
+    void aBundleWhoseChargeFailedStaysOpenForTheNextSweep() {
+        CreditBundle bundle = bundles.open(USER, AiCapability.TEXT_TO_SPEECH, 1).orElseThrow();
+        org.mockito.Mockito.doThrow(new IllegalStateException("database away")).when(credits).settle(any(), any(), anyInt(), any());
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> bundles.record(bundle.getId(), true));
+
+        assertEquals(CreditBundle.Status.OPEN, document.get().getStatus());
+    }
+
+    @Test
     void nothingIsSettledUntilEveryStepReportsBack() {
         CreditBundle bundle = bundles.open(USER, AiCapability.TEXT_TO_SPEECH, 3).orElseThrow();
 

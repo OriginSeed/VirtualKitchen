@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { AiAnalyticsApi } from '../ai-analytics/api/aiAnalyticsApi'
+import { LoadState } from '../ai-analytics/components/common'
 import { configureDisplayCurrency } from '../ai-analytics/model/analyticsFormat'
 import { PageHeader } from '../../../shared/components/page'
 import { useApiData } from '../../../shared/hooks/useApiData'
@@ -62,10 +63,9 @@ export default function AiEvaluationPage() {
         </NavLink>
       </nav>
 
-      {rubric.error && <div className="aia-alert aia-alert--bad" role="alert">{rubric.error}</div>}
-      {!rubric.data && !rubric.error && <div className="aia-loading">Loading…</div>}
+      {!rubric.data && <LoadState loading={rubric.loading} error={rubric.error} onRetry={rubric.reload} />}
       {rubric.data && view === 'set' && setKey && (
-        <EvaluationSetPage setKey={setKey} rubric={rubric.data} params={params} />
+        <EvaluationSetPage key={setKey} setKey={setKey} rubric={rubric.data} params={params} />
       )}
       {rubric.data && view !== 'set' && (
         <>

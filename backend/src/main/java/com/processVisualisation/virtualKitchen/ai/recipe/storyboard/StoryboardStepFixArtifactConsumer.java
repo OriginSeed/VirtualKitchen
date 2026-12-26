@@ -46,7 +46,9 @@ public class StoryboardStepFixArtifactConsumer implements AiArtifactConsumer {
         String fixId = artifact.getCorrelationId();
         StoryboardStepFix fix = fixRepository.findById(fixId)
                 .orElseThrow(() -> new IllegalStateException("No step image fix with id " + fixId));
-        String path = String.format("storyboards/%s/steps/%s/%s.png", fix.getRecipeId(), fix.getStepId(), fixId);
+        // A new name each time: storing it again after a broken-off attempt never collides with the first file.
+        String path = String.format("storyboards/%s/steps/%s/%s-%s.png", fix.getRecipeId(), fix.getStepId(), fixId,
+                java.util.UUID.randomUUID().toString().substring(0, 8));
         String imageUrl = imageStorageClient.upload(image.data(), image.mimeType(), path);
         mongoTemplate.updateFirst(query(where("_id").is(fixId)),
                 new Update().set("newImageUrl", imageUrl).set("imageModelKey", artifact.getProducedByModelKey())

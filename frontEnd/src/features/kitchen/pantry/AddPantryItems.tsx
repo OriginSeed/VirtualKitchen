@@ -16,7 +16,7 @@ interface AddPantryItemsProps {
   kind: PantryKind
   /** What is there already: shown next to a result, and its unit is offered first. */
   owned: InventoryItem[]
-  onAdd: (items: NewPantryItem[]) => Promise<void>
+  onAdd: (items: NewPantryItem[], requestId: string) => Promise<void>
   onClose: () => void
 }
 
@@ -35,6 +35,8 @@ export default function AddPantryItems({ kind, owned, onAdd, onClose }: AddPantr
   const [picked, setPicked] = useState<Picked[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The last list sent and its id: the same list tried again after a failure isn't added twice. */
+  const lastTry = useRef<{ list: string; requestId: string } | null>(null)
   const { openFeedback } = useFeedback()
 
   const pickedIds = useMemo(() => new Set(picked.map((entry) => entry.item.id)), [picked])
@@ -72,12 +74,15 @@ export default function AddPantryItems({ kind, owned, onAdd, onClose }: AddPantr
     setSaving(true)
     setError(null)
     try {
-      await onAdd(picked.map((entry) => ({
+      const adding = picked.map((entry) => ({
         itemType: ITEM_TYPE_OF[kind],
         itemId: entry.item.id,
         quantity: parseAmount(entry.amount) ?? 0,
         unit: entry.unit,
-      })))
+      }))
+      const list = JSON.stringify(adding)
+      if (lastTry.current?.list !== list) lastTry.current = { list, requestId: crypto.randomUUID() }
+      await onAdd(adding, lastTry.current.requestId)
       onClose()
     } catch (cause) {
       setError(errorMessage(cause, 'Could not add these. Please try again.'))
@@ -88,7 +93,8 @@ export default function AddPantryItems({ kind, owned, onAdd, onClose }: AddPantr
   return (
     <BottomSheet
       title={`Add ${kind}`}
-      onClose={onClose}
+      // Closed halfway, nobody would hear whether they were added.
+      onClose={() => { if (!saving) onClose() }}
       footer={(
         <>
           {error && <p className="pantry-add-error" role="alert">{error}</p>}

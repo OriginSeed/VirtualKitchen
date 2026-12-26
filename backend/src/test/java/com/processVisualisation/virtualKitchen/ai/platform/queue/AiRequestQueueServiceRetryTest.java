@@ -40,6 +40,8 @@ class AiRequestQueueServiceRetryTest {
     private AiRequestProperties requestProperties;
     private final List<Long> sleeps = new ArrayList<>();
 
+    private AiRequestJobRepository jobRepository;
+
     @BeforeEach
     void setUp() {
         ModelDefinition tts = new ModelDefinition();
@@ -57,7 +59,7 @@ class AiRequestQueueServiceRetryTest {
         AiModelRegistry modelRegistry = new AiModelRegistry(modelProperties);
 
         CreditService creditService = mock(CreditService.class);
-        AiRequestJobRepository jobRepository = mock(AiRequestJobRepository.class);
+        jobRepository = mock(AiRequestJobRepository.class);
         when(jobRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         requestProperties = new AiRequestProperties();
@@ -71,6 +73,24 @@ class AiRequestQueueServiceRetryTest {
                 mock(AiArtifactService.class),
                 modelRegistry);
         queueService.setSleeper(sleeps::add);
+    }
+
+    @Test
+    void anAnswerIsNeverLostOrPaidForAgain_becauseItsRecordCouldNotBeSaved() {
+        AtomicInteger calls = new AtomicInteger();
+        when(jobRepository.save(any())).thenAnswer(inv -> {
+            AiRequestJob job = inv.getArgument(0);
+            if (job != null && job.getStatus() == AiRequestStatus.COMPLETED) throw new IllegalStateException("database away");
+            return job;
+        });
+
+        AiRequestOutcome<String> outcome = run(() -> {
+            calls.incrementAndGet();
+            return "audio";
+        });
+
+        assertEquals("audio", outcome.value());
+        assertEquals(1, calls.get());
     }
 
     @Test

@@ -30,10 +30,12 @@ export class SessionStore {
     this.aliases.clear()
   }
 
-  /** Bases the next save on `revision` and forces it to be sent (after a conflict, "keep mine"). */
-  rebase(revision: number) {
-    this.persisted.revision = revision
-    this.persisted.fingerprint = null
+  /**
+   * Bases the next save on what the backend has now and forces it to be sent (after a conflict, "keep mine"): a process
+   * removed there meanwhile is created again, one that was added there is removed.
+   */
+  rebase(processes: Process[], revision: number) {
+    this.persisted = { ...createPersistedState(processes, revision), fingerprint: null }
   }
 
   /** Records a process that was created on the backend outside of a save (e.g. "+ Subprocess"), so the next save doesn't create it again. */

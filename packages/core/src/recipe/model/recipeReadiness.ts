@@ -15,6 +15,7 @@
  * pass `isKnownAction` to also reject an action id the catalog doesn't know.
  */
 
+import { buildStepOrder, comesBefore } from './stepOrder.ts'
 import type { Process, ProcessNode } from '../../types/process'
 import {
   asText,
@@ -43,6 +44,7 @@ export type ReadinessIssueCode =
   | 'PREP_OUTPUT_UNUSED'
   | 'PREP_REFERENCES_PROCESS'
   | 'REF_DANGLING'
+  | 'REF_LATER_STEP'
   | 'CUSTOM_INGREDIENT'
   | 'CUSTOM_UNIT'
   | 'ANNOTATION_DANGLING'
@@ -178,6 +180,7 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
   const customUnits = new Set<string>()
   ordered.forEach((process) => {
     const nodesById = new Map(process.nodes.map((node) => [node.id, node]))
+    const order = buildStepOrder(process.nodes, process.edges)
     process.nodes.forEach((node) => {
       if (node.kind !== 'STEP') return
       const fields = stepFieldsOf(node)
@@ -218,6 +221,9 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
         const source = nodesById.get(stepId)
         if (!source || source.kind !== 'STEP' || source.id === node.id || !expectedOutputOf(source)) {
           add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses the result of a step that is gone or has no Expected Output.`)
+        } else if (!comesBefore(order, source.id, node.id)) {
+          add('REF_LATER_STEP', 'BLOCKER', process.id, node.id,
+            `${label} uses “${expectedOutputOf(source)}”, which is made in a later step. Move one of the two, or remove it from what this step uses.`)
         }
       })
 

@@ -3,6 +3,7 @@ import { HealthProfileApi, type HealthProfile, type HealthProfileUpdate } from '
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
+import { useOnReturn } from '../../shared/hooks/useOnReturn'
 
 const ALLERGY_PRESETS = ['Peanuts', 'Tree nuts', 'Milk', 'Eggs', 'Gluten', 'Soy', 'Shellfish', 'Fish', 'Sesame']
 const CONDITION_PRESETS = ['Diabetes', 'High blood pressure', 'High cholesterol', 'Heart disease', 'Kidney disease',
@@ -66,20 +67,20 @@ function ChipList({ label, presets, values, onChange, disabled }: {
 export default function HealthProfileSection() {
   const loaded = useApiData('health-profile', () => HealthProfileApi.get())
   const { notifySuccess, notifyError } = useNotifications()
-  const [draft, setDraft] = useState<HealthProfileUpdate | null>(null)
+  /** Only the fields changed here; the others keep following what is stored, e.g. changes from another device. */
+  const [draft, setDraft] = useState<Partial<HealthProfileUpdate> | null>(null)
   const [saving, setSaving] = useState(false)
-  const current = draft ?? (loaded.data ? toUpdate(loaded.data) : null)
+  const current = loaded.data ? { ...toUpdate(loaded.data), ...draft } : null
   const dirty = draft != null
+  useOnReturn(loaded.reload)
 
-  const patch = (change: Partial<HealthProfileUpdate>) => {
-    if (current) setDraft({ ...current, ...change })
-  }
+  const patch = (change: Partial<HealthProfileUpdate>) => setDraft((before) => ({ ...before, ...change }))
 
   const save = async () => {
-    if (!draft) return
+    if (!draft || !current) return
     setSaving(true)
     try {
-      const saved = await HealthProfileApi.save(draft)
+      const saved = await HealthProfileApi.save(current, Object.keys(draft) as (keyof HealthProfileUpdate)[])
       loaded.mutate(() => saved)
       setDraft(null)
       notifySuccess('Diet and allergies saved.')
@@ -97,7 +98,11 @@ export default function HealthProfileSection() {
         The AI chat and AI search use this to find and write recipes that suit you. It is sent to our AI provider only
         when you use them. AI suggestions aren’t medical advice.
       </p>
-      {loaded.error && !loaded.data && <p className="account-settings-error" role="alert">{loaded.error}</p>}
+      {loaded.error && !loaded.data && (
+        <p className="account-settings-error" role="alert">
+          {loaded.error} <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" onClick={loaded.reload}>Try again</button>
+        </p>
+      )}
       {!current && !loaded.error && <p className="account-settings-muted">Loading…</p>}
       {current && loaded.data && (
         <>

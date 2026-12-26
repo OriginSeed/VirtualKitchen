@@ -89,7 +89,7 @@ function SaveStatus({ editing }: { editing: boolean }) {
   if (!editing && status !== 'conflict' && status !== 'failed') return null
   return (
     <span className={`rt-save-status${status === 'conflict' ? ' is-conflict' : ''}`}>
-      <RecipeSaveStatus saveState={session.saveState} onResolveConflict={(choice) => void resolveConflict(choice)} />
+      <RecipeSaveStatus saveState={session.saveState} onSaveNow={() => void session.saveNow()} onResolveConflict={(choice) => void resolveConflict(choice)} />
     </span>
   )
 }

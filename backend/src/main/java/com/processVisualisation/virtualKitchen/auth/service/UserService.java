@@ -31,6 +31,7 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
+    private final UserUpdates userUpdates;
     private final SequenceGeneratorService sequenceGeneratorService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -38,11 +39,13 @@ public class UserService {
 
     public UserService(
             UserRepository userRepository,
+            UserUpdates userUpdates,
             SequenceGeneratorService sequenceGeneratorService,
             UserMapper userMapper,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
+        this.userUpdates = userUpdates;
         this.sequenceGeneratorService = sequenceGeneratorService;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
@@ -115,12 +118,11 @@ public class UserService {
      * @throws UserNotFoundException if no user exists with the given id
      */
     public UserResponseDTO updateUser(Long id, UserUpdateDTO request) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
+        if (!userRepository.existsById(id)) {
+            throw new UserNotFoundException("User not found with id: " + id);
+        }
 
-        user.setName(request.getName());
-
-        User updated = userRepository.save(user);
+        User updated = userUpdates.rename(id, request.getName());
         log.info("event=user_updated userId={}", id);
         return userMapper.toDTO(updated);
     }

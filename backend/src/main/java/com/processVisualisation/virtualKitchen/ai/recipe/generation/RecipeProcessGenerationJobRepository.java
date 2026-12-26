@@ -3,6 +3,7 @@ package com.processVisualisation.virtualKitchen.ai.recipe.generation;
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationJob;
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationJobStatus;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -19,6 +20,10 @@ public interface RecipeProcessGenerationJobRepository extends MongoRepository<Re
      * of the same generation click returns the existing job instead of starting a duplicate.
      */
     Optional<RecipeProcessGenerationJob> findByUserIdAndClientRequestId(Long userId, String clientRequestId);
+
+    /** The job without its (large) {@link RecipeProcessGenerationJob#getResult() result}: for following its progress. */
+    @Query(value = "{ '_id' : ?0 }", fields = "{ 'result' : 0 }")
+    Optional<RecipeProcessGenerationJob> findStateById(String id);
 
     /** The job currently running for a user+recipe, if any (see {@link RecipeProcessGenerationJob#getActiveKey()}). */
     Optional<RecipeProcessGenerationJob> findByActiveKey(String activeKey);

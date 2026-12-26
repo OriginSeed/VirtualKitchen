@@ -1,13 +1,18 @@
 package com.processVisualisation.virtualKitchen.auth.service;
 
 import com.processVisualisation.virtualKitchen.auth.exception.AuthException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -16,9 +21,18 @@ import java.util.Map;
 @Service
 public class GoogleTokenVerifierService {
 
-    private static final String TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo?id_token=";
+    private static final Logger log = LoggerFactory.getLogger(GoogleTokenVerifierService.class);
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private static final String TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo?id_token={idToken}";
+
+    private final RestTemplate restTemplate = new RestTemplate(withTimeouts());
+
+    private static SimpleClientHttpRequestFactory withTimeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
+    }
 
     @Value("${google.oauth.client-id}")
     private String clientId;
@@ -39,10 +53,14 @@ public class GoogleTokenVerifierService {
         try {
             @SuppressWarnings("unchecked")
             ResponseEntity<Map<String, Object>> response =
-                    (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) restTemplate.getForEntity(TOKEN_INFO_URL + idToken, Map.class);
+                    (ResponseEntity<Map<String, Object>>) (ResponseEntity<?>) restTemplate.getForEntity(TOKEN_INFO_URL, Map.class, idToken);
             body = response.getBody();
+        } catch (HttpClientErrorException e) {
+            throw new AuthException("Your Google sign-in has expired. Please try again.", HttpStatus.UNAUTHORIZED);
         } catch (RestClientException e) {
-            throw new AuthException("Invalid or expired Google token", HttpStatus.UNAUTHORIZED);
+            log.warn("event=google_token_check_failed errorType={}", e.getClass().getSimpleName());
+            throw new AuthException("Google can’t be reached right now. Please try again, or sign in with your email.",
+                    HttpStatus.SERVICE_UNAVAILABLE);
         }
 
         if (body == null) {

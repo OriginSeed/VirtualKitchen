@@ -34,11 +34,20 @@ public class SequenceGeneratorService {
      *         find-and-modify unexpectedly returned no document
      */
     public long generateSequence(String seqName) {
+        return generateSequences(seqName, 1);
+    }
+
+    /**
+     * Takes {@code count} consecutive values of the named sequence in one step.
+     *
+     * @return the first of them
+     */
+    public long generateSequences(String seqName, int count) {
         DBSequence counter = mongoOperations.findAndModify(
                 query(where("_id").is(seqName)),
-                new Update().inc("seq", 1),
+                new Update().inc("seq", count),
                 options().returnNew(true).upsert(true),
                 DBSequence.class);
-        return !Objects.isNull(counter) ? counter.getSeq() : 1;
+        return !Objects.isNull(counter) ? counter.getSeq() - count + 1 : 1;
     }
 }

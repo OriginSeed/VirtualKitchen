@@ -42,15 +42,17 @@ public class AssistantController {
     }
 
     @GetMapping
-    public ApiResponse<ThreadView> get(@RequestParam AssistantScope scope, @RequestParam(required = false) Long recipeId) {
-        AssistantThread thread = service.thread(CurrentUser.requireUserId(), scope, recipeId);
+    public ApiResponse<ThreadView> get(@RequestParam AssistantScope scope, @RequestParam(required = false) Long recipeId,
+                                       @RequestParam(required = false) String conversationId) {
+        AssistantThread thread = service.thread(CurrentUser.requireUserId(), scope, recipeId, conversationId);
         return ok("Assistant thread", new ThreadView(thread.getScope(), thread.getRecipeId(), thread.getMessages(),
                 thread.getUpdatedAt()));
     }
 
     @DeleteMapping
-    public ApiResponse<Void> clear(@RequestParam AssistantScope scope, @RequestParam(required = false) Long recipeId) {
-        service.clear(CurrentUser.requireUserId(), scope, recipeId);
+    public ApiResponse<Void> clear(@RequestParam AssistantScope scope, @RequestParam(required = false) Long recipeId,
+                                   @RequestParam(required = false) String conversationId) {
+        service.clear(CurrentUser.requireUserId(), scope, recipeId, conversationId);
         return ok("Assistant thread cleared", null);
     }
 
@@ -58,8 +60,8 @@ public class AssistantController {
     public ApiResponse<AssistantService.Exchange> send(@Valid @RequestBody SendRequest request) {
         Long userId = CurrentUser.requireUserId();
         AssistantService.Exchange exchange = runModelChoices.startWith(request.modelKeys(), () -> service.send(
-                userId, request.scope(), request.recipeId(), request.text(), request.focus(), request.preferences(),
-                request.clientMessageId()));
+                userId, request.scope(), request.recipeId(), request.conversationId(), request.text(), request.focus(),
+                request.preferences(), request.clientMessageId()));
         return ok("Assistant reply", exchange);
     }
 
@@ -72,6 +74,7 @@ public class AssistantController {
     }
 
     /**
+     * @param conversationId the new recipe this conversation is about (scope CREATE only)
      * @param focus       one-off focus chips such as "Low sodium"
      * @param preferences the recipe creator's options (scope CREATE only)
      * @param modelKeys   optional per-message quality, e.g. {@code {"TEXT_TO_TEXT": "HIGH"}}; empty = account setting
@@ -79,6 +82,7 @@ public class AssistantController {
     public record SendRequest(
             @NotNull AssistantScope scope,
             Long recipeId,
+            @Size(max = InputLimits.ID) String conversationId,
             @NotBlank(message = "Type a message first")
             @Size(max = InputLimits.CHAT_PROMPT, message = "Messages can be at most " + InputLimits.CHAT_PROMPT + " characters")
             String text,

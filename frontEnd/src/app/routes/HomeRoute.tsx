@@ -12,12 +12,12 @@ import { DEFAULT_SIGNED_IN_PATH } from '../session/returnPath'
  */
 export default function HomeRoute({ signedIn, onLoginSuccess }: {
   signedIn: boolean
-  onLoginSuccess: (user: User, kitchen: Kitchen) => void
+  onLoginSuccess: (user: User, kitchen: Kitchen | null) => void
 }) {
   const navigate = useNavigate()
   const [authMode, setAuthMode] = useState<'signup' | 'login' | null>(null)
 
-  const handleAuthSuccess = (user: User, kitchen: Kitchen) => {
+  const handleAuthSuccess = (user: User, kitchen: Kitchen | null) => {
     onLoginSuccess(user, kitchen)
     setAuthMode(null)
     navigate(DEFAULT_SIGNED_IN_PATH)

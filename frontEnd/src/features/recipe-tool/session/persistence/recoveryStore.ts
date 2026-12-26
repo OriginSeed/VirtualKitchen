@@ -8,6 +8,9 @@
  * images live on the CDN, never inline), typically tens of KB, and the synchronous API is what
  * lets `pagehide` still write it while the tab is closing. Every access tolerates a missing,
  * full, blocked or corrupt store.
+ *
+ * Each open page (tab) keeps its own copy, so two tabs on one recipe don't overwrite or clear each other's. A copy
+ * is offered once the page that wrote it is gone (see shared/openPage.ts).
  */
 
 import type { Process } from '../../../../types/process'
@@ -29,7 +32,30 @@ export type RecoverySnapshot = {
   processes: Process[]
 }
 
-export const recoveryKey = (recipeId: number) => `${KEY_PREFIX}${recipeId}`
+/** One page's copy; without a page, the key used before copies were kept per page. */
+export const recoveryKey = (recipeId: number, pageId?: string) => `${KEY_PREFIX}${recipeId}${pageId ? `.${pageId}` : ''}`
+
+/** The keys of every copy of a recipe, with the page that wrote it (undefined: from before pages were told apart). */
+const recoveryKeysOf = (storage: StorageLike, recipeId: number): { key: string; pageId?: string }[] => {
+  const base = recoveryKey(recipeId)
+  const found: { key: string; pageId?: string }[] = []
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i)
+    if (key === base) found.push({ key })
+    else if (key?.startsWith(`${base}.`)) found.push({ key, pageId: key.slice(base.length + 1) })
+  }
+  return found
+}
+
+let stopped = false
+
+/**
+ * After signing out on purpose no page may put a copy back: leaving the open recipe would otherwise write its unsaved
+ * steps once more, for the next person on this browser to find. `false` once someone signs in.
+ */
+export const stopRecoveries = (value: boolean) => {
+  stopped = value
+}
 
 /** The browser's localStorage, or null when it's unavailable (private mode, blocked site data, SSR). */
 export const browserStorage = (): StorageLike | null => {
@@ -42,10 +68,11 @@ export const browserStorage = (): StorageLike | null => {
 
 export type WriteResult = { ok: true } | { ok: false; error: string }
 
-export const writeRecovery = (storage: StorageLike | null, snapshot: Omit<RecoverySnapshot, 'schema'>): WriteResult => {
+export const writeRecovery = (storage: StorageLike | null, snapshot: Omit<RecoverySnapshot, 'schema'>, pageId?: string): WriteResult => {
+  if (stopped) return { ok: true }
   if (!storage) return { ok: false, error: 'Local storage is unavailable' }
   try {
-    storage.setItem(recoveryKey(snapshot.recipeId), JSON.stringify({ schema: RECOVERY_SCHEMA_VERSION, ...snapshot }))
+    storage.setItem(recoveryKey(snapshot.recipeId, pageId), JSON.stringify({ schema: RECOVERY_SCHEMA_VERSION, ...snapshot }))
     return { ok: true }
   } catch (error) {
     // QuotaExceededError or storage disabled — the session itself is unaffected.
@@ -74,30 +101,51 @@ const isRecoverySnapshot = (value: unknown, recipeId: number): value is Recovery
     && Array.isArray(snapshot.processes) && snapshot.processes.every(isProcessLike)
 }
 
-/** Reads this recipe's recovery snapshot; anything unreadable (corrupt JSON, other schema, wrong shape) is removed and treated as none. */
-export const readRecovery = (storage: StorageLike | null, recipeId: number): RecoverySnapshot | null => {
-  if (!storage) return null
-  let raw: string | null
+const parseSnapshot = (raw: string | null, recipeId: number): RecoverySnapshot | null => {
   try {
-    raw = storage.getItem(recoveryKey(recipeId))
+    const parsed: unknown = JSON.parse(raw ?? 'null')
+    return isRecoverySnapshot(parsed, recipeId) ? parsed : null
   } catch {
     return null
   }
-  if (raw == null) return null
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (isRecoverySnapshot(parsed, recipeId)) return parsed
-  } catch {
-    // fall through to removal
-  }
-  clearRecovery(storage, recipeId)
-  return null
 }
 
-/** Removes only this recipe's snapshot. */
-export const clearRecovery = (storage: StorageLike | null, recipeId: number) => {
+/**
+ * This recipe's newest recovery snapshot that no other open page (`openPages`) is still working with; anything
+ * unreadable (corrupt JSON, other schema, wrong shape) is removed and treated as none.
+ */
+export const readRecovery = (storage: StorageLike | null, recipeId: number, openPages: ReadonlySet<string> = new Set()): RecoverySnapshot | null => {
+  if (!storage) return null
   try {
-    storage?.removeItem(recoveryKey(recipeId))
+    let newest: RecoverySnapshot | null = null
+    for (const { key, pageId } of recoveryKeysOf(storage, recipeId)) {
+      if (pageId && openPages.has(pageId)) continue
+      const snapshot = parseSnapshot(storage.getItem(key), recipeId)
+      if (!snapshot) storage.removeItem(key)
+      else if (!newest || snapshot.writtenAt > newest.writtenAt) newest = snapshot
+    }
+    return newest
+  } catch {
+    return null
+  }
+}
+
+/** Removes one page's snapshot of this recipe (its changes are saved). */
+export const clearOwnRecovery = (storage: StorageLike | null, recipeId: number, pageId: string) => {
+  try {
+    storage?.removeItem(recoveryKey(recipeId, pageId))
+  } catch {
+    // nothing to do — a blocked store has nothing we could clear either
+  }
+}
+
+/** Removes every snapshot of this recipe except those other open pages (`openPages`) still work with. */
+export const clearRecovery = (storage: StorageLike | null, recipeId: number, openPages: ReadonlySet<string> = new Set()) => {
+  if (!storage) return
+  try {
+    recoveryKeysOf(storage, recipeId)
+      .filter(({ pageId }) => !pageId || !openPages.has(pageId))
+      .forEach(({ key }) => storage.removeItem(key))
   } catch {
     // nothing to do — a blocked store has nothing we could clear either
   }

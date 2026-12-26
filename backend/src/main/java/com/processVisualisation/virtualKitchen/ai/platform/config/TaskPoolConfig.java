@@ -105,6 +105,29 @@ public class TaskPoolConfig {
     }
 
     /**
+     * Registers the {@link TaskPool} that copies stored pictures and voice between recipes, sized via
+     * {@code app.taskpool.recipe-files.n-threads}: storage reads and writes only, so several run at once.
+     */
+    @Bean
+    public TaskPool recipeFilesTaskPool(
+            TaskPoolFactory taskPoolFactory,
+            @Value("${app.taskpool.recipe-files.n-threads:6}") int nThreads) {
+        return taskPoolFactory.getOrCreate("recipe-files", nThreads);
+    }
+
+    /**
+     * Registers the {@link TaskPool} that recalculates a recipe's nutrition after its steps were saved, sized via
+     * {@code app.taskpool.recipe-nutrition.n-threads}. Database work only, a few hundred milliseconds each; apart from
+     * the "nutrition" pool, whose AI estimates would hold it up.
+     */
+    @Bean
+    public TaskPool recipeNutritionTaskPool(
+            TaskPoolFactory taskPoolFactory,
+            @Value("${app.taskpool.recipe-nutrition.n-threads:2}") int nThreads) {
+        return taskPoolFactory.getOrCreate("recipe-nutrition", nThreads);
+    }
+
+    /**
      * Registers the {@link TaskPool} that runs the coordinating task for an
      * async recipe-flow generation job, sized via the {@code
      * app.taskpool.flow-generation-orchestrator.n-threads} property (defaults

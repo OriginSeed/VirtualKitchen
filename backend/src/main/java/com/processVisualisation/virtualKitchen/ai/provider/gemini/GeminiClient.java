@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -140,27 +140,12 @@ public class GeminiClient implements AiClient {
                 throw new AiAuthenticationException("Gemini authentication failed", ex);
             }
 
-            if (status == 429) {
-                String errorMessage = "Gemini quota exceeded (429 Too Many Requests)";
-                try {
-                    JsonNode errorNode = objectMapper.readTree(responseBody).path("error");
-                    String msg = errorNode.path("message").asText(null);
-                    String code = errorNode.path("code").asText(null);
-                    if (msg != null) {
-                        errorMessage += ": " + msg;
-                    }
-                    if (code != null) {
-                        errorMessage += " code=" + code;
-                    }
-                } catch (Exception parseEx) {
-                    // ignore JSON parse errors and keep generic message
-                }
-                throw new AiCommunicationException(errorMessage, ex);
-            }
-
             log.debug("event=ai_provider_http_error provider=gemini status={} body={}", status, truncate(responseBody));
+            if (GeminiThrottling.isThrottled(status)) {
+                throw GeminiThrottling.toException("Gemini", ex, objectMapper);
+            }
             throw new AiCommunicationException("Gemini API request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Gemini request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process Gemini JSON payload", ex);

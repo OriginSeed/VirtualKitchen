@@ -7,9 +7,10 @@
  * "Earlier" is defined by the existing graph: step A is available to step B when an edge path leads
  * from A to B and not back. When the edges don't decide it — each can reach the other (a loop through
  * a CONDITION), or neither reaches the other (steps not wired up yet) — node order breaks the tie, so
- * exactly one direction is ever valid. The backend ProcessValidator applies the identical rule.
+ * exactly one direction is ever valid (see stepOrder.ts, which the readiness checks use too).
  */
 
+import { buildStepOrder, comesBefore, type StepOrder } from '@vk/core/recipe/model/stepOrder'
 import { isRecipeStepNode } from './recipeNodeTypes'
 import { normalizeRecipeStepNodeData } from './recipeStepData'
 
@@ -24,47 +25,21 @@ export type StepOutputSource = {
   stepNumber: number
 }
 
-export type StepOutputGraph = {
+export type StepOutputGraph = StepOrder & {
   /** Every STEP node (CONDITION nodes are never sources), in node order. */
   steps: readonly StepOutputSource[]
-  /** Node id -> index in the process's node list (tie-breaker for cycles). */
-  nodeIndex: ReadonlyMap<string, number>
-  /** Node id -> ids of the nodes it has an edge to. */
-  successors: ReadonlyMap<string, readonly string[]>
 }
 
 export const EMPTY_STEP_OUTPUT_GRAPH: StepOutputGraph = { steps: [], nodeIndex: new Map(), successors: new Map() }
 
 export const buildStepOutputGraph = (nodes: readonly GraphNode[], edges: readonly GraphEdge[]): StepOutputGraph => {
   const steps: StepOutputSource[] = []
-  const nodeIndex = new Map<string, number>()
-  nodes.forEach((node, index) => {
-    nodeIndex.set(node.id, index)
+  nodes.forEach((node) => {
     if (isRecipeStepNode(node)) {
       steps.push({ stepId: node.id, label: normalizeRecipeStepNodeData(node.data).step.expectedOutput.trim(), stepNumber: steps.length + 1 })
     }
   })
-
-  const successors = new Map<string, string[]>()
-  for (const edge of edges) {
-    const list = successors.get(edge.source)
-    if (list) list.push(edge.target)
-    else successors.set(edge.source, [edge.target])
-  }
-  return { steps, nodeIndex, successors }
-}
-
-const reaches = (graph: StepOutputGraph, from: string, to: string): boolean => {
-  const seen = new Set<string>([from])
-  const queue = [...(graph.successors.get(from) ?? [])]
-  while (queue.length > 0) {
-    const current = queue.shift() as string
-    if (current === to) return true
-    if (seen.has(current)) continue
-    seen.add(current)
-    queue.push(...(graph.successors.get(current) ?? []))
-  }
-  return false
+  return { steps, ...buildStepOrder(nodes, edges) }
 }
 
 const findStep = (graph: StepOutputGraph, stepId: string) => graph.steps.find((step) => step.stepId === stepId)
@@ -78,18 +53,6 @@ export const getStepOutputReferenceProblem = (graph: StepOutputGraph, sourceId: 
   if (!source) return graph.nodeIndex.has(sourceId) ? 'not-a-step' : 'missing'
   if (!source.label) return 'empty-output'
   return comesBefore(graph, sourceId, consumerId) ? null : 'not-before'
-}
-
-/**
- * Edges decide order where they connect the two steps; node order decides it where they don't —
- * both in a loop (each reaches the other) and while steps are still unconnected (neither reaches
- * the other), so every earlier step is offered as soon as it's created, not only once it's wired up.
- */
-const comesBefore = (graph: StepOutputGraph, sourceId: string, consumerId: string): boolean => {
-  const forward = reaches(graph, sourceId, consumerId)
-  const backward = reaches(graph, consumerId, sourceId)
-  if (forward !== backward) return forward
-  return (graph.nodeIndex.get(sourceId) ?? 0) < (graph.nodeIndex.get(consumerId) ?? 0)
 }
 
 /** Earlier steps that would be offered to `consumerId` if they had an Expected Output, in step order. */

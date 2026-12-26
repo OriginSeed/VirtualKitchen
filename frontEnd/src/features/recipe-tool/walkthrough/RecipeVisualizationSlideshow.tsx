@@ -11,7 +11,6 @@ import AnimatedInstruction, { type InstructionRevealMode, type ProgressSource } 
 import CookTimerPanel from './CookTimerPanel'
 import { useCookTimers } from './useCookTimers'
 import { useWakeLock } from '../../../shared/hooks/useWakeLock'
-import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { nextStageView, stageKeyFor, type StageView } from './slideshowStage'
 import './RecipeVisualizationSlideshow.css'
 import '../styles/modals.css'
@@ -121,23 +120,44 @@ function StepStage({ step, narrationText, revealMode, paused, progress, narratio
   )
 }
 
-/** How long the walkthrough waits for its images before it starts anyway (they then load as each step shows). */
-const IMAGE_PRELOAD_TIMEOUT_MS = 20000
+/** The walkthrough opens once the pictures of its first steps are here; the others arrive while it plays. */
+const STEPS_WITH_PICTURE_TO_START = 3
+const PICTURES_AT_ONCE = 4
+/** How long a step waits for its picture before it starts without it. */
+const PICTURE_WAIT_MS = 8000
 
 /**
- * Loads every step image up front, so a step's text and narration never start before its picture: resolves once each
- * image has loaded or failed (a missing image just means a text-only step), or after the timeout.
+ * Loads the steps' pictures in the order of the steps, so a step's text and narration never start before its picture.
+ * `of` settles once that step's picture has loaded or failed (it is then a text-only step), or takes too long.
  */
-const preloadImages = (urls: string[]): Promise<void> => {
-  if (urls.length === 0) return Promise.resolve()
-  const all = Promise.all(urls.map((url) => new Promise<void>((resolve) => {
+const loadPictures = (steps: SlideshowStep[]) => {
+  const arrivals = new Map<string, { arrived: Promise<void>; arrive: () => void }>()
+  for (const { imageUrl } of steps) {
+    if (!imageUrl || arrivals.has(imageUrl)) continue
+    let arrive = () => {}
+    const arrived = new Promise<void>((resolve) => { arrive = resolve })
+    arrivals.set(imageUrl, { arrived, arrive })
+  }
+  const waiting = [...arrivals]
+  const loadNext = () => {
+    const next = waiting.shift()
+    if (!next) return
+    const [url, { arrive }] = next
     const image = new Image()
-    image.onload = () => resolve()
-    image.onerror = () => resolve()
+    image.onload = image.onerror = () => {
+      arrive()
+      loadNext()
+    }
     image.src = url
-  }))).then(() => undefined)
-  const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, IMAGE_PRELOAD_TIMEOUT_MS))
-  return Promise.race([all, timeout])
+  }
+  for (let i = 0; i < PICTURES_AT_ONCE; i += 1) loadNext()
+
+  const of = (step: SlideshowStep | undefined): Promise<void> => {
+    const arrival = step?.imageUrl ? arrivals.get(step.imageUrl) : undefined
+    if (!arrival) return Promise.resolve()
+    return Promise.race([arrival.arrived, new Promise<void>((resolve) => window.setTimeout(resolve, PICTURE_WAIT_MS))])
+  }
+  return { of, first: Promise.all(steps.slice(0, STEPS_WITH_PICTURE_TO_START).map(of)) }
 }
 
 type RecipeVisualizationSlideshowProps = {
@@ -176,8 +196,7 @@ export default function RecipeVisualizationSlideshow({
 }: RecipeVisualizationSlideshowProps) {
   // Cooking: the screen stays on, and steps with a duration get a timer that rings even on another step.
   useWakeLock(cookMode)
-  const { notifyInfo } = useNotifications()
-  const cookTimers = useCookTimers((timer) => notifyInfo(`⏰ ${timer.label}: time's up`))
+  const cookTimers = useCookTimers()
   const playerSteps = useMemo(
     () => steps.map((step) => ({
       id: step.id,
@@ -186,27 +205,26 @@ export default function RecipeVisualizationSlideshow({
     [steps],
   )
   const silentStepIds = useMemo(() => steps.filter((step) => step.silent).map((step) => step.id), [steps])
-  // Images first: the walkthrough (and its narration) starts once every step image is in, so no step's text runs
-  // ahead of its picture. Fixed for this opening, like the narration player itself.
-  const [imagesLoading] = useState(() =>
-    preloadImages([...new Set(steps.map((step) => step.imageUrl).filter((url): url is string => Boolean(url)))]))
-  const [imagesReady, setImagesReady] = useState(() => !steps.some((step) => step.imageUrl))
+  // Fixed for this opening, like the narration player itself.
+  const [pictures] = useState(() => loadPictures(steps))
+  const [imagesReady, setImagesReady] = useState(() => !steps.slice(0, STEPS_WITH_PICTURE_TO_START).some((step) => step.imageUrl))
   useEffect(() => {
     let active = true
-    void imagesLoading.then(() => {
+    void pictures.first.then(() => {
       if (active) setImagesReady(true)
     })
     return () => {
       active = false
     }
-  }, [imagesLoading])
-  const [ready] = useState(() => Promise.all([narrationReady ?? Promise.resolve(true), imagesLoading]).then(([saved]) => saved))
+  }, [pictures])
+  const [pictureOf] = useState(() => (stepId: string) => pictures.of(steps.find((step) => step.id === stepId)))
   const { player, state, unavailable, syncWarning } = useNarrationPlayer({
     recipeId,
     processId,
     steps: playerSteps,
     silentStepIds,
-    ready,
+    ready: narrationReady,
+    pictureOf,
   })
 
   const hasSteps = steps.length > 0
@@ -315,7 +333,7 @@ export default function RecipeVisualizationSlideshow({
           </div>
         ) : !imagesReady ? (
           <div className="recipe-slideshow-empty" role="status" aria-live="polite">
-            Loading the step images…
+            Loading the pictures…
           </div>
         ) : (
           <>

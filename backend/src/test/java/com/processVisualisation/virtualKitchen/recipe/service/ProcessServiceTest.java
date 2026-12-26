@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -98,6 +99,14 @@ class ProcessServiceTest {
             }
             return processes;
         });
+        // Same condition as the real update: only while no picture arrived since the process was read.
+        when(processRepository.saveContent(any())).thenAnswer(inv -> {
+            Process process = inv.getArgument(0);
+            Process stored = processStore.get(process.getId());
+            if (stored == null || !Objects.equals(stored.getPicturesVersion(), process.getPicturesVersion())) return false;
+            processStore.put(process.getId(), process);
+            return true;
+        });
         when(processRepository.findByRecipeId(anyLong())).thenAnswer(inv -> {
             Long id = inv.getArgument(0);
             return processStore.values().stream()
@@ -119,10 +128,12 @@ class ProcessServiceTest {
         when(recipeTemplateRepository.findById(anyLong()))
                 .thenAnswer(inv -> Optional.ofNullable(recipeStore.get(inv.<Long>getArgument(0))));
         // Revision claims: same conditional semantics as the real @Query/@Update methods, over recipeStore.
-        when(recipeTemplateRepository.claimProcessRevision(anyLong(), anyLong())).thenAnswer(inv ->
+        when(recipeTemplateRepository.claimProcessRevision(anyLong(), anyLong(), any())).thenAnswer(inv ->
+                claim(inv.getArgument(0), inv.<Long>getArgument(1), inv.getArgument(2)));
+        when(recipeTemplateRepository.claimInitialProcessRevision(anyLong(), any())).thenAnswer(inv ->
+                claim(inv.getArgument(0), 0L, inv.getArgument(1)));
+        when(recipeTemplateRepository.finishProcessRevision(anyLong(), anyLong(), any())).thenAnswer(inv ->
                 compareAndBumpRevision(inv.getArgument(0), inv.<Long>getArgument(1), 1));
-        when(recipeTemplateRepository.claimInitialProcessRevision(anyLong())).thenAnswer(inv ->
-                compareAndBumpRevision(inv.getArgument(0), 0L, 1));
         when(recipeTemplateRepository.releaseProcessRevision(anyLong(), anyLong())).thenAnswer(inv ->
                 compareAndBumpRevision(inv.getArgument(0), inv.<Long>getArgument(1), -1));
         when(recipeTemplateRepository.incrementProcessRevision(anyLong())).thenAnswer(inv -> {
@@ -313,11 +324,8 @@ class ProcessServiceTest {
         );
 
         assertThrows(ProcessValidationException.class, () -> service.updateAll(recipeId, OWNER_ID, items, null));
-        // The fake repository's findById returns the same live object instance rather than a fresh
-        // copy (unlike real Spring Data Mongo), so an in-place field mutation is visible even before
-        // any save call — asserting on that would test an artifact of the fake, not real behavior.
-        // What actually matters is that saveAll (the only place anything is persisted) never ran.
-        verify(processRepository, never()).saveAll(any());
+        verify(processRepository, never()).saveContent(any());
+        assertEquals("Main", processStore.get(main.getId()).getName());
     }
 
     @Test
@@ -350,9 +358,10 @@ class ProcessServiceTest {
                 batchItem(sub.getId(), "Sauce v2", List.of(stepNodeDTO("n2"), stepNodeDTO("n3")))
         ), first.getRevision());
 
-        assertEquals(1L, first.getRevision());
-        assertEquals(2L, second.getRevision());
-        assertEquals(2L, recipeStore.get(recipeId).getProcessRevision());
+        // Two steps per save: claimed before writing, moved on once written.
+        assertEquals(2L, first.getRevision());
+        assertEquals(4L, second.getRevision());
+        assertEquals(4L, recipeStore.get(recipeId).getProcessRevision());
         // The complete multi-process snapshot landed in one save.
         assertEquals("Main v2", processStore.get(main.getId()).getName());
         assertEquals(2, processStore.get(sub.getId()).getNodes().size());
@@ -362,15 +371,112 @@ class ProcessServiceTest {
     @Test
     void updateAll_withStaleBaseRevision_isRejectedAsConflictWithoutPersisting() {
         ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
-        // Device A saves revision 0 -> 1.
+        // Device A saves from revision 0.
         service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main (A)", List.of(stepNodeDTO("n1")))), 0L);
 
         // Device B still holds revision 0.
         List<ProcessBatchItemDTO> stale = List.of(batchItem(main.getId(), "Main (B)", List.of(stepNodeDTO("n1"))));
         assertThrows(RecipeRevisionConflictException.class, () -> service.updateAll(recipeId, OWNER_ID, stale, 0L));
 
-        assertEquals(1L, recipeStore.get(recipeId).getProcessRevision());
-        verify(processRepository, times(1)).saveAll(any());
+        assertEquals(2L, recipeStore.get(recipeId).getProcessRevision());
+        verify(processRepository, times(1)).saveContent(any());
+        assertEquals("Main (A)", processStore.get(main.getId()).getName());
+    }
+
+    @Test
+    void updateAll_openedWhileAnotherSaveWasWriting_isAConflictOnTheNextSave() {
+        ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
+        List<ProcessBatchItemDTO> items = List.of(batchItem(main.getId(), "Main", List.of(stepNodeDTO("n1"))));
+        java.util.concurrent.atomic.AtomicReference<Long> seenMeanwhile = new java.util.concurrent.atomic.AtomicReference<>();
+        doAnswer(inv -> {
+            // Someone opens the recipe now: the claimed revision, but still the old steps.
+            seenMeanwhile.set(revisionOf(recipeStore.get(recipeId)));
+            return true;
+        }).when(processRepository).saveContent(any());
+
+        service.updateAll(recipeId, OWNER_ID, items, 0L);
+
+        assertThrows(RecipeRevisionConflictException.class,
+                () -> service.updateAll(recipeId, OWNER_ID, items, seenMeanwhile.get()));
+    }
+
+    @Test
+    void updateAll_afterALostAnswer_isNotAConflictWithItself() {
+        ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main 1", null)), 0L, "save-1", List.of());
+
+        // The client never heard of the first save: it still holds revision 0, but names that save.
+        ProcessBatchUpdateResponseDTO again = service.updateAll(recipeId, OWNER_ID,
+                List.of(batchItem(main.getId(), "Main 2", null)), 0L, "save-2", List.of("save-1"));
+
+        assertEquals(4L, again.getRevision());
+        assertEquals("Main 2", processStore.get(main.getId()).getName());
+        // Once somebody else saved after it, it is a conflict again.
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Other device", null)), 4L, "other", List.of());
+        assertThrows(RecipeRevisionConflictException.class, () -> service.updateAll(recipeId, OWNER_ID,
+                List.of(batchItem(main.getId(), "Main 3", null)), 0L, "save-3", List.of("save-1", "save-2")));
+    }
+
+    @Test
+    void updateAll_aProcessRemovedMeanwhile_isAConflictNotAMissingPage() {
+        ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
+        processStore.remove(main.getId());
+
+        assertThrows(RecipeRevisionConflictException.class, () -> service.updateAll(recipeId, OWNER_ID,
+                List.of(batchItem(main.getId(), "Main", null)), 0L));
+    }
+
+    @Test
+    void updateAll_keepsThePictureOfAStoredStep() {
+        ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main", List.of(stepNodeDTO("n1")))), 0L);
+        Map<String, Object> pictured = new java.util.HashMap<>(processStore.get(main.getId()).getNodes().get(0).getData());
+        pictured.put("imageUrl", "new.png");
+        processStore.get(main.getId()).getNodes().get(0).setData(pictured);
+
+        // A tab opened before the picture was made saves its steps, with the old picture and with a new, copied step.
+        ProcessNodeDTO stale = stepNodeDTO("n1");
+        stale.setData(new java.util.HashMap<>(Map.of("step", Map.of("action", "chop"),
+                "visualization", Map.of("imageUrl", "old.png"))));
+        ProcessNodeDTO duplicate = stepNodeDTO("n2");
+        duplicate.setData(new java.util.HashMap<>(Map.of("step", Map.of("action", "chop"),
+                "visualization", Map.of("imageUrl", "old.png"))));
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main", List.of(stale, duplicate))), 2L);
+
+        List<Process.ProcessNode> nodes = processStore.get(main.getId()).getNodes();
+        assertEquals("new.png", nodes.get(0).getData().get("imageUrl"));
+        assertFalse(nodes.get(0).getData().containsKey("visualization"));
+        assertEquals(Map.of("action", "chop"), nodes.get(0).getData().get("step"));
+        assertEquals(Map.of("imageUrl", "old.png"), nodes.get(1).getData().get("visualization"));
+    }
+
+    @Test
+    void updateAll_aPictureArrivingWhileSaving_isTakenOver() {
+        ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main", List.of(stepNodeDTO("n1")))), 0L);
+        when(processRepository.findByRecipeId(recipeId)).thenAnswer(inv -> {
+            Process before = processStore.get(main.getId());
+            // The picture lands right after this read.
+            Process.ProcessNode node = new Process.ProcessNode();
+            node.setId("n1");
+            node.setKind(ProcessNodeKind.STEP);
+            node.setData(new java.util.HashMap<>(Map.of("imageUrl", "arrived.png")));
+            Process after = new Process();
+            after.setId(before.getId());
+            after.setType(before.getType());
+            after.setRecipeId(before.getRecipeId());
+            after.setNodes(List.of(node));
+            after.setPicturesVersion(1L);
+            processStore.put(before.getId(), after);
+            return List.of(before);
+        });
+
+        service.updateAll(recipeId, OWNER_ID, List.of(batchItem(main.getId(), "Main v2", List.of(stepNodeDTO("n1")))), 2L);
+
+        Process saved = processStore.get(main.getId());
+        assertEquals("Main v2", saved.getName());
+        assertEquals("arrived.png", saved.getNodes().get(0).getData().get("imageUrl"));
+        assertEquals(1L, saved.getPicturesVersion());
     }
 
     @Test
@@ -381,7 +487,7 @@ class ProcessServiceTest {
         ProcessBatchUpdateResponseDTO saved = service.updateAll(recipeId, OWNER_ID,
                 List.of(batchItem(main.getId(), "Main", List.of(stepNodeDTO("n1")))), null);
 
-        assertEquals(6L, saved.getRevision());
+        assertEquals(7L, saved.getRevision());
     }
 
     @Test
@@ -399,13 +505,13 @@ class ProcessServiceTest {
     void updateAll_saveFailureAfterClaim_releasesRevisionSoTheRetrySucceeds() {
         ProcessResponseDTO main = service.create(recipeId, OWNER_ID, request(ProcessType.MAIN, "Main"));
         List<ProcessBatchItemDTO> items = List.of(batchItem(main.getId(), "Main", List.of(stepNodeDTO("n1"))));
-        doThrow(new IllegalStateException("mongo down")).when(processRepository).saveAll(any());
+        doThrow(new IllegalStateException("mongo down")).when(processRepository).saveContent(any());
 
         assertThrows(IllegalStateException.class, () -> service.updateAll(recipeId, OWNER_ID, items, 0L));
         assertEquals(0L, revisionOf(recipeStore.get(recipeId)));
 
-        doAnswer(inv -> inv.getArgument(0)).when(processRepository).saveAll(any());
-        assertEquals(1L, service.updateAll(recipeId, OWNER_ID, items, 0L).getRevision());
+        doAnswer(inv -> true).when(processRepository).saveContent(any());
+        assertEquals(2L, service.updateAll(recipeId, OWNER_ID, items, 0L).getRevision());
     }
 
     @Test
@@ -593,7 +699,7 @@ class ProcessServiceTest {
 
         ProcessUpdateDTO later = new ProcessUpdateDTO();
         later.setName("Eggs");
-        later.setNodes(List.of(recipeStepDTO("boil", "boiled eggs", "fry"), recipeStepDTO("fry", "fried")));
+        later.setNodes(List.of(recipeStepDTO("boil", "boiled eggs", "gone"), recipeStepDTO("fry", "fried")));
         assertThrows(ProcessValidationException.class, () -> service.update(recipeId, created.getId(), OWNER_ID, later));
     }
 
@@ -750,6 +856,12 @@ class ProcessServiceTest {
 
     private static long revisionOf(RecipeTemplate recipe) {
         return recipe.getProcessRevision() != null ? recipe.getProcessRevision() : 0L;
+    }
+
+    private long claim(Long id, Long expected, String saveId) {
+        long claimed = compareAndBumpRevision(id, expected, 1);
+        if (claimed == 1) recipeStore.get(id).setLastSaveId(saveId);
+        return claimed;
     }
 
     private long compareAndBumpRevision(Long id, Long expected, long delta) {

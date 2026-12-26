@@ -44,6 +44,7 @@ import {
 import { deriveStepTitle } from './stepTitle'
 import { nameInSentence } from '@vk/core/format/words'
 import { restatesText } from '@vk/core/recipe/view/textOverlap'
+import { stepPictureOf } from '@vk/core/recipe/model/stepPicture'
 import {
   CUSTOM_UNIT_ID, formatQuantityWithUnit, getUnitWords, isQuantifiableUnit, PIECE_UNIT_ID, resolveUnitId, type UnitId,
 } from '../../../shared/catalog/unitCatalog'
@@ -189,29 +190,36 @@ const asNumber = (value: unknown): number | null => {
  * A stored ingredient reference as a catalog id: the database id (string, or a number from older
  * writers), else a legacy static-catalog slug ("onion" — e.g. from a local draft or recovery
  * snapshot saved before the database catalog) resolved through the entry's aliases. Null when it
- * names nothing the catalog knows. Before the catalog has loaded nothing can be checked, so a
- * non-empty reference is kept as-is rather than dropped (and later saved without it).
+ * names nothing the catalog knows. An id the catalog doesn't have is kept as-is: the ingredient may
+ * have been added after this page loaded the catalog, and dropping it would save the step without it.
  */
 const resolveStoredIngredientId = (value: unknown): IngredientId | null => {
   const id = typeof value === 'number' && Number.isFinite(value) ? String(value) : value
   if (typeof id !== 'string' || !id.trim()) return null
   if (!isIngredientCatalogLoaded()) return id
   if (isIngredientId(id)) return id
-  return resolveIngredientId(id) || null
+  return resolveIngredientId(id) || (DATABASE_ID.test(id) ? id : null)
 }
 
-// Only an unknown ingredient drops the entry — a missing quantity or an unrecognized unit is kept
-// (as null / '') rather than silently discarding the ingredient, as the pre-catalog normalizer did.
+const DATABASE_ID = /^\d+$/
+
+/** "fresh-basil" -> "fresh basil": what to call an ingredient the catalog has no entry for. */
+const nameFromSlug = (value: unknown): string => asString(value).replace(/[-_]+/g, ' ').trim()
+
+// Only an entry that names no ingredient at all is dropped. A missing quantity, an unrecognized unit or an ingredient
+// the catalog doesn't know (kept under its own name) must never make it disappear from the step.
 const normalizeActionOnIngredient = (value: unknown): ActionOnIngredient | null => {
   const raw = asRecord(value)
-  const ingredientId = resolveStoredIngredientId(raw.ingredientId)
-  if (ingredientId == null) return null
+  const known = resolveStoredIngredientId(raw.ingredientId)
+  const customIngredientName = asString(raw.customIngredientName) || (known == null ? nameFromSlug(raw.ingredientId) : '')
+  if (known == null && !customIngredientName) return null
+  const ingredientId = known ?? CUSTOM_INGREDIENT_ID
 
   // resolveUnitId also maps legacy Process UnitType values (COUNT/GRAM/KG/ML/LITER) via unit aliases.
   const unit = resolveUnitId(raw.unit)
   return {
     ingredientId,
-    customIngredientName: ingredientId === CUSTOM_INGREDIENT_ID ? asString(raw.customIngredientName) : undefined,
+    customIngredientName: ingredientId === CUSTOM_INGREDIENT_ID ? customIngredientName : undefined,
     quantity: asNumber(raw.quantity),
     unit,
     customUnit: unit === CUSTOM_UNIT_ID ? asString(raw.customUnit) : undefined,
@@ -293,25 +301,10 @@ const clearFieldsNotDeclaredByAction = (step: RecipeStepFields): RecipeStepField
   return cleared
 }
 
-/**
- * Reads a STEP's visualization state — nested under `visualization` when set by
- * `withRecipeStepVisualization`, or (the backend's own write shape, see
- * `RecipeProcessVisualizationService.attachResultsAndSave`) flat sibling fields
- * `visualizationAssetId`/`imagePrompt`/`imageUrl` directly on the node's data.
- */
+/** Reads a STEP's picture, from either place it can be stored (see stepPicture.ts). */
 const normalizeRecipeStepVisualization = (raw: Record<string, unknown>): RecipeStepVisualizationData | undefined => {
-  const nested = asRecord(raw.visualization)
-  const assetId = asNumber(nested.assetId) ?? asNumber(raw.visualizationAssetId)
-  const imageUrl = asString(nested.imageUrl) || asString(raw.imageUrl)
-  const imagePrompt = asString(nested.imagePrompt) || asString(raw.imagePrompt)
-  if (assetId == null && !imageUrl && !imagePrompt) return undefined
-
-  return {
-    assetId: assetId ?? undefined,
-    imagePrompt: imagePrompt || undefined,
-    imageUrl: imageUrl || undefined,
-    status: imageUrl ? 'generated' : 'not_generated',
-  }
+  const picture = stepPictureOf(raw)
+  return picture && { ...picture, status: picture.imageUrl ? 'generated' : 'not_generated' }
 }
 
 export const normalizeRecipeStepNodeData = (value: unknown): RecipeStepNodeData => {

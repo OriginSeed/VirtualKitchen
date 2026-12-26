@@ -116,9 +116,20 @@ public class RecipeProcessVisualizationService {
     public ProcessStepPreparation prepareStepContexts(Long processId) {
         Process process = processRepository.findById(processId)
                 .orElseThrow(() -> new RecipeProcessAiException("Process not found: " + processId));
+        return prepareStepContexts(process, List.of(process));
+    }
 
+    /**
+     * {@link #prepareStepContexts(Long)} for every one of a recipe's processes, already loaded: what they use from each
+     * other is looked up among them, so this asks the database for nothing.
+     */
+    public List<ProcessStepPreparation> prepareStepContexts(List<Process> processes) {
+        return processes.stream().map(process -> prepareStepContexts(process, processes)).toList();
+    }
+
+    private ProcessStepPreparation prepareStepContexts(Process process, List<Process> loaded) {
         List<Process.ProcessNode> orderedSteps = ProcessStepOrder.orderedSteps(process);
-        Map<String, String> preparedNameByKey = resolvePreparedNames(orderedSteps);
+        Map<String, String> preparedNameByKey = resolvePreparedNames(orderedSteps, loaded);
 
         List<StepContext> contexts = new ArrayList<>();
         String previousExpectedOutput = null;
@@ -742,7 +753,7 @@ public class RecipeProcessVisualizationService {
                     .map(context -> new VisualTarget(context.node().getId(), context.input(), null)).toList());
         }
         List<Process.ProcessNode> orderedSteps = ProcessStepOrder.orderedSteps(process);
-        Map<String, String> preparedNameByKey = resolvePreparedNames(orderedSteps);
+        Map<String, String> preparedNameByKey = resolvePreparedNames(orderedSteps, List.of(process));
         List<VisualTarget> targets = new ArrayList<>();
         boolean perStep = focusedViewEnabled();
         for (PreparationFlows.Flow flow : PreparationFlows.flowsOf(process)) {
@@ -1124,9 +1135,10 @@ public class RecipeProcessVisualizationService {
 
     /**
      * Batch-resolves the name of every prepared component used by any step's Action On, in one query: a Preparation
-     * step's Expected Output (falling back to the process's name), or a whole process's name.
+     * step's Expected Output (falling back to the process's name), or a whole process's name. Only processes not among
+     * {@code loaded} are read.
      */
-    private Map<String, String> resolvePreparedNames(List<Process.ProcessNode> stepNodes) {
+    private Map<String, String> resolvePreparedNames(List<Process.ProcessNode> stepNodes, List<Process> loaded) {
         List<PreparedRef> references = new ArrayList<>();
         for (Process.ProcessNode node : stepNodes) {
             Map<String, Object> data = node.getData() != null ? node.getData() : Map.of();
@@ -1137,8 +1149,12 @@ public class RecipeProcessVisualizationService {
         }
         Set<Long> processIds = new LinkedHashSet<>();
         references.forEach(reference -> processIds.add(reference.processId()));
-        Map<Long, Process> processesById = processRepository.findAllById(processIds).stream()
-                .collect(Collectors.toMap(Process::getId, process -> process, (a, b) -> a));
+        Map<Long, Process> processesById = loaded.stream()
+                .collect(Collectors.toMap(Process::getId, process -> process, (a, b) -> a, HashMap::new));
+        processIds.removeAll(processesById.keySet());
+        if (!processIds.isEmpty()) {
+            processRepository.findAllById(processIds).forEach(process -> processesById.put(process.getId(), process));
+        }
 
         Map<String, String> names = new LinkedHashMap<>();
         for (PreparedRef reference : references) {

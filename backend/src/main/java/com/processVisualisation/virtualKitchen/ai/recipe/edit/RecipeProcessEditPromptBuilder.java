@@ -25,7 +25,7 @@ import java.util.Objects;
 public class RecipeProcessEditPromptBuilder {
 
     /** Logged with every edit; bump it whenever the edit prompt wording or structure changes. */
-    public static final String PROMPT_VERSION = "3";
+    public static final String PROMPT_VERSION = "4";
 
     private final RecipeProcessGenerationPromptBuilder generationPromptBuilder;
     private final RecipeProcessEditOutputSchema outputSchema;

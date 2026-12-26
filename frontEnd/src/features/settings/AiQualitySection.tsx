@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AiApi, type AiCapability, type AiPreferences, type ModelDefinition, type QualityLevel } from '../../api'
 import SearchableSelect from '../../shared/components/SearchableSelect'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
+import { ErrorState } from '../../shared/components/page'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
 import { creditLabel, levelPriceLabel, levelsFor, QUALITY_LABELS } from '../../shared/format/modelOptions'
@@ -75,7 +76,7 @@ export default function AiQualitySection() {
     <section className="account-settings-card" id="ai-quality" aria-labelledby="ai-quality-title">
       <h2 id="ai-quality-title">AI quality</h2>
       <p className="account-settings-muted">Used for everything AI makes for you. Higher quality costs more credits.</p>
-      {choices.error && <p className="account-settings-error" role="alert">{choices.error}</p>}
+      {choices.error && <ErrorState compact title="Couldn’t load your choices" message={choices.error} onRetry={choices.reload} />}
       {!choices.data && !choices.error && <p className="account-settings-muted">Loading…</p>}
       {loaded && CAPABILITIES.map(({ capability, label, help }) => {
         const levels = levelsFor(loaded.tiers, capability)

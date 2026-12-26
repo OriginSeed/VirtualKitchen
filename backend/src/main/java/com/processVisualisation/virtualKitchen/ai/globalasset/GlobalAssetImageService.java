@@ -211,7 +211,7 @@ public class GlobalAssetImageService {
                 "requestedBy=" + requestedBy + " resourceType=" + resource.type() + " resourceId=" + resource.id());
         try {
             String prompt = promptBuilder.build(resource);
-            if (!assetStore.markGenerating(assetKey, token, prompt)) {
+            if (!assetStore.markGenerating(assetKey, token, prompt, clock.instant().plusMillis(leaseMs))) {
                 operation.completed("outcome=superseded");
                 return;
             }

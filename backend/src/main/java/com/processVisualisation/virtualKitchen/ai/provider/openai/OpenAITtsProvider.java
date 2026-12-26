@@ -18,7 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -95,7 +95,7 @@ public class OpenAITtsProvider implements TtsProvider {
                         OpenAIClient.retryAfter(ex), ex);
             }
             throw new AiCommunicationException("OpenAI speech request failed (" + status + ")", ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("OpenAI speech request timed out or could not connect", ex);
         } catch (IllegalArgumentException ex) {
             throw new AiCommunicationException("OpenAI speech endpoint configuration is invalid", ex);

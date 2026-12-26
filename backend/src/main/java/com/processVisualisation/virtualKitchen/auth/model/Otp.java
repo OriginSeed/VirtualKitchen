@@ -38,6 +38,9 @@ public class Otp {
 
     private int attempts = 0;
 
+    /** PASSWORD_RESET: hash of the token handed out when the code was verified; only its holder may set the password. */
+    private String verifiedTokenHash;
+
     /**
      * Set by OtpService when the code is created (Mongo auditing is not enabled, so {@code @CreatedDate} alone
      * would leave it null). Codes are deleted by Mongo a day after creation; they expire for use much sooner.

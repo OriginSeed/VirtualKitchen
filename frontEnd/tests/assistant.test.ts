@@ -92,6 +92,23 @@ describe('threadReducer', () => {
   })
 })
 
+describe('a chat seen again after a while', () => {
+  const thread = (...ids: string[]) =>
+    ({ scope: 'CREATE' as const, recipeId: null, updatedAt: null, messages: ids.map((id) => message(id, 'USER')) })
+  const ids = (state: ReturnType<typeof threadReducer>) => state.messages.map((m) => m.id)
+  const open = threadReducer(initialThreadState, { type: 'loaded', thread: thread('u1', 'a1') })
+
+  it('shows what another device added', () => {
+    assert.deepEqual(ids(threadReducer(open, { type: 'refreshed', thread: thread('u1', 'a1', 'u2', 'a2') })), ['u1', 'a1', 'u2', 'a2'])
+  })
+
+  it('never takes away what the user just sent or got', () => {
+    const sending = threadReducer(open, { type: 'sending', message: { clientId: 'c', text: 'hi', focus: [] } })
+    assert.equal(threadReducer(sending, { type: 'refreshed', thread: thread('u1', 'a1', 'x') }), sending)
+    assert.equal(threadReducer(open, { type: 'refreshed', thread: thread('u1') }), open)
+  })
+})
+
 describe('pendingAiEdit', () => {
   it('is taken once', () => {
     leavePendingAiEdit(5, { instruction: 'x', source: { recipeId: 1, messageId: 'm', suggestionIds: ['s1'] } })

@@ -10,9 +10,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -131,15 +133,20 @@ public class FeedbackService {
     /** Changes a report's status and/or reply. @throws NoSuchElementException when there is no such report */
     public AdminFeedback update(String id, AdminUpdate update, Long adminId) {
         Feedback feedback = find(id);
+        // Only what this admin changed: another one may be answering while this one sets the status.
+        Update changes = new Update().set("updatedAt", LocalDateTime.now());
         if (update.status() != null) {
-            feedback.setStatus(update.status());
+            changes.set("status", update.status());
         }
         if (update.adminReply() != null) {
             String reply = update.adminReply().trim();
-            feedback.setAdminReply(reply.isEmpty() ? null : reply);
+            changes.set("adminReply", reply.isEmpty() ? null : reply);
         }
-        feedback.setUpdatedAt(LocalDateTime.now());
-        Feedback saved = repository.save(feedback);
+        Feedback saved = mongo.findAndModify(Query.query(Criteria.where("_id").is(feedback.getId())), changes,
+                FindAndModifyOptions.options().returnNew(true), Feedback.class);
+        if (saved == null) {
+            throw new NoSuchElementException("Feedback " + id + " not found");
+        }
         log.info("event=feedback_triaged feedbackId={} adminId={} status={}", id, adminId, saved.getStatus());
         return AdminFeedback.of(saved);
     }
