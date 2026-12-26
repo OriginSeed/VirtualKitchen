@@ -13,9 +13,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
 
 /**
  * Generates six-digit numeric codes,
@@ -114,18 +119,33 @@ public class OtpService {
 
     /**
      * Validates the given OTP code and, if correct, marks it verified without
-     * consuming it. Used to gate the password-reset flow: the code stays
-     * usable as proof of verification until consumeVerified is later called
-     * to finalize the reset.
+     * consuming it, and hands out a token as proof. Used to gate the
+     * password-reset flow: only the holder of that token can finish it with
+     * consumeVerified, within the time a new code would be valid.
      *
      * @param email the email address the OTP was issued for
      * @param code the plaintext OTP code submitted by the caller
      * @param purpose the purpose the OTP must have been issued for
+     * @return the token for {@link #consumeVerified}
      * @throws AuthException if no active OTP is found, it is already used, has expired, has exceeded its attempt limit, or the code does not match
      */
-    public void verifyOnly(String email, String code, OtpPurpose purpose) {
+    public String verifyOnly(String email, String code, OtpPurpose purpose) {
         Otp otp = validateAndGetActiveOtp(email, code, purpose);
-        markUsed(otp, new Update().set("verified", true));
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        markUsed(otp, new Update().set("verified", true).set("verifiedTokenHash", hashOf(token))
+                .set("expiresAt", LocalDateTime.now(clock).plusMinutes(limits.getExpirationMinutes())));
+        return token;
+    }
+
+    /** The token is long and random, so a plain hash is enough to keep a copy of the database from being usable. */
+    private static String hashOf(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
@@ -136,9 +156,10 @@ public class OtpService {
      *
      * @param email the email address the OTP was issued for
      * @param purpose the purpose the OTP must have been issued for
+     * @param token the token {@link #verifyOnly} returned to whoever entered the code
      * @throws AuthException if no verified, unconsumed OTP exists for this email and purpose, or it has since expired
      */
-    public void consumeVerified(String email, OtpPurpose purpose) {
+    public void consumeVerified(String email, OtpPurpose purpose, String token) {
         Otp otp = otpRepository.findTopByEmailAndPurposeOrderByCreatedAtDesc(email, purpose)
                 .orElseThrow(() -> new AuthException("Please verify your code first", HttpStatus.BAD_REQUEST));
 
@@ -150,9 +171,9 @@ public class OtpService {
             throw new AuthException("Verification has expired. Please request a new code.", HttpStatus.BAD_REQUEST);
         }
 
-        // Only one concurrent reset may consume the verification.
+        // Only whoever entered the code, and only once.
         Query unconsumed = Query.query(Criteria.where("_id").is(otp.getId())
-                .and("verified").is(true).and("consumed").is(false));
+                .and("verified").is(true).and("consumed").is(false).and("verifiedTokenHash").is(hashOf(token)));
         if (mongoTemplate.updateFirst(unconsumed, new Update().set("consumed", true), Otp.class).getModifiedCount() == 0) {
             throw new AuthException("Please verify your code first", HttpStatus.BAD_REQUEST);
         }

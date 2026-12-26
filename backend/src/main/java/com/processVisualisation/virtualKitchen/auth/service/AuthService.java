@@ -11,14 +11,18 @@ import com.processVisualisation.virtualKitchen.auth.model.User;
 import com.processVisualisation.virtualKitchen.auth.model.UserType;
 import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.auth.security.JwtService;
+import com.processVisualisation.virtualKitchen.auth.security.SignInCutoffs;
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import com.processVisualisation.virtualKitchen.common.web.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import java.time.Instant;
+import java.util.Locale;
 
 /**
  * Coordinates the full authentication
@@ -35,7 +39,11 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+    private static final int MIN_PASSWORD_LENGTH = 8;
+
     private final UserRepository userRepository;
+    private final UserUpdates userUpdates;
+    private final SignInCutoffs signInCutoffs;
     private final SequenceGeneratorService sequenceGeneratorService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -47,6 +55,8 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
+            UserUpdates userUpdates,
+            SignInCutoffs signInCutoffs,
             SequenceGeneratorService sequenceGeneratorService,
             UserMapper userMapper,
             PasswordEncoder passwordEncoder,
@@ -58,6 +68,8 @@ public class AuthService {
     ) {
         this.adminAllowlist = adminAllowlist;
         this.userRepository = userRepository;
+        this.userUpdates = userUpdates;
+        this.signInCutoffs = signInCutoffs;
         this.sequenceGeneratorService = sequenceGeneratorService;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
@@ -82,26 +94,27 @@ public class AuthService {
             throw new AuthException("Password and confirmation do not match", HttpStatus.BAD_REQUEST);
         }
 
-        if (userRepository.existsByEmail(request.getEmail())) {
-            // An unverified local account gets a distinct code, so the client can offer to send a new code.
-            boolean unverified = userRepository.findByEmail(request.getEmail().trim().toLowerCase())
-                    .map(existing -> !existing.isEmailVerified() && existing.getAuthProvider() == AuthProvider.LOCAL)
-                    .orElse(false);
-            log.warn("event=auth_signup_rejected reason={}", unverified ? "account_unverified" : "account_exists");
-            throw new AuthException("An account with this email already exists", HttpStatus.CONFLICT,
-                    unverified ? ErrorCode.EMAIL_NOT_VERIFIED : null);
-        }
+        String email = normalize(request.getEmail());
+        userRepository.findByEmail(email).ifPresent(existing -> {
+            throw accountExists(existing);
+        });
 
         User user = new User();
         user.setName(request.getName().trim());
-        user.setEmail(request.getEmail().trim().toLowerCase());
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setEmailVerified(false);
         user.setAuthProvider(AuthProvider.LOCAL);
         user.setUserType(UserType.USER);
         user.setId(sequenceGeneratorService.generateSequence(User.SEQUENCE_NAME));
 
-        User saved = userRepository.save(user);
+        User saved;
+        try {
+            saved = userRepository.save(user);
+        } catch (DuplicateKeyException createdMeanwhile) {
+            // Pressed twice, or signing up on two devices: the first one has made the account.
+            throw accountExists(userRepository.findByEmail(email).orElseThrow(() -> createdMeanwhile));
+        }
         announceRegistration(saved);
         log.info("event=auth_signup_completed userId={} provider={}", saved.getId(), AuthProvider.LOCAL);
 
@@ -109,6 +122,18 @@ public class AuthService {
         logOtpSent(saved.getId(), OtpPurpose.EMAIL_VERIFICATION);
 
         return userMapper.toDTO(saved);
+    }
+
+    /** An unverified local account gets a distinct code, so the client can offer to send a new code. */
+    private static AuthException accountExists(User existing) {
+        boolean unverified = !existing.isEmailVerified() && existing.getAuthProvider() == AuthProvider.LOCAL;
+        log.warn("event=auth_signup_rejected reason={}", unverified ? "account_unverified" : "account_exists");
+        return new AuthException("An account with this email already exists", HttpStatus.CONFLICT,
+                unverified ? ErrorCode.EMAIL_NOT_VERIFIED : null);
+    }
+
+    private static String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -120,15 +145,20 @@ public class AuthService {
      * @throws AuthException if no account matches the email/password, or the account email has not been verified
      */
     public AuthResponseDTO login(LoginRequestDTO request) {
-        User user = userRepository.findByEmail(request.getEmail().trim().toLowerCase()).orElse(null);
+        User user = userRepository.findByEmail(normalize(request.getEmail())).orElse(null);
         if (user == null) {
             log.warn("event=auth_login_failed method=password reason=unknown_account");
             throw new AuthException("Invalid email or password", HttpStatus.UNAUTHORIZED);
         }
 
-        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            log.warn("event=auth_login_failed method=password reason={} userId={}",
-                    user.getPasswordHash() == null ? "no_password_set" : "bad_credentials", user.getId());
+        if (user.getPasswordHash() == null) {
+            log.warn("event=auth_login_failed method=password reason=no_password_set userId={}", user.getId());
+            throw new AuthException("This account has no password yet. Sign in with Google or an email code, or choose "
+                    + "“Forgot password?” to set one.", HttpStatus.UNAUTHORIZED);
+        }
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            log.warn("event=auth_login_failed method=password reason=bad_credentials userId={}", user.getId());
             throw new AuthException("Invalid email or password", HttpStatus.UNAUTHORIZED);
         }
 
@@ -147,7 +177,8 @@ public class AuthService {
      * (already email-verified) and a default kitchen is provisioned for it.
      * If an existing local account matches the email but has not yet been
      * linked to Google, it is linked to this Google identity and marked
-     * verified. Issues an access token on success.
+     * verified; a password set before anyone proved the address is theirs
+     * stops working. Issues an access token on success.
      *
      * @param request the payload containing the Google ID token to verify
      * @return the issued authentication token and user info
@@ -156,30 +187,41 @@ public class AuthService {
     public AuthResponseDTO googleAuth(GoogleAuthRequestDTO request) {
         GoogleUserInfo googleUser = googleTokenVerifierService.verify(request.getIdToken());
 
-        User user = userRepository.findByEmail(googleUser.email().trim().toLowerCase()).orElse(null);
+        String email = normalize(googleUser.email());
+        // The Google identity first: its address may have changed since.
+        User user = userRepository.findByGoogleId(googleUser.googleId())
+                .or(() -> userRepository.findByEmail(email))
+                .orElseGet(() -> registerWithGoogle(googleUser, email));
 
-        if (user == null) {
-            user = new User();
-            user.setName(googleUser.name());
-            user.setEmail(googleUser.email().trim().toLowerCase());
-            user.setEmailVerified(true);
-            user.setAuthProvider(AuthProvider.GOOGLE);
-            user.setGoogleId(googleUser.googleId());
-            user.setUserType(UserType.USER);
-            user.setId(sequenceGeneratorService.generateSequence(User.SEQUENCE_NAME));
-
-            user = userRepository.save(user);
-            announceRegistration(user);
-            log.info("event=auth_signup_completed userId={} provider={}", user.getId(), AuthProvider.GOOGLE);
-        } else if (user.getGoogleId() == null) {
+        if (user.getGoogleId() == null) {
             // Link the existing (email/password) account to this Google identity instead of duplicating it.
-            user.setGoogleId(googleUser.googleId());
-            user.setEmailVerified(true);
-            user = userRepository.save(user);
+            user = userUpdates.linkGoogle(user.getId(), googleUser.googleId(), !user.isEmailVerified());
             log.info("event=auth_google_account_linked userId={}", user.getId());
         }
 
         return buildAuthResponse(user, "google");
+    }
+
+    private User registerWithGoogle(GoogleUserInfo googleUser, String email) {
+        User user = new User();
+        user.setName(googleUser.name());
+        user.setEmail(email);
+        user.setEmailVerified(true);
+        user.setAuthProvider(AuthProvider.GOOGLE);
+        user.setGoogleId(googleUser.googleId());
+        user.setUserType(UserType.USER);
+        user.setId(sequenceGeneratorService.generateSequence(User.SEQUENCE_NAME));
+
+        User saved;
+        try {
+            saved = userRepository.save(user);
+        } catch (DuplicateKeyException createdMeanwhile) {
+            // Signing in on two devices at once: use the account the other one made.
+            return userRepository.findByEmail(email).orElseThrow(() -> createdMeanwhile);
+        }
+        announceRegistration(saved);
+        log.info("event=auth_signup_completed userId={} provider={}", saved.getId(), AuthProvider.GOOGLE);
+        return saved;
     }
 
     /**
@@ -202,7 +244,9 @@ public class AuthService {
 
     /**
      * Verifies the email-verification OTP for the given account, marks the
-     * account as email-verified, and issues an access token.
+     * account as email-verified, and issues an access token. When the request
+     * carries the password typed at sign-up, that becomes the account's: the
+     * account may have been created by someone who doesn't have the mailbox.
      *
      * @param request the payload containing the email address and OTP code to verify
      * @return the issued authentication token and user info
@@ -213,11 +257,19 @@ public class AuthService {
 
         otpService.verifyAndConsume(user.getEmail(), request.getOtp(), OtpPurpose.EMAIL_VERIFICATION);
 
-        user.setEmailVerified(true);
-        user = userRepository.save(user);
+        user = userUpdates.verifyEmail(user.getId(), user.isEmailVerified() ? null : newPasswordHash(user, request.getPassword()));
         log.info("event=auth_email_verified userId={}", user.getId());
 
         return buildAuthResponse(user, "email_verification_otp");
+    }
+
+    /** The hash to store for a password typed at sign-up, or null when it is the account's already (or none was sent). */
+    private String newPasswordHash(User user, String password) {
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            return null;
+        }
+        boolean same = user.getPasswordHash() != null && passwordEncoder.matches(password, user.getPasswordHash());
+        return same ? null : passwordEncoder.encode(password);
     }
 
     /**
@@ -229,14 +281,14 @@ public class AuthService {
      */
     public void sendLoginOtp(String email) {
         User user = getUserByEmailOrThrow(email);
-        otpService.generateAndSendOtp(email.trim().toLowerCase(), OtpPurpose.LOGIN);
+        otpService.generateAndSendOtp(user.getEmail(), OtpPurpose.LOGIN);
         logOtpSent(user.getId(), OtpPurpose.LOGIN);
     }
 
     /**
-     * Verifies a login OTP and, on success, authenticates the user (also
-     * marking the account email-verified if it was not already) and issues an
-     * access token.
+     * Verifies a login OTP and, on success, authenticates the user and issues
+     * an access token. An account whose address was never verified becomes
+     * verified, and loses its password: nobody proved whose it is.
      *
      * @param request the payload containing the email address and OTP code to verify
      * @return the issued authentication token and user info
@@ -253,8 +305,7 @@ public class AuthService {
         }
 
         if (!user.isEmailVerified()) {
-            user.setEmailVerified(true);
-            user = userRepository.save(user);
+            user = userUpdates.verifyEmailAndDropPassword(user.getId());
             log.info("event=auth_email_verified userId={}", user.getId());
         }
 
@@ -270,7 +321,7 @@ public class AuthService {
      */
     public void sendPasswordResetOtp(String email) {
         User user = getUserByEmailOrThrow(email);
-        otpService.generateAndSendOtp(email.trim().toLowerCase(), OtpPurpose.PASSWORD_RESET);
+        otpService.generateAndSendOtp(user.getEmail(), OtpPurpose.PASSWORD_RESET);
         logOtpSent(user.getId(), OtpPurpose.PASSWORD_RESET);
     }
 
@@ -279,18 +330,21 @@ public class AuthService {
      * caller is allowed to proceed to set a new password.
      *
      * @param request the payload containing the email address and OTP code to verify
+     * @return the token {@link #resetPassword} needs
      * @throws AuthException if no account exists for the given email, or the OTP is missing, expired, already used, or does not match
      */
-    public void verifyPasswordResetOtp(VerifyOtpRequestDTO request) {
+    public String verifyPasswordResetOtp(VerifyOtpRequestDTO request) {
         User user = getUserByEmailOrThrow(request.getEmail());
-        otpService.verifyOnly(user.getEmail(), request.getOtp(), OtpPurpose.PASSWORD_RESET);
+        return otpService.verifyOnly(user.getEmail(), request.getOtp(), OtpPurpose.PASSWORD_RESET);
     }
 
     /**
-     * Sets a new password for the account, requiring that a password-reset
-     * OTP for this email has already been verified via verifyPasswordResetOtp.
+     * Sets a new password for the account, requiring the token handed out when
+     * a password-reset OTP for this email was verified via
+     * verifyPasswordResetOtp. Everyone signed in to the account has to sign in
+     * again.
      *
-     * @param request the payload containing the email address, new password, and confirmation
+     * @param request the payload containing the email address, reset token, new password, and confirmation
      * @throws AuthException if the new password and confirmation do not match, no account exists for the given email, or no verified password-reset OTP is pending (or it has expired)
      */
     public void resetPassword(ResetPasswordRequestDTO request) {
@@ -300,10 +354,11 @@ public class AuthService {
 
         User user = getUserByEmailOrThrow(request.getEmail());
 
-        otpService.consumeVerified(user.getEmail(), OtpPurpose.PASSWORD_RESET);
+        otpService.consumeVerified(user.getEmail(), OtpPurpose.PASSWORD_RESET, request.getResetToken());
 
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        userRepository.save(user);
+        Instant now = Instant.now();
+        userUpdates.resetPassword(user.getId(), passwordEncoder.encode(request.getNewPassword()), now);
+        signInCutoffs.endBefore(user.getId(), now);
         log.info("event=auth_password_reset_completed userId={}", user.getId());
     }
 
@@ -329,7 +384,7 @@ public class AuthService {
      * @throws AuthException if no account exists for the given email
      */
     private User getUserByEmailOrThrow(String email) {
-        return userRepository.findByEmail(email.trim().toLowerCase())
+        return userRepository.findByEmail(normalize(email))
                 .orElseThrow(() -> new AuthException("No account found with this email", HttpStatus.NOT_FOUND));
     }
 
@@ -358,8 +413,7 @@ public class AuthService {
      */
     private AuthResponseDTO buildAuthResponse(User user, String method) {
         if (user.isEmailVerified() && user.getUserType() != UserType.ADMIN && adminAllowlist.contains(user.getEmail())) {
-            user.setUserType(UserType.ADMIN);
-            user = userRepository.save(user);
+            user = userUpdates.changeType(user.getId(), UserType.ADMIN);
             log.info("event=user_promoted_to_admin userId={} reason=vk.admin.emails", user.getId());
         }
         String token = jwtService.generateToken(user.getId(), user.getEmail(), user.getUserType());

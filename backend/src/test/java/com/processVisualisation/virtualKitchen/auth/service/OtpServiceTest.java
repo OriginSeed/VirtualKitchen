@@ -113,6 +113,36 @@ class OtpServiceTest {
     }
 
     @Test
+    void onlyWhoeverEnteredTheResetCodeCanFinishTheReset() {
+        when(repository.findTopByEmailAndPurposeOrderByCreatedAtDesc(EMAIL, OtpPurpose.PASSWORD_RESET)).thenReturn(Optional.of(openOtp()));
+        when(mongoTemplate.findAndModify(any(Query.class), any(UpdateDefinition.class), any(FindAndModifyOptions.class), eq(Otp.class)))
+                .thenReturn(openOtp());
+        when(encoder.matches("123456", "hash")).thenReturn(true);
+        when(mongoTemplate.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(Otp.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null));
+
+        String token = service.verifyOnly(EMAIL, "123456", OtpPurpose.PASSWORD_RESET);
+
+        ArgumentCaptor<UpdateDefinition> update = ArgumentCaptor.forClass(UpdateDefinition.class);
+        verify(mongoTemplate).updateFirst(any(Query.class), update.capture(), eq(Otp.class));
+        Object stored = ((org.bson.Document) update.getValue().getUpdateObject().get("$set")).get("verifiedTokenHash");
+        assertThat(token).hasSizeGreaterThan(40);
+        assertThat(stored).isNotNull().isNotEqualTo(token);
+
+        Otp verified = openOtp();
+        verified.setVerified(true);
+        when(repository.findTopByEmailAndPurposeOrderByCreatedAtDesc(EMAIL, OtpPurpose.PASSWORD_RESET)).thenReturn(Optional.of(verified));
+        service.consumeVerified(EMAIL, OtpPurpose.PASSWORD_RESET, token);
+        ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate, org.mockito.Mockito.times(2)).updateFirst(query.capture(), any(UpdateDefinition.class), eq(Otp.class));
+        assertThat(query.getValue().getQueryObject()).containsEntry("verifiedTokenHash", stored);
+
+        when(mongoTemplate.updateFirst(any(Query.class), any(UpdateDefinition.class), eq(Otp.class)))
+                .thenReturn(UpdateResult.acknowledged(0, 0L, null));
+        assertThatThrownBy(() -> service.consumeVerified(EMAIL, OtpPurpose.PASSWORD_RESET, "guess")).isInstanceOf(AuthException.class);
+    }
+
+    @Test
     void correctCodeIsConsumed() {
         when(repository.findTopByEmailAndPurposeOrderByCreatedAtDesc(EMAIL, OtpPurpose.LOGIN)).thenReturn(Optional.of(openOtp()));
         when(mongoTemplate.findAndModify(any(Query.class), any(UpdateDefinition.class), any(FindAndModifyOptions.class), eq(Otp.class)))

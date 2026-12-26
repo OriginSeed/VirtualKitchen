@@ -162,14 +162,19 @@ public class AuthController {
      * proceed to set a new password.
      *
      * @param request the payload containing the email address and OTP code to verify
-     * @return a 200 OK response acknowledging that the code was verified
+     * @return a 200 OK response with the token that allows setting the new password, once
      * @throws AuthException if the OTP is missing, expired, already used, or does not match
      */
     @PostMapping("/password/verify-otp")
-    public ResponseEntity<ApiResponse<Void>> verifyPasswordResetOtp(@Valid @RequestBody VerifyOtpRequestDTO request) {
-        authService.verifyPasswordResetOtp(request);
+    public ResponseEntity<ApiResponse<PasswordResetPermit>> verifyPasswordResetOtp(@Valid @RequestBody VerifyOtpRequestDTO request) {
+        String resetToken = authService.verifyPasswordResetOtp(request);
 
-        return ResponseEntity.ok(buildResponse(true, "Code verified. You can now set a new password.", null));
+        return ResponseEntity.ok(buildResponse(true, "Code verified. You can now set a new password.",
+                new PasswordResetPermit(resetToken)));
+    }
+
+    /** @param resetToken to send back with the new password */
+    public record PasswordResetPermit(String resetToken) {
     }
 
     /**

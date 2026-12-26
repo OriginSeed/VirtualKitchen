@@ -33,6 +33,7 @@ class UserServiceTest {
 
         UserService service = new UserService(
                 userRepository,
+                mock(UserUpdates.class),
                 sequenceGeneratorService,
                 userMapper,
                 passwordEncoder
@@ -66,6 +67,7 @@ class UserServiceTest {
 
         UserService service = new UserService(
                 userRepository,
+                mock(UserUpdates.class),
                 sequenceGeneratorService,
                 userMapper,
                 passwordEncoder

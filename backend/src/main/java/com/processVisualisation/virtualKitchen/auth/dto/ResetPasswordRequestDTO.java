@@ -17,6 +17,11 @@ public class ResetPasswordRequestDTO {
     @NotBlank(message = "Email is required")
     private String email;
 
+    /** Handed out when the reset code was verified. */
+    @NotBlank(message = "Please verify your reset code first")
+    private String resetToken;
+
+    @NotBlank(message = "Please enter a new password")
     @Size(min = 8, message = "Password must be at least 8 characters")
     private String newPassword;
 
