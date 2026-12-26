@@ -7,6 +7,7 @@ import {
   type CreditPurchase,
 } from '../../api'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
+import { ErrorState } from '../../shared/components/page'
 import { PURCHASE_STATUS_LABELS } from '../../shared/credits/creditLabels'
 import { creditsChanged } from '../../shared/credits/creditSignal'
 import { errorMessage } from '../../shared/errors'
@@ -65,15 +66,15 @@ export default function CreditsSection() {
 
   const buy = async (pack: CreditPackOption) => {
     setBuying(pack.id)
-    let purchaseId: string | null = null
+    let paidPurchaseId: string | null = null
     try {
       const order = await BillingApi.createOrder(pack.id)
-      purchaseId = order.purchaseId
       const result = await openRazorpayCheckout(order)
       if (result.kind === 'dismissed') {
         purchases.reload()
         return
       }
+      paidPurchaseId = order.purchaseId
       const verified = await BillingApi.verify(order.purchaseId, result.success)
       if (verified.purchase.status === 'CREDITED') {
         notifySuccess(`${verified.purchase.credits} credits added`)
@@ -82,12 +83,12 @@ export default function CreditsSection() {
         await waitForCredit(order.purchaseId)
       }
     } catch (error) {
-      if (purchaseId) {
+      if (paidPurchaseId) {
         // Paid but not verified here: the server will still credit a captured payment by itself.
         notifyError(errorMessage(error, 'We could not confirm the payment yet'))
-        void waitForCredit(purchaseId)
+        void waitForCredit(paidPurchaseId)
       } else {
-        notifyError(errorMessage(error, 'Could not start the payment'))
+        notifyError(errorMessage(error, 'Could not start the payment. Nothing was charged.'))
       }
     } finally {
       setBuying(null)
@@ -103,7 +104,12 @@ export default function CreditsSection() {
           ? (
             <strong className={balance !== undefined && balance < 0 ? 'is-negative' : undefined}>⚡ {balance}</strong>
           )
-          : <span className="buy-credits-muted">{credits.error ?? 'Loading…'}</span>}
+          : credits.error ? (
+            <>
+              <span className="buy-credits-muted">{credits.error}</span>
+              <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" onClick={credits.reload}>Try again</button>
+            </>
+          ) : <span className="buy-credits-muted">Loading…</span>}
         {credits.data && credits.data.reservedBalance > 0 && (
           <span className="buy-credits-muted">{credits.data.reservedBalance} held by running requests</span>
         )}
@@ -117,7 +123,7 @@ export default function CreditsSection() {
       </div>
 
       <h3>Buy credits</h3>
-      {packs.error && <p className="buy-credits-error" role="alert">{packs.error}</p>}
+      {packs.error && <ErrorState compact title="Couldn’t load the credit packs" message={packs.error} onRetry={packs.reload} />}
       {!packs.data && !packs.error && <p className="buy-credits-muted">Loading…</p>}
       {packs.data && !packs.data.enabled && (
         <p className="buy-credits-muted">Buying credits isn't available right now.</p>
@@ -148,13 +154,13 @@ export default function CreditsSection() {
       )}
       {pending && <p className="buy-credits-muted" role="status">Confirming your payment…</p>}
 
-      <PurchaseList purchases={purchases.data} error={purchases.error} />
+      <PurchaseList purchases={purchases.data} error={purchases.error} onRetry={purchases.reload} />
     </section>
   )
 }
 
-function PurchaseList({ purchases, error }: { purchases: CreditPurchase[] | null; error: string | null }) {
-  if (error) return <p className="buy-credits-error" role="alert">Your purchases couldn’t be loaded. {error}</p>
+function PurchaseList({ purchases, error, onRetry }: { purchases: CreditPurchase[] | null; error: string | null; onRetry: () => void }) {
+  if (error) return <ErrorState compact title="Couldn’t load your purchases" message={error} onRetry={onRetry} />
   if (!purchases) return null
   const shown = purchases.filter(p => p.status !== 'EXPIRED' || p.creditedAt)
   if (shown.length === 0) return null

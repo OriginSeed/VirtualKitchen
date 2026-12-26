@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { formatRupees } from '../../../api'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
@@ -135,6 +135,8 @@ function UserCredits({ details: { user, credits }, onChanged }: { details: Admin
   const { notifySuccess, notifyError } = useNotifications()
   const confirm = useConfirm()
   const amount = parseCreditAmount(text)
+  /** The change that failed last. Trying it again must not give the credits twice if only the answer got lost. */
+  const unanswered = useRef<{ signed: number; requestId: string } | null>(null)
   const name = user.name || user.email
 
   const change = async (signed: number) => {
@@ -144,8 +146,11 @@ function UserCredits({ details: { user, credits }, onChanged }: { details: Admin
       confirmLabel: 'Take credits',
     }))) return
     setBusy(true)
+    const request = unanswered.current?.signed === signed ? unanswered.current : { signed, requestId: crypto.randomUUID() }
+    unanswered.current = request
     try {
-      const { availableBalance } = await AdminUsersApi.changeCredits(user.id, signed)
+      const { availableBalance } = await AdminUsersApi.changeCredits(user.id, signed, request.requestId)
+      unanswered.current = null
       notifySuccess(`${signed > 0 ? `Gave ${name} ${signed}` : `Took ${-signed}`} credits. New balance: ${availableBalance}.`)
       setText('')
       onChanged()

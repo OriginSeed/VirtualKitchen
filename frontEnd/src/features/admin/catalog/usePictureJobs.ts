@@ -25,6 +25,11 @@ export function usePictureJobs(kind: CatalogKind, onReady: (id: number, imageUrl
     if (jobs.making.length === 0) return undefined
     let active = true
     const timer = setTimeout(async () => {
+      // Nobody is looking at a tab in the background; the next look is planned all the same.
+      if (document.visibilityState === 'hidden') {
+        setJobs((current) => ({ ...current }))
+        return
+      }
       const looks = await Promise.allSettled(jobs.making.slice(0, LOOK_AT).map((id) => AdminCatalogApi.picture(kind, id)))
       if (!active) return
       const pictures = looks.flatMap((look) => (look.status === 'fulfilled' ? [look.value] : []))

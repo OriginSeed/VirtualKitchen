@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { AiAnalyticsApi } from './api/aiAnalyticsApi'
+import { LoadState } from './components/common'
 import FilterBar from './components/FilterBar'
 import RequestDrawer from './components/RequestDrawer'
 import RequestSummary from './components/RequestSummary'
@@ -36,8 +37,7 @@ export default function AiAnalyticsPage() {
   return (
     <div className="aia-root">
       <PageHeader title="AI requests" subtitle="Every AI request, with what it used, what it cost and how it ended." />
-      {!options.data && !options.error && <div className="aia-loading">Loading…</div>}
-      {options.error && <div className="aia-alert aia-alert--bad" role="alert">{options.error}</div>}
+      {!options.data && <LoadState loading={options.loading} error={options.error} onRetry={options.reload} />}
       {options.data && (
         <>
           <FilterBar filters={filters} options={options.data.values} users={options.data.users ?? []}

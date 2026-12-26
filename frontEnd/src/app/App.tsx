@@ -1,22 +1,11 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import AiAnalyticsPage from '../features/admin/ai-analytics/AiAnalyticsPage'
-import AiEvaluationPage from '../features/admin/ai-evaluation/AiEvaluationPage'
-import CatalogPage from '../features/admin/catalog/CatalogPage'
-import FeedbackInboxPage from '../features/admin/feedback/FeedbackInboxPage'
-import ConfigLayout from '../features/admin/config/ConfigLayout'
-import ConfigSectionPage from '../features/admin/config/ConfigSectionPage'
-import AddModelPage from '../features/admin/config/models/AddModelPage'
-import AdminLayout from '../features/admin/layout/AdminLayout'
 import { ADMIN_SECTIONS } from '../features/admin/layout/adminSections'
-import UsersPage from '../features/admin/users/UsersPage'
 import Auth from '../features/auth/Auth'
-import CreateRecipePage from '../features/create-recipe/CreateRecipePage'
 import KitchenLayout from '../features/kitchen/layout/KitchenLayout'
 import PantryPage from '../features/kitchen/pantry/PantryPage'
 import type { PantryKind } from '../features/kitchen/pantry/pantryModel'
 import { PANTRY_EQUIPMENT_PATH, PANTRY_PATH } from '../features/kitchen/pantry/pantryPaths'
-import PublicRecipePage from '../features/public-recipe/PublicRecipePage'
 import { AiNavStatus } from '../features/recipe-tool'
 import AccountPage from '../features/settings/AccountPage'
 import DialogFocusManager from '../shared/a11y/DialogFocusManager'
@@ -24,6 +13,8 @@ import RouteTitle from '../shared/a11y/RouteTitle'
 import { accountPath } from '../shared/navigation/accountPaths'
 import PageViewTracker from '../shared/analytics/PageViewTracker'
 import IngredientCatalogGate from '../shared/catalog/IngredientCatalogGate'
+import ErrorBoundary from '../shared/components/ErrorBoundary'
+import PageLoading from '../shared/components/page/PageLoading'
 import type { Kitchen } from '../types/kitchen'
 import type { User } from '../types/User'
 import AppSplash from './AppSplash'
@@ -31,9 +22,23 @@ import NotFoundPage from './NotFoundPage'
 import HomeRoute from './routes/HomeRoute'
 import KitchenHomeRoute from './routes/KitchenHomeRoute'
 import { DiscoverRedirect, LegacyProcessRedirect, RecipesRoute, RecipeToolRoute } from './routes/RecipeRoutes'
+import { loadRecipeToolPage } from './routes/recipeToolPage'
 import { authPathFor, RETURN_PARAM, returnPathOr } from './session/returnPath'
 import { SignedInContext, useSignedIn, type SignedInSession } from './session/signedIn'
 import { useAppSession } from './session/useAppSession'
+
+// Downloaded when first opened, so the pages most people start with load quicker.
+const CreateRecipePage = lazy(() => import('../features/create-recipe/CreateRecipePage'))
+const PublicRecipePage = lazy(() => import('../features/public-recipe/PublicRecipePage'))
+const AdminLayout = lazy(() => import('../features/admin/layout/AdminLayout'))
+const AiAnalyticsPage = lazy(() => import('../features/admin/ai-analytics/AiAnalyticsPage'))
+const AiEvaluationPage = lazy(() => import('../features/admin/ai-evaluation/AiEvaluationPage'))
+const UsersPage = lazy(() => import('../features/admin/users/UsersPage'))
+const CatalogPage = lazy(() => import('../features/admin/catalog/CatalogPage'))
+const FeedbackInboxPage = lazy(() => import('../features/admin/feedback/FeedbackInboxPage'))
+const ConfigLayout = lazy(() => import('../features/admin/config/ConfigLayout'))
+const ConfigSectionPage = lazy(() => import('../features/admin/config/ConfigSectionPage'))
+const AddModelPage = lazy(() => import('../features/admin/config/models/AddModelPage'))
 
 /**
  * The kitchen area: only for a signed-in user, inside the kitchen layout. A signed-out visitor goes to sign-in and
@@ -41,6 +46,13 @@ import { useAppSession } from './session/useAppSession'
  */
 function SignedInArea({ session, onLogout }: { session: SignedInSession | null; onLogout: () => void }) {
   const location = useLocation()
+  // Most visits open a recipe: its page is fetched once the first one has settled.
+  const signedIn = session !== null
+  useEffect(() => {
+    if (!signedIn) return undefined
+    const timer = setTimeout(() => { loadRecipeToolPage().catch(() => undefined) }, 3000)
+    return () => clearTimeout(timer)
+  }, [signedIn])
   if (!session) return <Navigate to={authPathFor(location.pathname + location.search + location.hash)} replace />
   return (
     <SignedInContext.Provider value={session}>
@@ -131,7 +143,11 @@ function App() {
         <Route path="/" element={<HomeRoute signedIn={session != null} onLoginSuccess={login} />} />
         <Route path="/auth" element={<AuthRoute signedIn={session != null} notice={notice} onLoginSuccess={login} />} />
         {/* A shared public recipe: open to everyone, signed in or not. */}
-        <Route path="/r/:token" element={<PublicRecipePage signedIn={session != null} />} />
+        <Route path="/r/:token" element={(
+          <ErrorBoundary>
+            <Suspense fallback={<PageLoading />}><PublicRecipePage signedIn={session != null} /></Suspense>
+          </ErrorBoundary>
+        )} />
 
         <Route path="/kitchen" element={<SignedInArea session={session} onLogout={logout} />}>
           <Route index element={<KitchenHomeRoute />} />

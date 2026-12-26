@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import SearchableSelect from '../../../../shared/components/SearchableSelect'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
-import { PageHeader } from '../../../../shared/components/page'
+import { ErrorState, PageHeader } from '../../../../shared/components/page'
 import { errorMessage } from '../../../../shared/errors'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import { AdminModelApi, type ModelCapability, type ProviderModelListing } from '../api/adminConfigApi'
@@ -49,6 +49,8 @@ export default function AddModelPage() {
   const [nameTouched, setNameTouched] = useState(false)
   const [listing, setListing] = useState<ProviderModelListing | null>(null)
   const [loadingModels, setLoadingModels] = useState(false)
+  /** Counts the lists asked for: one that arrives after another provider was chosen is not shown. */
+  const listingRequest = useRef(0)
   const [typing, setTyping] = useState(editing)
   const [saving, setSaving] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -69,22 +71,31 @@ export default function AddModelPage() {
     return next
   })
 
+  const forgetListing = () => {
+    listingRequest.current += 1
+    setListing(null)
+    setLoadingModels(false)
+  }
+
   const loadModels = async () => {
     if (!form?.providerBean || !form.capability) return
+    const asked = ++listingRequest.current
     setLoadingModels(true)
     try {
       const result = await AdminModelApi.providerModels(form.providerBean, form.capability)
+      if (asked !== listingRequest.current) return
       setListing(result)
       setTyping(result.models.length === 0)
     } catch (error) {
+      if (asked !== listingRequest.current) return
       setListing({ models: [], supported: true, error: errorMessage(error, 'Could not load the provider’s models') })
       setTyping(true)
     } finally {
-      setLoadingModels(false)
+      if (asked === listingRequest.current) setLoadingModels(false)
     }
   }
 
-  if (page.error) return <div className="aia-root"><div className="aia-alert aia-alert--bad" role="alert">{page.error}</div></div>
+  if (page.error) return <div className="aia-root"><ErrorState message={page.error} onRetry={page.reload} /></div>
   if (data?.notFound) {
     return (
       <div className="aia-root">
@@ -149,7 +160,7 @@ export default function AddModelPage() {
               <label className="acf-label" htmlFor="am-capability">What it does</label>
               <select id="am-capability" value={form.capability} disabled={editing}
                 onChange={(event) => {
-                  setListing(null)
+                  forgetListing()
                   update({ capability: event.target.value as ModelCapability, providerBean: '', fallbackModelKey: '' })
                 }}>
                 <option value="" disabled>Choose…</option>
@@ -162,7 +173,7 @@ export default function AddModelPage() {
               <label className="acf-label" htmlFor="am-provider">Provider</label>
               <select id="am-provider" value={form.providerBean} disabled={editing || !form.capability}
                 onChange={(event) => {
-                  setListing(null)
+                  forgetListing()
                   setTyping(false)
                   update({ providerBean: event.target.value })
                 }}>

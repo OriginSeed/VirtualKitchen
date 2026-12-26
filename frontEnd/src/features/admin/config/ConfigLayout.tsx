@@ -20,7 +20,11 @@ export default function ConfigLayout() {
     <div className="cfl-root">
       <nav ref={tabsRef} className="cfl-nav" aria-label="Config sections">
         <div className="cfl-title">Config</div>
-        {sections.error && <div className="cfl-note" role="alert">{sections.error}</div>}
+        {sections.error && (
+          <div className="cfl-note" role="alert">
+            {sections.error} <button type="button" className="aia-link" onClick={sections.reload}>Try again</button>
+          </div>
+        )}
         {!sections.data && !sections.error && <div className="cfl-note">Loading…</div>}
         {sections.data?.map((section) => (
           <div key={section.id} className="cfl-item">

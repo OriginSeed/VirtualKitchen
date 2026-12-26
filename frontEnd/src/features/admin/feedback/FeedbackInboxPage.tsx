@@ -163,12 +163,17 @@ function FeedbackDetailLoaded({ report, onClose, onSaved, onError }: {
   const [reply, setReply] = useState(report.adminReply ?? '')
   const [saving, setSaving] = useState(false)
   const screenshotUrl = useScreenshotUrl(report.hasScreenshot ? report.id : null)
-  const dirty = status !== report.status || reply.trim() !== (report.adminReply ?? '')
+  // Only what was changed here: another admin may be answering while this one sets the status.
+  const changes = {
+    ...(status !== report.status ? { status } : {}),
+    ...(reply.trim() !== (report.adminReply ?? '') ? { adminReply: reply } : {}),
+  }
+  const dirty = Object.keys(changes).length > 0
 
   const save = async () => {
     setSaving(true)
     try {
-      onSaved(await FeedbackApi.update(report.id, { status, adminReply: reply }))
+      onSaved(await FeedbackApi.update(report.id, changes))
     } catch (error) {
       onError(error)
     } finally {

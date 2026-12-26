@@ -1,13 +1,10 @@
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import {
-  isRecipeToolView,
-  RecipeToolPage,
-  recipeToolPath,
-} from '../../features/recipe-tool'
+import { isRecipeToolView, recipeToolPath } from '../../features/recipe-tool'
 import RecipesPage from '../../features/recipes/RecipesPage'
 import { RECIPES_PATH, recipesPath, recipesReturn } from '../../features/recipes/recipesMemory'
 import { CREATE_RECIPE_PATH } from '../../features/create-recipe/createRecipePath'
 import { useSignedIn } from '../session/signedIn'
+import { RecipeToolPage } from './recipeToolPage'
 
 const toRecipes = <Navigate to={RECIPES_PATH} replace />
 

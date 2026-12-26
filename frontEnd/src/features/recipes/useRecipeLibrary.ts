@@ -1,5 +1,7 @@
 import { RecipeApi, type Recipe } from '../../api'
-import { forgetRecipeLocalState, type RecipeDetailsDraft } from '../recipe-tool'
+import { changedDetails } from '@vk/core/recipe/model/changedDetails'
+import { deletingRecipe } from '@vk/core/recipe/model/deletingRecipe'
+import { forgetRecipeLocalState, useJobTracker, type RecipeDetailsDraft } from '../recipe-tool'
 import { useConfirm } from '../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import { useShare } from '../../shared/components/share/shareContext'
@@ -17,6 +19,7 @@ export function useRecipeLibrary(userId: number) {
   const { notifySuccess, notifyError } = useNotifications()
   const confirm = useConfirm()
   const { shareRecipe } = useShare()
+  const jobTracker = useJobTracker()
 
   const mine = useApiData(`mine-${userId}`, async () => (await RecipeApi.getRecipesByUserId(userId)) ?? [])
   const others = useApiData(`public-${userId}`, async () => (await RecipeApi.getGlobalRecipes(userId)) ?? [])
@@ -35,9 +38,10 @@ export function useRecipeLibrary(userId: number) {
     })
     if (!confirmed) return
     try {
-      await RecipeApi.deleteRecipe(recipe.id)
+      await deletingRecipe(RecipeApi.deleteRecipe(recipe.id))
       // Unsaved Recipe Tool changes left on this device for a deleted recipe can never be recovered.
       forgetRecipeLocalState(recipe.id)
+      jobTracker.forgetRecipe(recipe.id)
       mine.mutate((recipes) => recipes.filter((item) => item.id !== recipe.id))
       notifySuccess('Recipe deleted.')
     } catch (error) {
@@ -47,7 +51,8 @@ export function useRecipeLibrary(userId: number) {
 
   /** Saves a recipe's name and description; throws on failure so the edit dialog can show the error. */
   const saveDetails = async (recipe: Recipe, details: RecipeDetailsDraft) => {
-    replaceRecipe(await RecipeApi.updateRecipe(recipe.id, details))
+    const changes = changedDetails(recipe, details)
+    if (Object.keys(changes).length > 0) replaceRecipe(await RecipeApi.updateRecipe(recipe.id, changes))
     notifySuccess('Recipe details saved.')
   }
 
@@ -78,6 +83,9 @@ export function useRecipeLibrary(userId: number) {
   const addToMyRecipes = async (recipe: Recipe): Promise<number | null> => {
     try {
       const copy = await RecipeApi.copyRecipe(recipe.id)
+      // Listed at once, so its card says "Open" before the list is read again.
+      mine.mutate((recipes) => (recipes.some((item) => item.id === copy.id)
+        ? recipes : [...recipes, { ...copy, copiedFromRecipeId: recipe.id, thumbnailUrl: copy.thumbnailUrl ?? recipe.thumbnailUrl }]))
       mine.reload()
       notifySuccess('Added to your recipes.')
       return copy.id
