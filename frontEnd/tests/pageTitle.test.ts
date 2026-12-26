@@ -17,6 +17,7 @@ describe('pageTitleFor', () => {
     assert.equal(pageTitleFor('/kitchen/admin/ai-analytics/requests'), 'AI analytics · Admin · Virtual Kitchen')
     assert.equal(pageTitleFor('/kitchen/admin/users'), 'Users · Admin · Virtual Kitchen')
     assert.equal(pageTitleFor('/kitchen/admin/catalog'), 'Catalog · Admin · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/admin/starter-recipes'), 'Starter recipes · Admin · Virtual Kitchen')
   })
 
   it('leaves the Recipe Tool to set its own title from the recipe name', () => {

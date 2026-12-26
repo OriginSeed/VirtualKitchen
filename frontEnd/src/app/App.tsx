@@ -35,6 +35,7 @@ const AiAnalyticsPage = lazy(() => import('../features/admin/ai-analytics/AiAnal
 const AiEvaluationPage = lazy(() => import('../features/admin/ai-evaluation/AiEvaluationPage'))
 const UsersPage = lazy(() => import('../features/admin/users/UsersPage'))
 const CatalogPage = lazy(() => import('../features/admin/catalog/CatalogPage'))
+const StarterRecipesPage = lazy(() => import('../features/admin/starter-recipes/StarterRecipesPage'))
 const FeedbackInboxPage = lazy(() => import('../features/admin/feedback/FeedbackInboxPage'))
 const ConfigLayout = lazy(() => import('../features/admin/config/ConfigLayout'))
 const ConfigSectionPage = lazy(() => import('../features/admin/config/ConfigSectionPage'))
@@ -177,6 +178,7 @@ function App() {
             <Route path="ai-evaluation/:tab?" element={<AiEvaluationPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="catalog" element={<CatalogPage />} />
+            <Route path="starter-recipes" element={<StarterRecipesPage />} />
             <Route path="feedback" element={<FeedbackInboxPage />} />
             {/* Runtime config: a side nav of every section around the selected one. */}
             <Route path="config" element={<ConfigLayout />}>

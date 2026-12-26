@@ -618,7 +618,7 @@ class RecipeAiWorkflowServiceTest {
 
     @Test
     void findOpenRecipeIds_listsTheUsersOpenRuns_newestFirst() {
-        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER))
+        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullAndBulkRunIdIsNullOrderByCreatedAtDesc(USER))
                 .thenReturn(List.of(openRunOf(12L), openRunOf(4L)));
         doReturn(List.of(recipe(4L), recipe(12L))).when(recipeRepository).findAllById(any());
 
@@ -628,7 +628,7 @@ class RecipeAiWorkflowServiceTest {
     @Test
     void findOpenRecipeIds_leavesOutAndClosesTheRunsOfRecipesThatAreGone() {
         stored = openRunOf(4L);
-        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER)).thenReturn(List.of(openRunOf(12L), stored));
+        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullAndBulkRunIdIsNullOrderByCreatedAtDesc(USER)).thenReturn(List.of(openRunOf(12L), stored));
         doReturn(List.of(recipe(12L))).when(recipeRepository).findAllById(any());
         when(workflowRepository.findByRecipeIdInAndActiveKeyNotNull(List.of(4L))).thenReturn(List.of(stored));
 

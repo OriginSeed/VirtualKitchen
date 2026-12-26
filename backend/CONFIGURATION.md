@@ -172,15 +172,29 @@ your AI providers' rate limits: more threads means more simultaneous provider ca
 | `VISUALIZATION_THREADS` | 8 | Images drawn at once |
 | `VISUALIZATION_ORCHESTRATOR_THREADS` | 6 | Whole visualization / storyboard jobs running at once |
 | `GENERATION_ORCHESTRATOR_THREADS` | 4 | Recipe generation jobs running at once |
-| `AI_TEXT_THREADS` | 4 | Text AI calls at once |
+| `AI_TEXT_THREADS` | 16 | Text AI calls at once |
 | `STEP_FIX_THREADS` | 2 | Step-image fixes at once (their own pool, so they never wait behind whole-recipe jobs) |
-| `NARRATION_THREADS` | 4 | Narration audio generated at once |
+| `NARRATION_THREADS` | 12 | Narration audio generated at once |
 | `AI_JOBS_MAX_ACTIVE_PER_USER` | 10 | AI jobs one user may have queued or running |
 | `AI_JOBS_MAX_QUEUED` | 60 | AI jobs waiting system-wide; beyond it new jobs get 429 `AI_BUSY` |
 
-These live in `config/jobs.properties`. A job still queued after `app.jobs.queued-stale-after-ms` (60 min), or a running job not updated for
+These live in `config/jobs.properties`. A job still queued after `app.jobs.queued-stale-after-ms` (3 hours), or a running job not updated for
 `app.jobs.stale-after-ms` (15 min), is marked failed. A failed job never starts or writes again, so no AI work is
 paid for twice.
+
+## Starter recipes
+
+Admin → Starter recipes makes many public recipes in one run (`docs/design/STARTER_RECIPES_PLAN.md`). A run only starts
+when others can hear the voice it makes: set `NARRATION_STORAGE=supabase`, unless the server has a public address.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `STARTER_RECIPES_ENABLED` | true | Off: no run can be started, and none is moved on |
+| `STARTER_RECIPES_AT_ONCE` | 100 | Recipes of a run in progress at once. Lower it when users should not wait behind a run |
+| `STARTER_RECIPES_MAX_PER_RUN` | 100 | Recipes one run may make |
+| `STARTER_RECIPES_WRITING_THREADS` | 4 | Recipe texts written at once. Each also holds one of the `AI_TEXT_THREADS` |
+
+The jobs of a run are not limited by `AI_JOBS_MAX_ACTIVE_PER_USER` and `AI_JOBS_MAX_QUEUED`, and don't count towards them.
 
 ## Database connections
 

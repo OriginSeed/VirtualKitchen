@@ -1,0 +1,1019 @@
+[
+  {
+    "name": "a preparation, cooking steps and a check that repeats the step before it",
+    "result": {
+      "mainProcess": {
+        "ref": null,
+        "name": "Chicken Curry",
+        "steps": [
+          {
+            "nodeType": "STEP",
+            "stepId": "s1",
+            "action": "heat",
+            "title": "Heat the oil",
+            "actionOn": {
+              "ingredients": [
+                {
+                  "ingredientId": "12",
+                  "quantity": 2,
+                  "unit": "tbsp"
+                }
+              ],
+              "processes": [],
+              "steps": []
+            },
+            "flameLevel": "medium",
+            "duration": "2 minutes",
+            "actionDescription": "Heat the @[oil](ingredient:12) in a pan.",
+            "expectedOutput": "Hot oil",
+            "summary": "Warm the oil first."
+          },
+          {
+            "nodeType": "CONDITION",
+            "title": "Is the oil hot?",
+            "expectedResult": "success",
+            "actionDescription": "Drop in a cumin seed; it should sizzle in the @[hot oil](step:s1).",
+            "expectedOutput": "Sizzling"
+          },
+          {
+            "nodeType": "STEP",
+            "stepId": "s2",
+            "action": "saute",
+            "title": "Cook the chicken",
+            "actionOn": {
+              "ingredients": [],
+              "processes": [
+                "marinated_chicken"
+              ],
+              "steps": [
+                "s1"
+              ]
+            },
+            "flameLevel": "medium-high",
+            "duration": "10 minutes",
+            "repeatInterval": "2 minutes",
+            "actionDescription": "Add the @[marinated chicken](prepared:marinated_chicken) to the @[hot oil](step:s1).",
+            "expectedOutput": "Browned chicken",
+            "summary": "Brown the chicken."
+          }
+        ]
+      },
+      "subprocesses": [
+        {
+          "ref": "marinated_chicken",
+          "name": "Marinated Chicken",
+          "steps": [
+            {
+              "nodeType": "STEP",
+              "stepId": "p1",
+              "action": "cut",
+              "title": "Cut the chicken",
+              "actionOn": {
+                "ingredients": [
+                  {
+                    "ingredientId": "7",
+                    "quantity": 500,
+                    "unit": "g",
+                    "preparationStyle": "thin-slice"
+                  }
+                ],
+                "processes": [],
+                "steps": []
+              },
+              "actionDescription": "Cut the @[chicken](ingredient:7).",
+              "expectedOutput": "Chicken cubes",
+              "summary": "Cut it."
+            },
+            {
+              "nodeType": "STEP",
+              "stepId": "p2",
+              "action": "marinate",
+              "title": "Marinate the chicken",
+              "actionOn": {
+                "ingredients": [
+                  {
+                    "ingredientId": "9",
+                    "quantity": 0.5,
+                    "unit": "cup"
+                  }
+                ],
+                "processes": [],
+                "steps": [
+                  "p1",
+                  "p1"
+                ]
+              },
+              "duration": "1.5 hours",
+              "actionDescription": "Coat the @[chicken cubes](step:p1).",
+              "expectedOutput": "Coated chicken",
+              "summary": "Leave it to rest."
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "processes": [
+        {
+          "id": -1,
+          "type": "MAIN",
+          "name": "Chicken Curry",
+          "nodes": [
+            {
+              "id": "main1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Heat the oil",
+                "step": {
+                  "action": "heat",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [
+                      {
+                        "ingredientId": "12",
+                        "quantity": 2,
+                        "unit": "tbsp",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      }
+                    ],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Heat the @[oil](ingredient:12) in a pan.",
+                  "expectedOutput": "Hot oil",
+                  "title": "Heat the oil",
+                  "summary": "Warm the oil first.",
+                  "flameLevelId": "medium",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "2",
+                  "durationUnit": "minutes",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "main2",
+              "kind": "CONDITION",
+              "type": "conditionNode",
+              "data": {
+                "title": "Is the oil hot?",
+                "condition": {
+                  "question": "Is the oil hot?",
+                  "expectedResult": "success",
+                  "successLabel": "Yes",
+                  "failureLabel": "No",
+                  "notes": "Drop in a cumin seed; it should sizzle in the hot oil. Expected: Sizzling"
+                },
+                "description": "Drop in a cumin seed; it should sizzle in the hot oil. Expected: Sizzling",
+                "yesLabel": "Yes",
+                "noLabel": "No",
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "main3",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Cook the chicken",
+                "step": {
+                  "action": "saute",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [
+                      {
+                        "processId": -2,
+                        "stepId": "prep2"
+                      }
+                    ],
+                    "steps": [
+                      {
+                        "stepId": "main1"
+                      }
+                    ]
+                  },
+                  "actionDescription": "Add the @[marinated chicken](prepared:-2:prep2) to the @[hot oil](step:main1).",
+                  "expectedOutput": "Browned chicken",
+                  "title": "Cook the chicken",
+                  "summary": "Brown the chicken.",
+                  "flameLevelId": "medium-high",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "10",
+                  "durationUnit": "minutes",
+                  "repeatIntervalValue": "2",
+                  "repeatIntervalUnit": "minutes"
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": [
+            {
+              "source": "main1",
+              "target": "main2"
+            },
+            {
+              "source": "main2",
+              "target": "main3",
+              "sourceHandle": "condition-yes",
+              "label": "Yes"
+            },
+            {
+              "source": "main2",
+              "target": "main1",
+              "sourceHandle": "condition-no",
+              "label": "No"
+            }
+          ]
+        },
+        {
+          "id": -2,
+          "type": "SUBPROCESS",
+          "name": "Preparation",
+          "nodes": [
+            {
+              "id": "prep1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Cut the chicken",
+                "step": {
+                  "action": "cut",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [
+                      {
+                        "ingredientId": "7",
+                        "quantity": 500,
+                        "unit": "g",
+                        "preparationStyleId": "thin-slice",
+                        "customPreparationStyle": ""
+                      }
+                    ],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Cut the @[chicken](ingredient:7).",
+                  "expectedOutput": "Chicken cubes",
+                  "title": "Cut the chicken",
+                  "summary": "Cut it.",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "prep2",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Marinate the chicken",
+                "step": {
+                  "action": "marinate",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [
+                      {
+                        "ingredientId": "9",
+                        "quantity": 0.5,
+                        "unit": "cup",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      }
+                    ],
+                    "processes": [],
+                    "steps": [
+                      {
+                        "stepId": "prep1"
+                      }
+                    ]
+                  },
+                  "actionDescription": "Coat the @[chicken cubes](step:prep1).",
+                  "expectedOutput": "Marinated Chicken",
+                  "title": "Marinate the chicken",
+                  "summary": "Leave it to rest.",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "1.5",
+                  "durationUnit": "hours",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": [
+            {
+              "source": "prep1",
+              "target": "prep2"
+            }
+          ]
+        }
+      ],
+      "problems": []
+    }
+  },
+  {
+    "name": "amounts, units, temperatures and times",
+    "result": {
+      "mainProcess": {
+        "name": "Bake",
+        "steps": [
+          {
+            "nodeType": "STEP",
+            "stepId": "s1",
+            "action": "bake",
+            "title": " Bake the tray ",
+            "actionOn": {
+              "ingredients": [
+                {
+                  "ingredientId": "3",
+                  "quantity": null,
+                  "unit": "to-taste",
+                  "notes": "to finish"
+                },
+                {
+                  "ingredientId": "4",
+                  "quantity": 1.25,
+                  "unit": "GRAM",
+                  "notes": "  "
+                },
+                {
+                  "ingredientId": "custom",
+                  "customIngredientName": "Curry leaves",
+                  "quantity": 1,
+                  "unit": "custom",
+                  "customUnit": "sprig"
+                },
+                {
+                  "ingredientId": "5",
+                  "quantity": 3,
+                  "unit": "COUNT",
+                  "customUnit": "ignored"
+                },
+                {
+                  "ingredientId": "6",
+                  "quantity": 1,
+                  "unit": "no such unit"
+                }
+              ],
+              "processes": null,
+              "steps": null
+            },
+            "temperatureValue": 180,
+            "temperatureUnit": "C",
+            "duration": "45 min",
+            "actionDescription": "Bake until golden.",
+            "expectedOutput": "Golden tray",
+            "summary": null
+          },
+          {
+            "nodeType": "STEP",
+            "stepId": "s2",
+            "action": "custom",
+            "customActionName": "Rest",
+            "title": "Rest it",
+            "actionOn": null,
+            "temperatureValue": 72.5,
+            "temperatureUnit": "F",
+            "duration": "a while",
+            "repeatInterval": "30 seconds",
+            "actionDescription": "Let it rest.",
+            "expectedOutput": null
+          }
+        ]
+      },
+      "subprocesses": []
+    },
+    "expected": {
+      "processes": [
+        {
+          "id": -1,
+          "type": "MAIN",
+          "name": "Bake",
+          "nodes": [
+            {
+              "id": "main1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Bake the tray",
+                "step": {
+                  "action": "bake",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [
+                      {
+                        "ingredientId": "3",
+                        "quantity": null,
+                        "unit": "to-taste",
+                        "notes": "to finish",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      },
+                      {
+                        "ingredientId": "4",
+                        "quantity": 1.25,
+                        "unit": "g",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      },
+                      {
+                        "ingredientId": "custom",
+                        "customIngredientName": "Curry leaves",
+                        "quantity": 1,
+                        "unit": "custom",
+                        "customUnit": "sprig",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      },
+                      {
+                        "ingredientId": "5",
+                        "quantity": 3,
+                        "unit": "piece",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      },
+                      {
+                        "ingredientId": "6",
+                        "quantity": 1,
+                        "unit": "",
+                        "preparationStyleId": "",
+                        "customPreparationStyle": ""
+                      }
+                    ],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Bake until golden.",
+                  "expectedOutput": "Golden tray",
+                  "title": " Bake the tray ",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "180",
+                  "temperatureUnit": "C",
+                  "durationValue": "45",
+                  "durationUnit": "minutes",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "main2",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Rest it",
+                "step": {
+                  "action": "custom",
+                  "customActionName": "Rest",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Let it rest.",
+                  "expectedOutput": "",
+                  "title": "Rest it",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "72.5",
+                  "temperatureUnit": "F",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "30",
+                  "repeatIntervalUnit": "seconds"
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": [
+            {
+              "source": "main1",
+              "target": "main2"
+            }
+          ]
+        }
+      ],
+      "problems": []
+    }
+  },
+  {
+    "name": "every preparation is a flow of the one Preparation, and its last step carries its name",
+    "result": {
+      "mainProcess": {
+        "name": "",
+        "steps": [
+          {
+            "nodeType": "STEP",
+            "stepId": "s1",
+            "action": "mix",
+            "title": "Mix it all",
+            "actionOn": {
+              "ingredients": [],
+              "processes": [
+                "dough",
+                "filling"
+              ],
+              "steps": []
+            },
+            "actionDescription": "Fold the @[filling](prepared:filling) into the @[dough](prepared:dough).",
+            "expectedOutput": "Filled dough"
+          }
+        ]
+      },
+      "subprocesses": [
+        {
+          "ref": "dough",
+          "name": " Rested Dough ",
+          "steps": [
+            {
+              "nodeType": "STEP",
+              "stepId": "p1",
+              "action": "knead",
+              "title": "Knead",
+              "actionDescription": "Knead well.",
+              "expectedOutput": "Smooth dough"
+            },
+            {
+              "nodeType": "CONDITION",
+              "title": "Is it smooth?",
+              "expectedResult": "failure",
+              "actionDescription": "Press it.",
+              "expectedOutput": ""
+            }
+          ]
+        },
+        {
+          "ref": "filling",
+          "name": "Filling",
+          "steps": [
+            {
+              "nodeType": "STEP",
+              "stepId": "p1",
+              "action": "mix",
+              "title": "Mix the filling",
+              "actionDescription": "Mix.",
+              "expectedOutput": "Filling"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "processes": [
+        {
+          "id": -1,
+          "type": "MAIN",
+          "name": "Main Process",
+          "nodes": [
+            {
+              "id": "main1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Mix it all",
+                "step": {
+                  "action": "mix",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [
+                      {
+                        "processId": -2,
+                        "stepId": "prep1"
+                      },
+                      {
+                        "processId": -2,
+                        "stepId": "prep3"
+                      }
+                    ],
+                    "steps": []
+                  },
+                  "actionDescription": "Fold the @[filling](prepared:-2:prep3) into the @[dough](prepared:-2:prep1).",
+                  "expectedOutput": "Filled dough",
+                  "title": "Mix it all",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": []
+        },
+        {
+          "id": -2,
+          "type": "SUBPROCESS",
+          "name": "Preparation",
+          "nodes": [
+            {
+              "id": "prep1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Knead",
+                "step": {
+                  "action": "knead",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Knead well.",
+                  "expectedOutput": "Rested Dough",
+                  "title": "Knead",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "prep2",
+              "kind": "CONDITION",
+              "type": "conditionNode",
+              "data": {
+                "title": "Is it smooth?",
+                "condition": {
+                  "question": "Is it smooth?",
+                  "expectedResult": "failure",
+                  "successLabel": "Yes",
+                  "failureLabel": "No",
+                  "notes": "Press it."
+                },
+                "description": "Press it.",
+                "yesLabel": "Yes",
+                "noLabel": "No",
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "prep3",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Mix the filling",
+                "step": {
+                  "action": "mix",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Mix.",
+                  "expectedOutput": "Filling",
+                  "title": "Mix the filling",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": [
+            {
+              "source": "prep1",
+              "target": "prep2"
+            },
+            {
+              "source": "prep2",
+              "target": "prep1",
+              "sourceHandle": "condition-no",
+              "label": "No"
+            }
+          ]
+        }
+      ],
+      "problems": []
+    }
+  },
+  {
+    "name": "a check with no step before it goes on either way",
+    "result": {
+      "mainProcess": {
+        "name": "Tea",
+        "steps": [
+          {
+            "nodeType": "CONDITION",
+            "title": " ",
+            "expectedResult": null,
+            "actionDescription": null,
+            "expectedOutput": "Water ready"
+          },
+          {
+            "nodeType": "STEP",
+            "stepId": "s1",
+            "action": "boil",
+            "title": "Boil",
+            "actionDescription": "Boil it.",
+            "expectedOutput": "Boiling water"
+          }
+        ]
+      },
+      "subprocesses": null
+    },
+    "expected": {
+      "processes": [
+        {
+          "id": -1,
+          "type": "MAIN",
+          "name": "Tea",
+          "nodes": [
+            {
+              "id": "main1",
+              "kind": "CONDITION",
+              "type": "conditionNode",
+              "data": {
+                "title": "Condition?",
+                "condition": {
+                  "question": " ",
+                  "expectedResult": "success",
+                  "successLabel": "Yes",
+                  "failureLabel": "No",
+                  "notes": "Expected: Water ready"
+                },
+                "description": "Expected: Water ready",
+                "yesLabel": "Yes",
+                "noLabel": "No",
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            },
+            {
+              "id": "main2",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Boil",
+                "step": {
+                  "action": "boil",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Boil it.",
+                  "expectedOutput": "Boiling water",
+                  "title": "Boil",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": [
+            {
+              "source": "main1",
+              "target": "main2",
+              "sourceHandle": "condition-yes",
+              "label": "Yes"
+            },
+            {
+              "source": "main1",
+              "target": "main2",
+              "sourceHandle": "condition-no",
+              "label": "No"
+            }
+          ]
+        }
+      ],
+      "problems": []
+    }
+  },
+  {
+    "name": "references that lead nowhere are reported and their annotations become plain words",
+    "result": {
+      "mainProcess": {
+        "name": "Broken",
+        "steps": [
+          {
+            "nodeType": "STEP",
+            "stepId": "s1",
+            "action": "mix",
+            "title": "Mix",
+            "actionOn": {
+              "ingredients": [],
+              "processes": [
+                "nothing"
+              ],
+              "steps": [
+                "s9"
+              ]
+            },
+            "actionDescription": "Mix the @[sauce](prepared:nothing) and the @[base](step:s9).",
+            "expectedOutput": "Mixture"
+          }
+        ]
+      },
+      "subprocesses": [
+        {
+          "ref": "side",
+          "name": "Side",
+          "steps": [
+            {
+              "nodeType": "STEP",
+              "stepId": "p1",
+              "action": "mix",
+              "title": "Mix the side",
+              "actionOn": {
+                "ingredients": [],
+                "processes": [
+                  "side"
+                ],
+                "steps": []
+              },
+              "actionDescription": "Mix.",
+              "expectedOutput": "Side"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "processes": [
+        {
+          "id": -1,
+          "type": "MAIN",
+          "name": "Broken",
+          "nodes": [
+            {
+              "id": "main1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Mix",
+                "step": {
+                  "action": "mix",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Mix the sauce and the base.",
+                  "expectedOutput": "Mixture",
+                  "title": "Mix",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": []
+        },
+        {
+          "id": -2,
+          "type": "SUBPROCESS",
+          "name": "Preparation",
+          "nodes": [
+            {
+              "id": "prep1",
+              "kind": "STEP",
+              "type": "processStepNode",
+              "data": {
+                "title": "Mix the side",
+                "step": {
+                  "action": "mix",
+                  "customActionName": "",
+                  "actionOn": {
+                    "ingredients": [],
+                    "processes": [],
+                    "steps": []
+                  },
+                  "actionDescription": "Mix.",
+                  "expectedOutput": "Side",
+                  "title": "Mix the side",
+                  "summary": "",
+                  "flameLevelId": "",
+                  "customFlameLevel": "",
+                  "temperatureValue": "",
+                  "temperatureUnit": "",
+                  "durationValue": "",
+                  "durationUnit": "",
+                  "repeatIntervalValue": "",
+                  "repeatIntervalUnit": ""
+                },
+                "sectionId": null
+              },
+              "draggable": true,
+              "selectable": true,
+              "deletable": true
+            }
+          ],
+          "edges": []
+        }
+      ],
+      "problems": [
+        "Preparation \"Side\", step 1 uses an unknown preparation \"side\"",
+        "Main process, step 1 uses an unknown preparation \"nothing\"",
+        "Main process, step 1 uses the output of an unknown step \"s9\""
+      ]
+    }
+  }
+]

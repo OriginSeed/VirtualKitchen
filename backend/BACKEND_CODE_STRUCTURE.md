@@ -23,6 +23,7 @@ backend/src/main/java/com/processVisualisation/virtualKitchen/
 ├── kitchen/       kitchens, inventory, store orders, inventory reservations
 ├── recipe/        recipes and their process graphs
 ├── recipeorder/   ordering a recipe to be cooked by a kitchen
+├── admin/         admin-only features on top of the others (starter/ makes and publishes many recipes with AI)
 └── ai/
     ├── provider/  HTTP adapters to AI/storage providers
     ├── platform/  the AI request pipeline every AI call goes through
@@ -43,6 +44,7 @@ recipeorder ──► recipe ──► store ──► auth ──► common
 
 ai.recipe / ai.globalasset ──► ai.asset ──► ai.platform ──► ai.provider ──► common
 ai.chat ──► ai.platform                 ai.recipe ──► recipe, store      ai.globalasset ──► store
+admin.starter ──► ai.assistant, ai.recipe ──► recipe
 ```
 
 When a lower package needs something from a higher one, it inverts the dependency instead of importing it:
@@ -141,12 +143,14 @@ A text request flows: feature service → `AiRequestQueueService.executeBounded`
 - `ai.asset` — `VisualizationAsset` (collection `visualization_asset`) and its repository and enums, shared by step visuals and global assets.
 - `ai.chat` — `AiChatController` (`/api/ai/chat`), `AiChatService`.
 - `ai.globalasset` — admin-triggered image generation for catalog ingredients/equipment.
-- `ai.recipe.generation` — recipe text → preparation flows + the MAIN process (prompt builder, output schema, normalizer that repairs cosmetic slips, structural validator, async job); the frontend stores the flows in the recipe's one Preparation process.
+- `ai.recipe.generation` — recipe text → preparation flows + the MAIN process (prompt builder, output schema, normalizer that repairs cosmetic slips, structural validator, async job); the frontend stores the flows in the recipe's one Preparation process. For recipes nobody has open, `GeneratedRecipeApplier` does the same on the server; `GeneratedRecipeConverter` and the frontend's `recipeProcessGenerationConverter.ts` share the cases in `src/test/resources/generation`.
 - `ai.recipe.edit` — AI edits of an existing process (builds on the generation schema and validator).
 - Step descriptions may carry @ annotations (`recipe.model.StepAnnotations`): readers that show or speak text use its plain-text form, and copies/migrations remap the ids inside them.
 - `ai.recipe.visualization` — per-step image generation for a process (async job, artifact consumer, `VisualizationStepImageLookup`).
 - `ai.recipe.narration` — per-step text-to-speech with fingerprint-based reuse; audio on the filesystem or Supabase.
 - `ai.recipe.workflow` — "AI Recipe Creation": orchestrates generation → approval → visuals → narration, plus the active-jobs view.
+- `ai.recipe.BulkAiRun` — marks the jobs of an admin's starter run, so the per-user job limits neither refuse nor count them.
+- `admin.starter` — "Starter recipes": AI names the top dishes of a place, and `StarterRecipeRunner` (a scheduled task) makes, checks and publishes a recipe for each. Design: `docs/design/STARTER_RECIPES_PLAN.md`.
 - `ai.recipe.vocabulary` — the step vocabulary (actions, units, styles, ingredient index) the prompts and validators share.
 - `ai.recipe` — `RecipeProcessAiException`, `StaleJobReconciler` (fails jobs interrupted by a restart).
 

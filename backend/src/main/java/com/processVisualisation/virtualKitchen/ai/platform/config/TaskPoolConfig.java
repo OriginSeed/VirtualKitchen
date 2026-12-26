@@ -180,4 +180,16 @@ public class TaskPoolConfig {
             @Value("${app.taskpool.nutrition.n-threads:1}") int nThreads) {
         return taskPoolFactory.getOrCreate("nutrition", nThreads);
     }
+
+    /**
+     * Registers the {@link TaskPool} that writes the recipe texts of an admin's starter run, sized via
+     * {@code app.starter-recipes.writing-threads}. Each thread waits for one text answer, so together with the other
+     * background jobs there should be fewer than {@link #aiTextTaskPool} has.
+     */
+    @Bean
+    public TaskPool starterWritingTaskPool(
+            TaskPoolFactory taskPoolFactory,
+            @Value("${app.starter-recipes.writing-threads:4}") int nThreads) {
+        return taskPoolFactory.getOrCreate("starter-writing", nThreads);
+    }
 }
