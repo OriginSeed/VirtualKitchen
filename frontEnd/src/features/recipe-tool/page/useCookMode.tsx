@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { RecipeStoryboardApi } from '../../../api'
 import { track } from '../../../shared/analytics/tracker'
+import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { useShare } from '../../../shared/components/share/shareContext'
 import { useRecipeSession } from '../session/sessionContext'
-import { useCookModeGate } from '../session/useRecipeReadiness'
+import { useCookModeGate, type CookModeOpening } from '../session/useRecipeReadiness'
 import { buildCookModeSlides } from '../view/model/cookModeSlides'
 import { buildRecipePresentation, type RecipeIngredientLine, type RecipeTimelineSection } from '../view/model/recipeView'
 import RecipeVisualizationSlideshow, { type SlideshowStep } from '../walkthrough/RecipeVisualizationSlideshow'
+import { cookTimerStore } from '../walkthrough/useCookTimers'
 import CookPrepSheet from './CookPrepSheet'
 
 /**
@@ -20,36 +22,35 @@ export function useCookMode(recipeId: number, shareAs?: { name: string; isPublic
   const session = useRecipeSession()
   const gate = useCookModeGate()
   const { shareRecipe } = useShare()
+  const { notifyInfo } = useNotifications()
   const [prep, setPrep] = useState<{
     ingredients: RecipeIngredientLine[]
     sectionsFor: (factor: number) => RecipeTimelineSection[]
-    preview: boolean
+    opening: CookModeOpening
   } | null>(null)
   const [walkthrough, setWalkthrough] = useState<{ steps: SlideshowStep[]; preview: boolean; ready: Promise<boolean> } | null>(null)
   const [reachedEnd, setReachedEnd] = useState(false)
 
   const available = Boolean(session && !session.loading && !session.loadError)
 
-  const startWalkthrough = (sections: RecipeTimelineSection[], preview: boolean) => {
-    // The gate has already saved the owner's edits, so narration can follow the saved steps right away.
+  const startWalkthrough = (sections: RecipeTimelineSection[], { preview, saved }: CookModeOpening) => {
     const steps = buildCookModeSlides(sections)
     setPrep(null)
     setReachedEnd(false)
-    setWalkthrough({ steps, preview, ready: Promise.resolve(true) })
+    setWalkthrough({ steps, preview, ready: Promise.resolve(saved) })
     track('cook_mode.started', { recipeId, steps: steps.length, preview })
   }
 
   const open = async () => {
     if (!session || !available) return
-    const decision = await gate()
-    if (!decision) return
+    const opening = await gate()
+    if (!opening) return
     // With a storyboard, steps that share a panel show its image; without one (or if it cannot be read) nothing changes.
     const storyboard = await RecipeStoryboardApi.getLatest(recipeId).catch(() => null)
     const present = (factor?: number) => buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? [], factor)
     const { ingredients, sections } = present()
-    const preview = decision === 'preview'
-    if (ingredients.length > 0) setPrep({ ingredients, sectionsFor: (factor) => present(factor).sections, preview })
-    else startWalkthrough(sections, preview)
+    if (ingredients.length > 0) setPrep({ ingredients, sectionsFor: (factor) => present(factor).sections, opening })
+    else startWalkthrough(sections, opening)
   }
 
   const element = (
@@ -58,8 +59,8 @@ export function useCookMode(recipeId: number, shareAs?: { name: string; isPublic
         <CookPrepSheet
           ingredients={prep.ingredients}
           servings={shareAs?.servings}
-          preview={prep.preview}
-          onStart={(factor) => startWalkthrough(prep.sectionsFor(factor), prep.preview)}
+          preview={prep.opening.preview}
+          onStart={(factor) => startWalkthrough(prep.sectionsFor(factor), prep.opening)}
           onClose={() => setPrep(null)}
         />
       )}
@@ -73,6 +74,7 @@ export function useCookMode(recipeId: number, shareAs?: { name: string; isPublic
           cookMode
           onReachEnd={() => setReachedEnd(true)}
           onClose={() => {
+            if (cookTimerStore.hasRunning()) notifyInfo('⏱ Your timer keeps going. It rings when the time is up.')
             if (reachedEnd) {
               track('cook_mode.completed', { recipeId })
               if (shareAs?.isPublic && !walkthrough.preview) {

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { SaveState } from '../../session/persistence/saveCoordinator'
 
 type RecipeSaveStatusProps = {
+  /** Tries again at once after a save failed. */
+  onSaveNow: () => void
   saveState: SaveState
   onResolveConflict: (choice: 'reload' | 'keepMine') => void
 }
@@ -26,10 +28,10 @@ const linkButton = { border: 'none', background: 'transparent', padding: 0, font
 
 /**
  * The Recipe Editor's unobtrusive persistence indicator (see RecipeSessionContext's autosave):
- * "✓ Saved · 12s ago", "Unsaved changes", "Saving…", "⚠ Not saved — retrying in 8s", or a conflict
+ * "✓ Saved · 12s ago", "Unsaved changes", "Saving…", "⚠ Not saved · retry in 8s", or a conflict
  * notice with the two ways out of it.
  */
-export default function RecipeSaveStatus({ saveState, onResolveConflict }: RecipeSaveStatusProps) {
+export default function RecipeSaveStatus({ saveState, onSaveNow, onResolveConflict }: RecipeSaveStatusProps) {
   const { status, error, errorKind, lastSavedAt, retryAt } = saveState
   // Ticks only while a relative time is actually on screen.
   const [now, setNow] = useState(() => Date.now())
@@ -61,11 +63,16 @@ export default function RecipeSaveStatus({ saveState, onResolveConflict }: Recip
   if (status === 'saving') return chip('var(--flow-text-muted)', 'Saving…')
   if (status === 'dirty') return chip('var(--flow-warning)', '● Unsaved changes')
   if (status === 'failed') {
-    if (errorKind === 'network') {
-      const retry = retryAt != null ? ` — retrying in ${secondsUntil(retryAt, now)}s` : ' — press Save to retry'
-      return chip('var(--flow-danger)', `⚠ Changes not saved${retry}`, error ?? undefined)
-    }
-    return chip('var(--flow-danger)', `⚠ Not saved: ${error ?? 'unknown error'}`, error ?? undefined)
+    const text = errorKind === 'network'
+      // Short enough to stay readable next to "Save now" on a phone.
+      ? `⚠ Not saved${retryAt != null ? ` · retry in ${secondsUntil(retryAt, now)}s` : ''}`
+      : `⚠ Not saved: ${error ?? 'unknown error'}`
+    return (
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        {chip('var(--flow-danger)', text, error ?? undefined)}
+        <button type="button" style={linkButton} onClick={onSaveNow}>Save now</button>
+      </span>
+    )
   }
   return chip('var(--flow-success-strong)', lastSavedAt != null ? `✓ Saved · ${formatAgo(lastSavedAt, now)}` : '✓ Saved')
 }

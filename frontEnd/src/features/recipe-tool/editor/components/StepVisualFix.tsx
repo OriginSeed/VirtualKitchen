@@ -21,12 +21,15 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
   const running = isTrackedJobActive(tracked)
   const fix = tracked?.job
   const [feedback, setFeedback] = useState('')
+  /** What was asked for last, offered again when that failed. */
+  const [asked, setAsked] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const start = async () => {
+  const start = async (wish: string) => {
     setError(null)
     try {
-      await jobTracker.startStepFix(recipeId, processId, stepId, feedback.trim())
+      await jobTracker.startStepFix(recipeId, processId, stepId, wish)
+      setAsked(wish)
       setFeedback('')
     } catch (failure) {
       setError(errorMessage(failure, 'Unable to fix this picture right now.'))
@@ -83,7 +86,7 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
           type="button"
           className="vk-btn vk-btn-primary vk-btn-sm"
           disabled={running || !feedback.trim()}
-          onClick={() => void start()}
+          onClick={() => void start(feedback.trim())}
         >
           {running ? 'Drawing…' : imageUrl ? '✨ Fix picture' : '✨ Draw picture'}
         </button>
@@ -97,7 +100,12 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
       {fix?.status === 'COMPLETED' && fix.promptFromTemplate && !fix.reverted && (
         <div style={{ fontSize: 10.5, color: 'var(--flow-text-subtle)' }}>Your feedback was added to the old prompt as it was.</div>
       )}
-      {fix?.status === 'FAILED' && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>{friendlyJobError(fix.errorMessage, 'The picture could not be fixed.')}</div>}
+      {fix?.status === 'FAILED' && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>
+        {friendlyJobError(fix.errorMessage, 'The picture could not be fixed.')}{' '}
+        {asked && !feedback.trim() && (
+          <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" onClick={() => void start(asked)}>Try again</button>
+        )}
+      </div>}
       {error && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>{error}</div>}
     </div>
   )

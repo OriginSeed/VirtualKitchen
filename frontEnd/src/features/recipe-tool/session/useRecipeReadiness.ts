@@ -1,12 +1,21 @@
 import { useCallback, useMemo } from 'react'
 import { resolveStepActionId } from '../../../shared/catalog/actionCatalog'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
-import { useNotifications } from '../../../shared/components/notifications/notificationContext'
-import { evaluateRecipeReadiness, type ReadinessIssue, type RecipeReadiness } from '../model/recipeReadiness'
-import { useRecipeSession } from './sessionContext'
+import type { Process } from '../../../types/process'
+import { evaluateRecipeReadiness, type RecipeReadiness } from '../model/recipeReadiness'
+import { useRecipeSession, type RecipeSessionContextValue } from './sessionContext'
 
 /** A catalog action id exactly as stored (an alias or unknown id resolves to something else, or nothing). */
 const isKnownAction = (actionId: string) => resolveStepActionId(actionId) === actionId
+
+/** Several parts of the page ask after every keystroke; the session makes a new list on each edit, so it is worked out once. */
+const known = new WeakMap<readonly Process[], RecipeReadiness>()
+
+const readinessOf = (processes: readonly Process[]): RecipeReadiness => {
+  const readiness = known.get(processes) ?? evaluateRecipeReadiness(processes, { isKnownAction })
+  known.set(processes, readiness)
+  return readiness
+}
 
 /** Readiness of the session's current content (including unsaved edits), recomputed on every change; null while loading. */
 export function useRecipeReadiness(): RecipeReadiness | null {
@@ -14,72 +23,38 @@ export function useRecipeReadiness(): RecipeReadiness | null {
   const version = session?.version
   const loading = session?.loading ?? true
   return useMemo(
-    () => (session && !loading ? evaluateRecipeReadiness(session.getProcesses(), { isKnownAction }) : null),
+    () => (session && !loading ? readinessOf(session.getProcesses()) : null),
     // `version` is what changes on every edit; the session object itself is read through its getters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, loading],
   )
 }
 
-/**
- * Guards a whole-recipe operation (ordering, cook mode): saves first (these operations read the saved recipe),
- * then refuses while the recipe has blockers, explaining them and offering to show the first one. Warnings
- * never block. Resolves true when the operation may go ahead.
- */
-export function useReadinessGate(onShowIssue?: (issue: ReadinessIssue) => void) {
-  const session = useRecipeSession()
-  const confirm = useConfirm()
-  const { notifyError } = useNotifications()
+/** How long opening Cook mode or the clip waits for the latest edits to be saved. */
+const SAVE_WAIT_MS = 8000
 
-  return useCallback(async (operation: string): Promise<boolean> => {
-    if (!session) return true
-    if (session.canEdit) {
-      const saved = await session.saveNow()
-      if (!saved.ok) {
-        notifyError(`Your latest changes couldn't be saved, so ${operation} didn't start. ${saved.error ?? 'Please try again.'}`)
-        return false
-      }
-    }
-    const readiness = evaluateRecipeReadiness(session.getProcesses(), { isKnownAction })
-    if (readiness.ready) return true
+const savedInTime = (session: RecipeSessionContextValue): Promise<boolean> => Promise.race([
+  session.saveNow().then(({ ok }) => ok, () => false),
+  new Promise<boolean>((resolve) => { setTimeout(() => resolve(false), SAVE_WAIT_MS) }),
+])
 
-    const { blockers } = readiness
-    const listed = blockers.slice(0, 4).map((issue) => `• ${issue.message}`).join('\n')
-    const more = blockers.length > 4 ? `\n…and ${blockers.length - 4} more.` : ''
-    const showIt = await confirm({
-      eyebrow: 'Recipe not ready',
-      title: `Fix ${blockers.length === 1 ? 'this' : `these ${blockers.length}`} before ${operation}`,
-      message: `${listed}${more}\n\nWarnings don't block anything; these do. The Readiness list in the editor shows them all.`,
-      confirmLabel: onShowIssue ? 'Show me' : 'OK',
-      cancelLabel: 'Close',
-      tone: 'default',
-    })
-    if (showIt) onShowIssue?.(blockers[0])
-    return false
-  }, [session, confirm, notifyError, onShowIssue])
-}
+/** How to open the recipe: only as a preview when it isn't finished, and whether the voice can follow the latest edits. */
+export type CookModeOpening = { preview: boolean; saved: boolean }
 
 /**
- * Cook mode's gate: like `useReadinessGate`, but an unfinished recipe isn't a dead end — the cook can still walk
- * through what is there as a preview. `what` names what is being opened, for its messages. Resolves 'cook' (ready), 'preview' (not ready, previewing anyway) or null.
+ * Asked before Cook mode or the clip opens. The owner's edits are saved first, as the voice follows the saved steps;
+ * when that doesn't work (no connection, say) the steps on screen can still be cooked. An unfinished recipe isn't a
+ * dead end either: it can be previewed as it is. Resolves null when the user would rather not.
  */
-export function useCookModeGate(what = 'cook mode') {
+export function useCookModeGate() {
   const session = useRecipeSession()
   const confirm = useConfirm()
-  const { notifyError } = useNotifications()
 
-  return useCallback(async (): Promise<'cook' | 'preview' | null> => {
+  return useCallback(async (): Promise<CookModeOpening | null> => {
     if (!session) return null
-    // Narration is generated from the saved steps, so pending edits are saved first.
-    if (session.canEdit) {
-      const saved = await session.saveNow()
-      if (!saved.ok) {
-        notifyError(`Your latest changes couldn't be saved, so ${what} didn't start. ${saved.error ?? 'Please try again.'}`)
-        return null
-      }
-    }
-    const readiness = evaluateRecipeReadiness(session.getProcesses(), { isKnownAction })
-    if (readiness.ready) return 'cook'
+    const saved = !session.canEdit || await savedInTime(session)
+    const readiness = readinessOf(session.getProcesses())
+    if (readiness.ready) return { preview: false, saved }
 
     const { blockers } = readiness
     const listed = blockers.slice(0, 4).map((issue) => `• ${issue.message}`).join('\n')
@@ -95,6 +70,6 @@ export function useCookModeGate(what = 'cook mode') {
       cancelLabel: 'Close',
       tone: 'default',
     })
-    return preview ? 'preview' : null
-  }, [session, confirm, notifyError, what])
+    return preview ? { preview: true, saved } : null
+  }, [session, confirm])
 }

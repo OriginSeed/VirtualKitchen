@@ -77,8 +77,9 @@ export const persistenceApi = (api: ApiClient, recipeId: number): PersistenceApi
   return {
     createMainProcess: () => api.post<Process>(`/api/v1/recipes/${recipeId}/main-process`),
     createProcess: (request) => api.post<Process>(processesPath, request),
-    updateAll: (items, baseRevision) => api.put<{ revision: number }>(processesPath, { processes: items, baseRevision }),
+    updateAll: (items, baseRevision, save) => api.put<{ revision: number }>(processesPath, { processes: items, baseRevision, ...save }),
     deleteProcess: (processId) => api.delete<void>(`${processesPath}/${processId}`),
+    listProcesses: () => api.get<Process[]>(processesPath),
   }
 }
 

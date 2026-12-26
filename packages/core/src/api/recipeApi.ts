@@ -6,6 +6,7 @@
 
 import { apiGet, apiPost, apiDelete, apiPut } from './client'
 import type { UiActionOptions } from './client'
+import { LONG_TIMEOUT_MS } from './config'
 import { API } from './endpoints'
 import type { Process, ProcessBatchUpdateItem, ProcessBatchUpdateResult, ProcessCreateRequest, ProcessUpdateRequest } from '../types/process'
 import type { RecipeAssetImportRequest, RecipeAssetImportResponse, RecipeVersionSource, RecipeVersionSummary } from '../types/recipe'
@@ -36,10 +37,13 @@ export interface Recipe {
 export interface RecipeCreateRequest {
   name: string
   description?: string
+  /** An id for this wish to create a recipe: asked again with the same one, the server returns the recipe it made. */
+  clientRequestId?: string
 }
 
+/** Only what changed: a field left out stays as it is on the server. */
 export interface RecipeUpdateRequest {
-  name: string
+  name?: string
   description?: string
 }
 
@@ -66,7 +70,7 @@ export const RecipeApi = {
   },
 
   /**
-   * Update a recipe's name/description. Only the owner may update.
+   * Update a recipe's name and/or description. Only the owner may update.
    */
   async updateRecipe(recipeId: number, data: RecipeUpdateRequest): Promise<Recipe> {
     return apiPut<Recipe>(API.recipes.byId(recipeId), data)
@@ -140,7 +144,8 @@ export const RecipeDetailApi = {
    * file is copied or reported alone; the call only fails as a whole when the recipe isn't the caller's.
    */
   async importAssets(recipeId: number, request: RecipeAssetImportRequest): Promise<RecipeAssetImportResponse> {
-    return apiPost<RecipeAssetImportResponse>(API.recipeDetail.importAssets(recipeId), request)
+    // The server copies every picture and recording before it answers.
+    return apiPost<RecipeAssetImportResponse>(API.recipeDetail.importAssets(recipeId), request, { timeout: LONG_TIMEOUT_MS })
   },
 
   /**
@@ -241,16 +246,18 @@ export const ProcessApi = {
    * every loaded SUBPROCESS), instead of one independent save per process. The backend validates
    * every item before persisting any of them, so one invalid process rejects the whole batch.
    * `baseRevision` is the recipe process revision the snapshot was based on: if the recipe was saved
-   * elsewhere since, the save is rejected with 409. Resolves with the recipe's new revision.
+   * elsewhere since, the save is rejected with 409 — unless the last save was one of
+   * `save.unconfirmedSaveIds`, this client's own that never got an answer. Resolves with the recipe's new revision.
    * Requires ownership. `options.uiAction` tags the request with the click that caused it.
    */
   async updateAll(
     recipeId: number,
     items: ProcessBatchUpdateItem[],
     baseRevision?: number,
+    save?: { saveId: string; unconfirmedSaveIds: string[] },
     options?: UiActionOptions,
   ): Promise<ProcessBatchUpdateResult> {
-    return apiPut<ProcessBatchUpdateResult>(API.processes.list(recipeId), { processes: items, baseRevision }, options)
+    return apiPut<ProcessBatchUpdateResult>(API.processes.list(recipeId), { processes: items, baseRevision, ...save }, options)
   },
 
   /**
@@ -285,6 +292,15 @@ export const RecipeProcessGenerationApi = {
 
   async getJobStatus(recipeId: number, jobId: string, signal?: AbortSignal): Promise<RecipeProcessGenerationJobResponse> {
     return apiGet<RecipeProcessGenerationJobResponse>(API.recipeProcessGeneration.jobStatus(recipeId, jobId), { signal })
+  },
+
+  /**
+   * Asks to load a completed job's result into this page's session. Only one page (tab, device) gets it at a time, so
+   * two that are open on the recipe can't both write it: `claimed` false means another is doing it now, `applied` that
+   * the result is already in the saved recipe. `pageId` is the asking page; it may ask again.
+   */
+  async claimResult(recipeId: number, jobId: string, pageId: string): Promise<{ claimed: boolean; applied: boolean }> {
+    return apiPost<{ claimed: boolean; applied: boolean }>(API.recipeProcessGeneration.claimResult(recipeId, jobId), undefined, { params: { pageId } })
   },
 
   /** Records that a completed job's result was loaded into the session, so it isn't offered back again. */

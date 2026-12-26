@@ -4,6 +4,7 @@ import { ProcessApi, RecipeDetailApi } from '../../../api'
 import type { Process, ProcessNode } from '../../../types/process'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
+import { ErrorState } from '../../../shared/components/page'
 import { errorMessage } from '../../../shared/errors'
 import RecipeStepPanel from '../editor/components/RecipeStepPanel'
 import RecipeSaveStatus from '../editor/components/RecipeSaveStatus'
@@ -28,6 +29,7 @@ import { insertStep, moveStep, removeStep, stepChains, type StepChain } from '..
 import { useRecipeSession } from '../session/sessionContext'
 import { useRecipeReadiness } from '../session/useRecipeReadiness'
 import { buildRecipePresentation, describeRef, type RecipeTimelineItem } from '../view/model/recipeView'
+import { OutlineLines } from './RecipeOutline'
 import './StepListEditor.css'
 
 type StepListEditorProps = {
@@ -289,7 +291,7 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
       <header className="step-list-header">
         <span className="step-list-save-status">
           {session && !session.loading && (
-            <RecipeSaveStatus saveState={session.saveState} onResolveConflict={(choice) => void resolveConflict(choice)} />
+            <RecipeSaveStatus saveState={session.saveState} onSaveNow={() => void session.saveNow()} onResolveConflict={(choice) => void resolveConflict(choice)} />
           )}
         </span>
         <span className="step-list-header-actions">
@@ -299,7 +301,13 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
         </span>
       </header>
 
-      <div className="step-list-body">
+      {!session || session.loading ? (
+        <div className="step-list-body"><OutlineLines count={6} /></div>
+      ) : session.loadError ? (
+        <div className="step-list-body">
+          <ErrorState title="The steps couldn’t be loaded" message={session.loadError} onRetry={session.retryLoad} />
+        </div>
+      ) : <div className="step-list-body">
         <section className="step-list-section" aria-label="Preparation">
           <h2 className="step-list-section-title">Preparation</h2>
           <p className="step-list-note">What to make ready before cooking, like chopped onions or a marinade.</p>
@@ -324,7 +332,7 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
             </button>
           )}
         </section>
-      </div>
+      </div>}
 
       {editingProcess && editingNode && editingNode.kind === 'STEP' && (
         <div className="step-list-form" role="dialog" aria-modal="true" aria-label="Edit step">

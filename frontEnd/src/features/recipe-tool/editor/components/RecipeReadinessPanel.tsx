@@ -12,7 +12,7 @@ type RecipeReadinessPanelProps = {
 /**
  * The editor's live readiness summary: "Ready to cook", or how many issues block cooking (✖) and how many
  * are only warnings (⚠). Expands into the list of issues; each opens its process and selects its step. Never
- * interrupts editing — blocked operations explain themselves when they're started (see useReadinessGate).
+ * interrupts editing — blocked operations explain themselves when they're started (see useCookModeGate).
  */
 export default function RecipeReadinessPanel({ readiness, onNavigate, openToken }: RecipeReadinessPanelProps) {
   const [expanded, setExpanded] = useState(false)

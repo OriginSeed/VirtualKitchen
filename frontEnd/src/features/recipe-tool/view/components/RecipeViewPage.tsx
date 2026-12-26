@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { RecipeReviewApi, RecipeStoryboardApi } from '../../../../api'
+import { ErrorState } from '../../../../shared/components/page'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import { storyboardJobKey } from '../../jobs/jobTracker'
 import { useTrackedJob } from '../../jobs/useJobTracker'
@@ -79,7 +80,11 @@ export default function RecipeViewPage({
   )
 
   if (session?.loadError) {
-    return <div className="rp-page"><div className="rp-state">{session.loadError}</div></div>
+    return (
+      <div className="rp-page">
+        <ErrorState title="The steps couldn’t be loaded" message={session.loadError} onRetry={session.retryLoad} />
+      </div>
+    )
   }
 
   if (!presentation) {
@@ -174,6 +179,7 @@ export default function RecipeViewPage({
           onOwnerNotesSaved={onOwnerNotesSaved}
           reviews={reviewSummary}
           reviewsError={reviews.error}
+          onReloadReviews={reviews.reload}
           onReviewsChanged={(summary) => reviews.mutate(() => summary)}
         />
       </div>

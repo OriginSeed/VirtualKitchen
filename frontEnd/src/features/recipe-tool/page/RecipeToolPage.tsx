@@ -14,6 +14,8 @@ import EditRecipeDetailsModal, { type RecipeDetailsDraft } from './EditRecipeDet
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { forgetRecipeLocalState } from '../session/forgetRecipeLocalState'
+import { changedDetails } from '@vk/core/recipe/model/changedDetails'
+import { deletingRecipe } from '@vk/core/recipe/model/deletingRecipe'
 import { errorMessage } from '../../../shared/errors'
 import { useShare } from '../../../shared/components/share/shareContext'
 import { ErrorState } from '../../../shared/components/page'
@@ -57,6 +59,7 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const confirm = useConfirm()
   const { notifySuccess, notifyError } = useNotifications()
   const { shareRecipe } = useShare()
@@ -145,10 +148,9 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
 
   useEffect(() => {
     let cancelled = false
-    // No sync setLoading(true) here: `loading` already starts true (useState(true) above), and this
-    // effect's deps are just [recipeId] — the caller (App.tsx's RecipeToolRoute) keys this component
-    // by recipeId, so a different recipe means a fresh mount (fresh initial state) rather than this
-    // effect re-running in place on an existing instance.
+    // No sync setLoading(true) here: `loading` already starts true (useState(true) above) and "Try again" sets it
+    // itself; the caller (App.tsx's RecipeToolRoute) keys this component by recipeId, so a different recipe means
+    // a fresh mount (fresh initial state) rather than this effect re-running in place on an existing instance.
     RecipeDetailApi.getRecipeDetail(recipeId)
       .then(async (result) => {
         // Every recipe the owner opens gets its MAIN process before the session below loads, so
@@ -183,7 +185,12 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
     return () => {
       cancelled = true
     }
-  }, [recipeId, currentUserId])
+  }, [recipeId, currentUserId, loadAttempt])
+  const retryLoad = () => {
+    setLoading(true)
+    setLoadError(null)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   const isOwner = recipe != null && recipe.createdBy != null && recipe.createdBy === currentUserId
   // Someone else's public recipe stays read-only until the reader adds their own copy.
@@ -217,8 +224,11 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
   // --- owner actions (the header's ⋯ menu) ---
 
   const saveDetails = async (details: RecipeDetailsDraft) => {
-    const updated = await RecipeApi.updateRecipe(recipeId, details)
-    setRecipe((current) => (current ? { ...current, name: updated.name, description: updated.description } : current))
+    const changes = changedDetails(recipe ?? details, details)
+    if (Object.keys(changes).length > 0) {
+      const updated = await RecipeApi.updateRecipe(recipeId, changes)
+      setRecipe((current) => (current ? { ...current, name: updated.name, description: updated.description } : current))
+    }
     setEditingDetails(false)
     notifySuccess('Recipe details saved.')
   }
@@ -263,8 +273,10 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
     // Deleting the recipe deletes every version, so local state for each of them goes too.
     const versionIds = await RecipeVersionApi.list(recipeId)
       .then((versions) => versions.map((version) => version.id))
-      .catch(() => [recipeId])
-    const versionNote = versionIds.length > 1 ? `All ${versionIds.length} versions of the recipe, their` : 'The recipe, its'
+      .catch(() => null)
+    // Never sounds like less than what will go: without the list, there may be more versions.
+    const versionNote = versionIds === null ? 'The recipe with every version of it, their'
+      : versionIds.length > 1 ? `All ${versionIds.length} versions of the recipe, their` : 'The recipe, its'
     const confirmed = await confirm({
       eyebrow: 'Delete recipe',
       title: `Delete "${recipe.name}"?`,
@@ -274,9 +286,12 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
     })
     if (!confirmed) return
     try {
-      await RecipeApi.deleteRecipe(recipeId)
+      await deletingRecipe(RecipeApi.deleteRecipe(recipeId))
       // Unsaved Recipe Tool changes left on this device for a deleted recipe can never be recovered.
-      for (const id of new Set([recipeId, ...versionIds])) forgetRecipeLocalState(id)
+      for (const id of new Set([recipeId, ...(versionIds ?? [])])) {
+        forgetRecipeLocalState(id)
+        jobTracker.forgetRecipe(id)
+      }
       notifySuccess('Recipe deleted.')
       onBack()
     } catch (error) {
@@ -311,6 +326,7 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
           <ErrorState
             title="This recipe couldn’t be opened"
             message={loadError ?? 'It may have been deleted, or made private by its author.'}
+            onRetry={retryLoad}
           />
           <div className="mt-4 flex justify-center">
             <button type="button" className="vk-btn vk-btn-secondary" onClick={onBack}>← Back to recipes</button>
@@ -326,7 +342,7 @@ export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }
   }
 
   return (
-    <RecipeSessionProvider recipeId={recipeId} canEdit={isOwner}>
+    <RecipeSessionProvider recipeId={recipeId} canEdit={isOwner} detail={recipe} onDetailRefreshed={setRecipe}>
       <NutritionRefresher recipeId={recipeId} derived={recipe.derivedNutrition} onRefreshed={handleNutritionRefreshed} />
       {/* `flow-canvas-container` strips .kitchen-body's ambient page padding/scroll (see
           KitchenLayout.css) so the editor's canvas can use the full available area edge-to-edge;

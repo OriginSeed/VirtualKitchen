@@ -5,6 +5,7 @@ import type { RecipeDetail, RecipeVersionSource, RecipeVersionSummary } from '..
 import ToolbarMenu, { MenuDivider, MenuHeading, MenuItem } from '../editor/components/ToolbarMenu'
 import { useRecipeSession } from '../session/sessionContext'
 import { forgetRecipeLocalState } from '../session/forgetRecipeLocalState'
+import { useJobTracker } from '../jobs/useJobTracker'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { errorMessage } from '../../../shared/errors'
@@ -38,19 +39,26 @@ export default function RecipeVersionSwitcher({ recipe, view, onRecipeChange }: 
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const jobTracker = useJobTracker()
+  const [listAttempt, setListAttempt] = useState(0)
+  const [listFailed, setListFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     RecipeVersionApi.list(recipe.id)
-      .then((result) => { if (!cancelled) setVersions(result) })
-      .catch(() => { if (!cancelled) setVersions(null) })
+      .then((result) => {
+        if (cancelled) return
+        setVersions(result)
+        setListFailed(false)
+      })
+      .catch(() => { if (!cancelled) setListFailed(true) })
     return () => { cancelled = true }
-  }, [recipe.id])
+  }, [recipe.id, listAttempt])
 
   const currentNumber = recipe.versionNumber ?? 1
   const latestNumber = versions?.reduce((max, version) => Math.max(max, version.versionNumber), currentNumber) ?? currentNumber
   const isPrimary = recipe.primaryVersion !== false
-  const onlyVersion = (versions?.length ?? 1) <= 1
+  const onlyVersion = !listFailed && (versions?.length ?? 1) <= 1
 
   /** Saves pending edits; false (with a message) when they couldn't be saved. */
   const saveFirst = async (): Promise<boolean> => {
@@ -120,6 +128,7 @@ export default function RecipeVersionSwitcher({ recipe, view, onRecipeChange }: 
     try {
       const remaining = await RecipeVersionApi.delete(recipe.id)
       forgetRecipeLocalState(recipe.id)
+      jobTracker.forgetRecipe(recipe.id)
       notifySuccess(`${versionName(recipe)} deleted.`)
       const next = remaining.find((version) => version.primaryVersion) ?? remaining[remaining.length - 1]
       if (next) navigate(recipeToolPath(next.id, view), { replace: true })
@@ -147,6 +156,9 @@ export default function RecipeVersionSwitcher({ recipe, view, onRecipeChange }: 
         disabled={busy}
       >
         <MenuHeading>Versions</MenuHeading>
+        {listFailed && (
+          <MenuItem label="The versions couldn’t be loaded. Try again" onSelect={() => setListAttempt((attempt) => attempt + 1)} />
+        )}
         {(versions ?? [{ id: recipe.id, versionNumber: currentNumber, versionLabel: recipe.versionLabel, primaryVersion: isPrimary }]).map((version) => (
           <MenuItem
             key={version.id}

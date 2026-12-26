@@ -12,6 +12,7 @@
 
 import type { Process } from '../../types/process'
 import { remapProcessIds, type ProcessNodesRemapper } from '../persistence/snapshotPersistence.ts'
+import { STEP_PICTURE_KEYS, stepPictureOf, withoutStepPicture } from './stepPicture.ts'
 
 export const FLOW_VERSION = 1
 export const FLOW_KIND = 'virtual-kitchen-recipe'
@@ -62,7 +63,7 @@ export type FlowDoc = {
 }
 
 /** Where a step's generated image lives on its node data: the editor's nested shape and the backend's flat one. */
-export const VISUALIZATION_KEYS = ['visualization', 'visualizationAssetId', 'imagePrompt', 'imageUrl']
+export const VISUALIZATION_KEYS: readonly string[] = STEP_PICTURE_KEYS
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
@@ -71,10 +72,9 @@ export function stripVisuals<T extends { nodes: { data?: NodeData }[] }>(process
   return processes.map((process) => ({
     ...process,
     nodes: process.nodes.map((node) => {
-      if (!node.data || !VISUALIZATION_KEYS.some((key) => key in node.data!)) return node
-      const data = { ...node.data }
-      for (const key of VISUALIZATION_KEYS) delete data[key]
-      return { ...node, data }
+      if (!node.data) return node
+      const data = withoutStepPicture(node.data)
+      return data === node.data ? node : { ...node, data }
     }),
   }))
 }
@@ -84,11 +84,10 @@ export function imageLinksOf(processes: { id: number; nodes: { id: string; data?
   const images: FlowImage[] = []
   for (const process of processes) {
     for (const node of process.nodes) {
-      const data = node.data ?? {}
-      const nested = data.visualization && typeof data.visualization === 'object' ? (data.visualization as NodeData) : {}
-      const url = text(nested.imageUrl) || text(data.imageUrl)
+      const picture = stepPictureOf(node.data)
+      const url = text(picture?.imageUrl)
       if (!url) continue
-      const prompt = text(nested.imagePrompt) || text(data.imagePrompt)
+      const prompt = text(picture?.imagePrompt)
       images.push({ process: process.id, stepId: node.id, url, ...(prompt ? { prompt } : {}) })
     }
   }

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { RecipeStoryboardApi } from '../../../api'
+import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { useRecipeSession } from '../session/sessionContext'
 import { useCookModeGate } from '../session/useRecipeReadiness'
 import { buildCookModeSlides } from '../view/model/cookModeSlides'
@@ -13,7 +14,8 @@ import RecipeClipPlayer from './RecipeClipPlayer'
  */
 export function useRecipeClip(recipeId: number, recipeName: string) {
   const session = useRecipeSession()
-  const gate = useCookModeGate('the clip')
+  const gate = useCookModeGate()
+  const { notifyInfo } = useNotifications()
   const [slides, setSlides] = useState<ClipSlide[] | null>(null)
   const close = useCallback(() => setSlides(null), [])
 
@@ -21,8 +23,10 @@ export function useRecipeClip(recipeId: number, recipeName: string) {
     && session.getProcesses().some((process) => process.nodes?.some((node) => node.kind === 'STEP')))
 
   const open = async () => {
-    // Saves the owner's edits first (narration follows the saved steps), and lets an unfinished recipe be previewed.
-    if (!session || !available || !(await gate())) return
+    if (!session || !available) return
+    const opening = await gate()
+    if (!opening) return
+    if (!opening.saved) notifyInfo("Your latest changes aren't saved yet, so the voice may not match them.")
     const storyboard = await RecipeStoryboardApi.getLatest(recipeId).catch(() => null)
     setSlides(buildCookModeSlides(buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? []).sections))
   }

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import AmountInput from '../../../../../shared/components/AmountInput'
 import { isStepFieldEnabled } from '../../../../../shared/catalog/actionSchemaCatalog'
 import { CUSTOM_UNIT_ID, isQuantifiableUnit, type UnitId } from '../../../../../shared/catalog/unitCatalog'
 import { getActionOnIngredientDisplayName, type ActionOnIngredient, type RecipeStepFields } from '../../../model/recipeStepData'
@@ -24,7 +25,6 @@ export default function IngredientAmountPopover({ step, index, anchor, onChange,
   const ref = useRef<HTMLDivElement>(null)
   const quantityRef = useRef<HTMLInputElement>(null)
   const entry = step.actionOn.ingredients[index]
-  const [quantityText, setQuantityText] = useState(entry?.quantity != null ? String(entry.quantity) : '')
 
   const onCloseRef = useRef(onClose)
   useEffect(() => {
@@ -65,21 +65,15 @@ export default function IngredientAmountPopover({ step, index, anchor, onChange,
       <div className="annotation-amount-title">{getActionOnIngredientDisplayName(entry)}</div>
       {quantityRelevant ? (
         <div className="annotation-amount-row">
-          <input
-            ref={quantityRef}
+          <AmountInput
+            inputRef={quantityRef}
             className="flow-properties-input"
             style={{ width: 70 }}
-            inputMode="decimal"
             disabled={!quantifiable}
-            value={quantifiable ? quantityText : ''}
+            value={quantifiable ? entry.quantity : null}
             placeholder={quantifiable ? 'qty' : '—'}
             aria-label="Quantity"
-            onChange={(event) => {
-              const text = event.target.value
-              setQuantityText(text)
-              const parsed = Number(text.trim())
-              onChange(index, { quantity: text.trim() && Number.isFinite(parsed) ? parsed : null })
-            }}
+            onChange={(quantity) => onChange(index, { quantity })}
           />
           <UnitSelect
             ingredientId={entry.ingredientId}

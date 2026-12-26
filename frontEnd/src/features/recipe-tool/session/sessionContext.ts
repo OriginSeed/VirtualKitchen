@@ -27,6 +27,8 @@ export type RecipeSessionContextValue = {
   recipeId: number
   loading: boolean
   loadError: string | null
+  /** Loads the recipe's steps again after `loadError`. */
+  retryLoad: () => void
   /** False for readers: edits are never autosaved or kept for recovery. */
   canEdit: boolean
   /** Bumped on every mutation — depend on this in a useMemo/useEffect to react to changes; read current content via the getters below, not by memoizing this context's own identity. */
@@ -81,6 +83,12 @@ export type RecipeSessionContextValue = {
   focusRequest: { processId: number; token: number } | null
   /** Follows a temporary id to the real id a save gave it (identity for every other id). */
   resolveProcessId: (processId: number) => number
+  /**
+   * Takes over what was saved elsewhere (another tab or device, or an AI job on the server) since this session last
+   * looked: the whole recipe while nothing here is unsaved, else only the step pictures. Resolves with true when newer
+   * steps were loaded. Rejects when the server can't be reached.
+   */
+  refresh: () => Promise<boolean>
   /** After a 409: reload the latest saved recipe (dropping local edits), or overwrite it with this session. */
   resolveConflict: (choice: 'reload' | 'keepMine') => Promise<void>
 }

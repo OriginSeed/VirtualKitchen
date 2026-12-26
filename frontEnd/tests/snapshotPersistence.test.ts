@@ -7,6 +7,7 @@ import {
   remapProcessIds,
   type PersistenceApi,
   type ProcessNodesRemapper,
+  type SaveIdentity,
 } from '../src/features/recipe-tool/session/persistence/snapshotPersistence.ts'
 import type { Process, ProcessBatchUpdateItem } from '../src/types/process.ts'
 
@@ -32,11 +33,12 @@ const remapNodes: ProcessNodesRemapper = (nodes, idMap) => {
   return changed ? next : nodes
 }
 
-const fakeApi = (options: { failUpdate?: Error; failDelete?: Error } = {}) => {
+const fakeApi = (options: { failUpdate?: Error; failDelete?: Error; failCreate?: Error; onBackend?: Process[] } = {}) => {
   let nextId = 100
   let revision = 4
   const calls: string[] = []
   const updates: { items: ProcessBatchUpdateItem[]; baseRevision: number }[] = []
+  const saves: SaveIdentity[] = []
   const api: PersistenceApi = {
     createMainProcess: async () => {
       calls.push('createMain')
@@ -44,10 +46,16 @@ const fakeApi = (options: { failUpdate?: Error; failDelete?: Error } = {}) => {
     },
     createProcess: async (request) => {
       calls.push(`create:${request.name}`)
+      if (options.failCreate) throw options.failCreate
       return { ...process(nextId++), name: request.name }
     },
-    updateAll: async (items, baseRevision) => {
+    listProcesses: async () => {
+      calls.push('list')
+      return options.onBackend ?? []
+    },
+    updateAll: async (items, baseRevision, save) => {
       calls.push('updateAll')
+      saves.push(save)
       if (options.failUpdate) throw options.failUpdate
       updates.push({ items, baseRevision })
       revision += 1
@@ -58,7 +66,7 @@ const fakeApi = (options: { failUpdate?: Error; failDelete?: Error } = {}) => {
       if (options.failDelete) throw options.failDelete
     },
   }
-  return { api, calls, updates }
+  return { api, calls, updates, saves }
 }
 
 describe('persistSnapshot', () => {
@@ -128,6 +136,62 @@ describe('persistSnapshot', () => {
     await persistSnapshot(snapshot, state, retry.api, remapNodes, applyIds)
     assert.deepEqual(retry.calls, ['updateAll'], 'no second create on retry')
     assert.equal(state.revision, 4 + 1, 'a failed update never advanced the revision')
+  })
+
+  it('names every save, and tells the server which earlier ones were never answered', async () => {
+    const state = createPersistedState([process(1, 'MAIN')], 4)
+    const edited = [{ ...process(1, 'MAIN'), name: 'edited' }]
+    const lost = fakeApi({ failUpdate: new Error('offline') })
+    await assert.rejects(persistSnapshot(edited, state, lost.api, remapNodes, () => {}))
+    await assert.rejects(persistSnapshot(edited, state, lost.api, remapNodes, () => {}))
+    const [first, second] = lost.saves
+    assert.notEqual(first.saveId, second.saveId)
+    assert.deepEqual(first.unconfirmedSaveIds, [])
+    assert.deepEqual(second.unconfirmedSaveIds, [first.saveId])
+
+    const answered = fakeApi()
+    await persistSnapshot(edited, state, answered.api, remapNodes, () => {})
+    assert.deepEqual(answered.saves[0].unconfirmedSaveIds, [first.saveId, second.saveId])
+    assert.deepEqual(state.unconfirmedSaveIds, [], 'an answered save settles the ones before it')
+  })
+
+  it('after an unanswered create, takes over the process it made instead of creating a second one', async () => {
+    const state = createPersistedState([process(1, 'MAIN')], 4)
+    const snapshot = [process(1, 'MAIN'), process(-1)]
+    const lost = fakeApi({ failCreate: new Error('timeout') })
+    await assert.rejects(persistSnapshot(snapshot, state, lost.api, remapNodes, () => {}))
+
+    const made = { ...process(70), name: 'P-1', nodes: [] }
+    const retry = fakeApi({ onBackend: [process(1, 'MAIN'), made] })
+    const assigned: [number, number][] = []
+    await persistSnapshot(snapshot, state, retry.api, remapNodes, (idMap) => assigned.push(...idMap.entries()))
+
+    assert.deepEqual(retry.calls, ['list', 'updateAll'])
+    assert.deepEqual(assigned, [[-1, 70]])
+  })
+
+  it('creates it again when the unanswered create never arrived', async () => {
+    const state = createPersistedState([process(1, 'MAIN')], 4)
+    const snapshot = [process(1, 'MAIN'), process(-1)]
+    await assert.rejects(persistSnapshot(snapshot, state, fakeApi({ failCreate: new Error('timeout') }).api, remapNodes, () => {}))
+
+    const retry = fakeApi({ onBackend: [process(1, 'MAIN')] })
+    await persistSnapshot(snapshot, state, retry.api, remapNodes, () => {})
+    assert.deepEqual(retry.calls, ['list', 'create:P-1', 'updateAll'])
+  })
+
+  it('new step pictures and a moved view are no reason to save', async () => {
+    const loaded = [process(1, 'MAIN')]
+    const state = createPersistedState(loaded, 4)
+    const { api, calls } = fakeApi()
+    const looked = loaded.map((p) => ({
+      ...p,
+      viewport: { x: 5, y: 5, zoom: 2 },
+      nodes: p.nodes.map((node) => ({ ...node, data: { ...node.data, visualization: { imageUrl: 'https://x/a.png' } } })),
+    }))
+
+    assert.equal((await persistSnapshot(looked, state, api, remapNodes, () => {})).skipped, true)
+    assert.deepEqual(calls, [])
   })
 
   it('deletes processes the session removed (undo of AI generation), after the batch update', async () => {

@@ -1,14 +1,17 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  clearAllRecoveries,
+  clearOwnRecovery,
   clearRecovery,
   pruneRecoveries,
   readRecovery,
   recoveryKey,
+  stopRecoveries,
   writeRecovery,
   type StorageLike,
 } from '../src/features/recipe-tool/session/persistence/recoveryStore.ts'
-import { mergeRecoveredProcesses, restoreSnapshot } from '../src/features/recipe-tool/session/persistence/sessionSnapshot.ts'
+import { mergeRecoveredProcesses, restoreSnapshot, withBackendPictures } from '../src/features/recipe-tool/session/persistence/sessionSnapshot.ts'
 import type { Process } from '../src/types/process.ts'
 
 class MemoryStorage implements StorageLike {
@@ -51,6 +54,44 @@ describe('recoveryStore', () => {
     clearRecovery(storage, 9)
     assert.equal(readRecovery(storage, 9), null)
     assert.ok(readRecovery(storage, 10))
+  })
+
+  it('keeps a copy per page, and offers the newest one no open page is working with', () => {
+    const storage = new MemoryStorage()
+    writeRecovery(storage, snapshot(9, 1000), 'closed-old')
+    writeRecovery(storage, snapshot(9, 2000), 'closed-new')
+    writeRecovery(storage, snapshot(9, 3000), 'open')
+
+    assert.equal(readRecovery(storage, 9, new Set(['open']))?.writtenAt, 2000)
+
+    clearOwnRecovery(storage, 9, 'open')
+    assert.ok(storage.getItem(recoveryKey(9, 'closed-new')), 'one page saving leaves the copies of others')
+  })
+
+  it('discarding removes the copies of closed pages only', () => {
+    const storage = new MemoryStorage()
+    writeRecovery(storage, snapshot(9), 'closed')
+    writeRecovery(storage, snapshot(9), 'open')
+    writeRecovery(storage, snapshot(91), 'closed')
+
+    clearRecovery(storage, 9, new Set(['open']))
+
+    assert.equal(storage.getItem(recoveryKey(9, 'closed')), null)
+    assert.ok(storage.getItem(recoveryKey(9, 'open')))
+    assert.ok(storage.getItem(recoveryKey(91, 'closed')), 'recipe 91 is not recipe 9')
+  })
+
+  it('writes nothing after signing out, until someone signs in', () => {
+    const storage = new MemoryStorage()
+    writeRecovery(storage, snapshot(9), 'page')
+    stopRecoveries(true)
+    clearAllRecoveries(storage)
+    writeRecovery(storage, snapshot(9), 'page')
+    assert.equal(storage.length, 0)
+
+    stopRecoveries(false)
+    writeRecovery(storage, snapshot(9), 'page')
+    assert.equal(storage.length, 1)
   })
 
   it('treats corrupt JSON, another schema version or a wrong shape as none, and removes it', () => {
@@ -99,6 +140,31 @@ describe('mergeRecoveredProcesses', () => {
     const backend = [process(1), process(2), process(5)] // 2 removed by the user before the crash; 5 created elsewhere later
     const merged = mergeRecoveredProcesses(recovered, [1, 2], backend)
     assert.deepEqual(merged.map((p) => p.id), [1, -1, 5])
+  })
+})
+
+describe('withBackendPictures', () => {
+  const step = (data: Record<string, unknown>) => ({ id: 's1', kind: 'STEP' as const, data })
+
+  it('takes over new and removed pictures, and keeps unsaved edits', () => {
+    const current = [process(1, { nodes: [step({ title: 'my edit', visualization: { imageUrl: 'https://x/old.png' } })] })]
+    const drawn = [process(1, { nodes: [step({ title: 'saved', imageUrl: 'https://x/new.png', visualizationAssetId: 4 })] })]
+    const removed = [process(1, { nodes: [step({ title: 'saved', imageUrl: null, visualizationAssetId: null, imagePrompt: null })] })]
+
+    const [withNew] = withBackendPictures(current, drawn)
+    assert.equal(withNew.nodes[0].data?.title, 'my edit')
+    assert.equal(withNew.nodes[0].data?.imageUrl, 'https://x/new.png')
+    assert.equal(withNew.nodes[0].data?.visualization, undefined)
+
+    const [without] = withBackendPictures(current, removed)
+    assert.equal(without.nodes[0].data?.title, 'my edit')
+    assert.equal(without.nodes[0].data?.visualization, undefined)
+  })
+
+  it('returns the same processes when every picture is up to date', () => {
+    const current = [process(1, { nodes: [step({ visualization: { assetId: 4, imageUrl: 'https://x/a.png' } })] }), process(-1)]
+    const backend = [process(1, { nodes: [step({ visualizationAssetId: 4, imageUrl: 'https://x/a.png' })] })]
+    assert.equal(withBackendPictures(current, backend), current)
   })
 })
 
