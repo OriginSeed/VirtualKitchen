@@ -11,13 +11,19 @@ import com.processVisualisation.virtualKitchen.store.repository.IngredientReposi
 import com.processVisualisation.virtualKitchen.store.units.UnitConversionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -57,6 +63,29 @@ class RecipeNutritionServiceTest {
         service.recompute(30L);
 
         verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void startupRecalculatesRecipesThatStillListWaterAsMissing() {
+        TaskPool pool = mock(TaskPool.class);
+        RecipeTemplate old = new RecipeTemplate();
+        old.setId(30L);
+        ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
+        when(mongoTemplate.find(query.capture(), eq(RecipeTemplate.class))).thenReturn(List.of(old));
+
+        new RecipeNutritionService(mongoTemplate, processes, ingredients,
+                UnitConversionService.withDefaults(), pool, events, true).onStartup();
+
+        verify(pool).submit(any());
+        List<org.bson.Document> anyOf = query.getValue().getQueryObject().getList("$or", org.bson.Document.class);
+        org.bson.Document water = anyOf.get(2).get("derivedNutrition.skipped", org.bson.Document.class)
+                .get("$elemMatch", org.bson.Document.class);
+        assertEquals("NUTRITION_UNAVAILABLE", water.get("reason"));
+        Pattern name = (Pattern) water.get("name");
+        assertTrue(name.matcher("Water").find());
+        assertTrue(name.matcher("Ice Cubes").find());
+        assertFalse(name.matcher("Coconut Water").find());
+        assertFalse(name.matcher("Rice").find());
     }
 
     private static Ingredient ingredient(long id, String name) {

@@ -36,7 +36,7 @@ public final class RecipeNutritionCalculator {
     static final double LOW_CONFIDENCE = 0.5;
 
     /** Catalog names of plain water: nothing to estimate, so it is counted as zero and never sent to AI. */
-    private static final Set<String> PLAIN_WATER = Set.of("water", "warm water", "hot water", "boiling water", "cold water",
+    static final Set<String> PLAIN_WATER = Set.of("water", "warm water", "hot water", "boiling water", "cold water",
             "ice water", "drinking water", "ice", "ice cube", "ice cubes");
 
     private final UnitConversionService conversions;
