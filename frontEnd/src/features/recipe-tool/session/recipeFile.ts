@@ -83,10 +83,11 @@ export type ImportedRecipe = {
  * <p>
  * Throws when the recipe or its steps can't be created; a recipe created before its steps failed is deleted
  * again, so a failed import leaves nothing behind. Notes, nutrition, images and audio are best effort: the
- * recipe is kept without whichever could not be brought over.
+ * recipe is kept without whichever could not be brought over. Tried again with the same `requestId`, a recipe whose
+ * answer never arrived is used instead of making a second one.
  */
-export async function createRecipeFromFile(doc: FlowDoc, name: string, description: string): Promise<ImportedRecipe> {
-  const created = await RecipeApi.createRecipe({ name, description })
+export async function createRecipeFromFile(doc: FlowDoc, name: string, description: string, requestId: string): Promise<ImportedRecipe> {
+  const created = await RecipeApi.createRecipe({ name, description, clientRequestId: requestId })
   if (!created.id) throw new Error('Recipe created but no id returned')
   const recipeId = created.id
 
@@ -95,7 +96,7 @@ export async function createRecipeFromFile(doc: FlowDoc, name: string, descripti
     ({ processIds } = await importRecipeFlow(recipeId, doc, {
       createMainProcess: () => RecipeDetailApi.createMainProcess(recipeId),
       createProcess: (request) => ProcessApi.create(recipeId, request),
-      updateAll: (items, baseRevision) => ProcessApi.updateAll(recipeId, items, baseRevision),
+      updateAll: (items, baseRevision, save) => ProcessApi.updateAll(recipeId, items, baseRevision, save),
       deleteProcess: (processId) => ProcessApi.delete(recipeId, processId),
       loadRevision: async () => (await RecipeDetailApi.getRecipeDetail(recipeId)).processRevision ?? 0,
       listProcesses: () => ProcessApi.listByRecipe(recipeId),
@@ -105,10 +106,9 @@ export async function createRecipeFromFile(doc: FlowDoc, name: string, descripti
     throw error
   }
 
-  await Promise.all([
-    doc.preparationNotes ? RecipeApi.updatePreparationNotes(recipeId, doc.preparationNotes).catch(() => {}) : null,
-    doc.nutrition ? RecipeDetailApi.updateNutrition(recipeId, doc.nutrition as NutritionInfo).catch(() => {}) : null,
-  ])
+  // One after the other: both write the recipe's record.
+  if (doc.preparationNotes) await RecipeApi.updatePreparationNotes(recipeId, doc.preparationNotes).catch(() => {})
+  if (doc.nutrition) await RecipeDetailApi.updateNutrition(recipeId, doc.nutrition as NutritionInfo).catch(() => {})
 
   const toRefs = <T extends { process: number; stepId: string; url: string; prompt?: string }>(entries: T[]): RecipeAssetRef[] =>
     entries.flatMap((entry) => {

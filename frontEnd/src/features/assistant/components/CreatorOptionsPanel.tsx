@@ -9,7 +9,7 @@ import {
 
 type Props = {
   options: CreatorOptionsState
-  onChange: (options: CreatorOptionsState) => void
+  onChange: (update: (options: CreatorOptionsState) => CreatorOptionsState) => void
   onClear: () => void
   disabled?: boolean
   /** Offers "Use my pantry" for this kitchen. */
@@ -28,7 +28,7 @@ export default function CreatorOptionsPanel({ options, onChange, onClear, disabl
   const [readingPantry, setReadingPantry] = useState(false)
   const [pantryNote, setPantryNote] = useState<string | null>(null)
 
-  const set = (patch: Partial<CreatorOptionsState>) => onChange({ ...options, ...patch })
+  const set = (patch: Partial<CreatorOptionsState>) => onChange((current) => ({ ...current, ...patch }))
   const pick = (field: 'mealType' | 'mood' | 'style' | 'skill', value: string) =>
     set({ [field]: options[field] === value ? null : value })
   const toggleDiet = (value: string) =>
@@ -50,10 +50,10 @@ export default function CreatorOptionsPanel({ options, onChange, onClear, disabl
     setPantryNote(null)
     try {
       const names = pantryItems(await PantryApi.list(id), 'ingredients').map((item) => item.itemName ?? '')
-      const have = mergeHaveIngredients(options.haveIngredients, names)
-      set({ haveIngredients: have })
+      // Merged with what is there now: the user may have typed more while the pantry was read.
+      onChange((current) => ({ ...current, haveIngredients: mergeHaveIngredients(current.haveIngredients, names) }))
       if (names.length === 0) setPantryNote('Your pantry has no ingredients yet.')
-      else if (have.length === MAX_HAVE_INGREDIENTS && names.length > MAX_HAVE_INGREDIENTS) {
+      else if (names.length > MAX_HAVE_INGREDIENTS) {
         setPantryNote(`Added the first ${MAX_HAVE_INGREDIENTS}. Tap one to leave it out.`)
       }
     } catch (cause) {

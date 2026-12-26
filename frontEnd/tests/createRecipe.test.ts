@@ -5,7 +5,9 @@ import {
 } from '../src/features/create-recipe/model/createRecipeDraft.ts'
 import { chatPromptWithNotes, createChatPrompt, promptToOffer } from '../src/features/create-recipe/model/createChat.ts'
 import { aiRecipeText, servingsIn } from '../src/features/create-recipe/model/recipeText.ts'
-import { createRecipeWithAi, type CreateRecipeRunApi } from '../src/features/create-recipe/model/createRecipeRun.ts'
+import {
+  createRecipeWithAi, type CreateRecipeProgress, type CreateRecipeRunApi,
+} from '../src/features/create-recipe/model/createRecipeRun.ts'
 import { draftFromAi } from '../src/features/create-recipe/model/draftFromAi.ts'
 
 const fields = (...args: Parameters<typeof createRecipeProblems>) => createRecipeProblems(...args).map((problem) => problem.field)
@@ -60,10 +62,10 @@ describe('the question the AI chat opens with', () => {
     const draft = { ...EMPTY_CREATE_RECIPE_DRAFT, title: 'Dal' }
     const asked = createChatPrompt(draft)
     assert.equal(promptToOffer(draft), asked)
-    assert.equal(promptToOffer({ ...draft, chat: { started: true, prompt: asked } }), null)
-    assert.equal(promptToOffer({ ...draft, title: 'Dal fry', chat: { started: true, prompt: asked } }),
+    assert.equal(promptToOffer({ ...draft, chat: { id: 'c1', prompt: asked } }), null)
+    assert.equal(promptToOffer({ ...draft, title: 'Dal fry', chat: { id: 'c1', prompt: asked } }),
       'How do I make Dal fry? Give me the full recipe.')
-    assert.equal(promptToOffer({ ...EMPTY_CREATE_RECIPE_DRAFT, chat: { started: true, prompt: asked } }), null)
+    assert.equal(promptToOffer({ ...EMPTY_CREATE_RECIPE_DRAFT, chat: { id: 'c1', prompt: asked } }), null)
   })
 })
 
@@ -115,7 +117,7 @@ describe('filling the form from the AI chat', () => {
   }
 
   it('keeps the saved recipe and does not offer the same question again', () => {
-    const current = { ...EMPTY_CREATE_RECIPE_DRAFT, title: 'paneer', recipeId: 9, chat: { started: true, prompt: 'x' } }
+    const current = { ...EMPTY_CREATE_RECIPE_DRAFT, title: 'paneer', recipeId: 9, chat: { id: 'c1', prompt: 'x' } }
     const filled = draftFromAi(current, recipe)
     assert.equal(filled.title, 'Paneer butter masala')
     assert.match(filled.recipeText, /250 g Paneer/)
@@ -129,8 +131,10 @@ describe('creating the recipe before leaving the page', () => {
   const setup = (overrides: Partial<CreateRecipeRunApi> = {}) => {
     const calls: string[] = []
     const api: CreateRecipeRunApi = {
-      createRecipe: async ({ name }) => { calls.push(`create ${name}`); return { id: 5 } },
+      createRecipe: async ({ clientRequestId, ...details }) => { calls.push(`create ${details.name} ${clientRequestId}`); return { id: 5, ...details } },
       updateRecipe: async (id) => { calls.push(`update ${id}`) },
+      hasSteps: async () => false,
+      newRequestId: () => 'new',
       createMainProcess: async (id) => { calls.push(`main ${id}`) },
       setServings: async (id, servings) => { calls.push(`serves ${id} ${servings}`) },
       startAi: async (id) => { calls.push(`ai ${id}`) },
@@ -145,24 +149,24 @@ describe('creating the recipe before leaving the page', () => {
     const { api, calls } = setup()
     const phases: string[] = []
     assert.equal(await createRecipeWithAi(draft, api, { onPhase: (phase) => phases.push(phase) }), 5)
-    assert.deepEqual(calls, ['create Dal', 'main 5', 'ai 5'])
+    assert.deepEqual(calls, ['create Dal new', 'main 5', 'ai 5'])
     assert.deepEqual(phases, ['saving', 'starting'])
   })
 
   it('keeps how many it serves, once the steps record is there', async () => {
     const { api, calls } = setup()
     await createRecipeWithAi({ ...draft, recipeText: 'Serves 2\n\nBoil' }, api)
-    assert.deepEqual(calls, ['create Dal', 'main 5', 'serves 5 2', 'ai 5'])
+    assert.deepEqual(calls, ['create Dal new', 'main 5', 'serves 5 2', 'ai 5'])
   })
 
   it('tries again with the recipe the first attempt saved', async () => {
     const { api, calls } = setup({ startAi: async () => { throw new Error('busy') } })
-    let saved: number | undefined
-    await assert.rejects(createRecipeWithAi(draft, api, { onSaved: (id) => { saved = id } }), /busy/)
-    assert.equal(saved, 5)
+    let progress: CreateRecipeProgress = {}
+    await assert.rejects(createRecipeWithAi(draft, api, { onProgress: (next) => { progress = next } }), /busy/)
+    assert.deepEqual(progress, { requestId: 'new', recipeId: 5, savedText: 'Recipe: Dal\n\nBoil' })
 
     const retry = setup()
-    assert.equal(await createRecipeWithAi({ ...draft, recipeId: saved }, retry.api), 5)
+    assert.equal(await createRecipeWithAi({ ...draft, ...progress }, retry.api), 5)
     assert.deepEqual(retry.calls, ['update 5', 'main 5', 'ai 5'])
     assert.equal(calls.filter((call) => call.startsWith('create')).length, 1)
   })
@@ -170,10 +174,38 @@ describe('creating the recipe before leaving the page', () => {
   it('makes a new recipe when the saved one was deleted, but not on any other failure', async () => {
     const gone = setup({ updateRecipe: async () => { throw Object.assign(new Error('gone'), { status: 404 }) } })
     assert.equal(await createRecipeWithAi({ ...draft, recipeId: 3 }, gone.api), 5)
-    assert.deepEqual(gone.calls, ['create Dal', 'main 5', 'ai 5'])
+    assert.deepEqual(gone.calls, ['create Dal new', 'main 5', 'ai 5'])
 
     const down = setup({ updateRecipe: async () => { throw Object.assign(new Error('down'), { status: 503 }) } })
     await assert.rejects(createRecipeWithAi({ ...draft, recipeId: 3 }, down.api), /down/)
     assert.deepEqual(down.calls, [])
+  })
+
+  it('asks for the same recipe again when the answer never arrived', async () => {
+    let progress: CreateRecipeProgress = {}
+    const lost = setup({ createRecipe: async () => { throw new Error('offline') } })
+    await assert.rejects(createRecipeWithAi(draft, lost.api, { onProgress: (next) => { progress = next } }), /offline/)
+    assert.deepEqual(progress, { requestId: 'new', recipeId: undefined, savedText: undefined })
+
+    // The server made it after all, under the name the form had then.
+    const calls: string[] = []
+    const retry = setup({
+      createRecipe: async ({ clientRequestId }) => { calls.push(clientRequestId); return { id: 5, name: 'Dal', description: '' } },
+      newRequestId: () => 'another',
+    })
+    await createRecipeWithAi({ ...draft, ...progress, title: 'Dal fry' }, retry.api)
+    assert.deepEqual(calls, ['new'])
+    assert.deepEqual(retry.calls, ['update 5', 'main 5', 'ai 5'])
+  })
+
+  it('does not write another dish over a recipe that has its steps', async () => {
+    const saved = { requestId: 'r1', recipeId: 3, savedText: 'Recipe: Dal\n\nBoil' }
+    const same = setup({ hasSteps: async () => true })
+    assert.equal(await createRecipeWithAi({ ...draft, ...saved }, same.api), 3, 'the AI did start: open that recipe')
+    assert.deepEqual(same.calls, [])
+
+    const other = setup({ hasSteps: async () => true })
+    assert.equal(await createRecipeWithAi({ ...draft, ...saved, title: 'Rice' }, other.api), 5)
+    assert.deepEqual(other.calls, ['create Rice new', 'main 5', 'ai 5'])
   })
 })

@@ -5,6 +5,7 @@
  */
 
 import { apiDelete, apiGet, apiPost, apiPut } from './client'
+import { LONG_TIMEOUT_MS } from './config'
 import { API } from './endpoints'
 
 /** RECIPE: one recipe version; CREATE: writing a new recipe. */
@@ -118,10 +119,13 @@ export interface AssistantExchange {
 export interface SendAssistantMessage {
   scope: AssistantScope
   recipeId?: number | null
+  /** CREATE only: which of the user's new recipes this chat is about. */
+  conversationId?: string
   text: string
   focus?: string[]
   /** CREATE only. */
   preferences?: CreatorPreferences
+  /** Sent again with the same id, because the answer never arrived, a message isn't asked (or paid for) twice. */
   clientMessageId: string
   /** e.g. `{ TEXT_TO_TEXT: 'HIGH' }`; empty uses the account setting. */
   modelKeys?: Record<string, string>
@@ -142,21 +146,27 @@ export interface HealthProfile {
 
 export type HealthProfileUpdate = Omit<HealthProfile, 'updatedAt' | 'dietPatterns'>
 
-const threadParams = (scope: AssistantScope, recipeId?: number | null): Record<string, string | number> =>
-  (scope === 'RECIPE' && recipeId != null ? { scope, recipeId } : { scope })
+/** Which chat: the one about a recipe, or (CREATE) the one about a new recipe being written. */
+export type AssistantThreadKey = { scope: AssistantScope; recipeId?: number | null; conversationId?: string }
+
+const threadParams = ({ scope, recipeId, conversationId }: AssistantThreadKey): Record<string, string | number> => ({
+  scope,
+  ...(scope === 'RECIPE' && recipeId != null ? { recipeId } : {}),
+  ...(scope === 'CREATE' && conversationId ? { conversationId } : {}),
+})
 
 export const AssistantApi = {
-  async getThread(scope: AssistantScope, recipeId?: number | null): Promise<AssistantThread> {
-    return apiGet<AssistantThread>(API.assistant.threads, { params: threadParams(scope, recipeId) })
+  async getThread(key: AssistantThreadKey): Promise<AssistantThread> {
+    return apiGet<AssistantThread>(API.assistant.threads, { params: threadParams(key) })
   },
 
   /** "New chat": forgets the thread. */
-  async clearThread(scope: AssistantScope, recipeId?: number | null): Promise<void> {
-    await apiDelete<void>(API.assistant.threads, { params: threadParams(scope, recipeId) })
+  async clearThread(key: AssistantThreadKey): Promise<void> {
+    await apiDelete<void>(API.assistant.threads, { params: threadParams(key) })
   },
 
   async send(message: SendAssistantMessage): Promise<AssistantExchange> {
-    return apiPost<AssistantExchange>(API.assistant.messages, message, { uiAction: 'assistant.send' })
+    return apiPost<AssistantExchange>(API.assistant.messages, message, { uiAction: 'assistant.send', timeout: LONG_TIMEOUT_MS })
   },
 
   /** Records which of a reply's suggestions were applied, and to which recipe version. */
@@ -183,7 +193,8 @@ export interface RecipeSearchResult {
 export const RecipeSearchApi = {
   /** Finds recipes for a question in the user's own words, over their own and the public ones. One AI call. */
   async ask(question: string, requestId: string): Promise<RecipeSearchResult> {
-    return apiPost<RecipeSearchResult>(API.assistant.recipeSearch, { question, requestId }, { uiAction: 'recipes.aiSearch' })
+    return apiPost<RecipeSearchResult>(API.assistant.recipeSearch, { question, requestId },
+      { uiAction: 'recipes.aiSearch', timeout: LONG_TIMEOUT_MS })
   },
 }
 
@@ -192,7 +203,8 @@ export const HealthProfileApi = {
     return apiGet<HealthProfile>(API.healthProfile.mine)
   },
 
-  async save(profile: HealthProfileUpdate): Promise<HealthProfile> {
-    return apiPut<HealthProfile>(API.healthProfile.mine, profile, { uiAction: 'settings.healthProfile.save' })
+  /** Saves only the `changed` fields, so what another device changed meanwhile stays. */
+  async save(profile: HealthProfileUpdate, changed: (keyof HealthProfileUpdate)[]): Promise<HealthProfile> {
+    return apiPut<HealthProfile>(API.healthProfile.mine, { ...profile, changed }, { uiAction: 'settings.healthProfile.save' })
   },
 }

@@ -7,7 +7,6 @@ import ActionMenu, { type ActionMenuItem } from '../../shared/components/ActionM
 import CharCounter from '../../shared/components/CharCounter'
 import { useConfirm } from '../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
-import { draftKeys } from '../../shared/drafts/draftStore'
 import { useDraft } from '../../shared/drafts/useDraft'
 import { errorMessage } from '../../shared/errors'
 import { plural } from '../../shared/format/number'
@@ -26,6 +25,7 @@ import {
   type CreateRecipeDraft, type CreateRecipeField,
 } from './model/createRecipeDraft'
 import { draftFromAi } from './model/draftFromAi'
+import { OWN_CREATE_DRAFT, useOwnCreateDraft } from './ownCreateDraft'
 import { forgetCreateRecipeDrafts, useCreateRecipe } from './useCreateRecipe'
 import '../../styles/flow-ui.css'
 import './createRecipe.css'
@@ -33,10 +33,11 @@ import './createRecipe.css'
 /** The recipe file chosen for an import: what it holds, or why it can't be used. */
 type ChosenFile =
   | { fileName: string; error: string; doc: null }
-  | { fileName: string; error?: undefined; doc: RecipeFile }
+  /** `requestId`: tried again after a failure, the same file makes one recipe. */
+  | { fileName: string; error?: undefined; doc: RecipeFile; requestId: string }
 
-/** An open chat: the question offered in it, and whether it starts a new conversation. */
-type OpenChat = { prefill?: AssistantPrefill; fresh: boolean; notice: string | null }
+/** An open chat: its conversation and the question offered in it. */
+type OpenChat = { id: string; prefill?: AssistantPrefill; notice: string | null }
 
 const describeFile = (doc: RecipeFile) => {
   const { steps, images, audio } = summarizeRecipeFile(doc)
@@ -51,6 +52,10 @@ const WRITE_FIRST_NOTICE = 'First the recipe needs its cooking steps. Send this 
  * waits here until the recipe is saved and the AI has started, then opens the recipe once.
  */
 export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
+  return useOwnCreateDraft() ? <CreateRecipeForm kitchenId={kitchenId} /> : null
+}
+
+function CreateRecipeForm({ kitchenId }: { kitchenId: number }) {
   const id = useId()
   const navigate = useNavigate()
   const location = useLocation()
@@ -60,14 +65,14 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
   // history entry so a reload doesn't repeat it.
   const [handedOver] = useState(() => (location.state ?? {}) as CreateRecipeLocationState)
 
-  const saved = useDraft<CreateRecipeDraft>(draftKeys.newRecipe(), EMPTY_CREATE_RECIPE_DRAFT)
+  const saved = useDraft<CreateRecipeDraft>(OWN_CREATE_DRAFT, EMPTY_CREATE_RECIPE_DRAFT)
   const draft = normalizeCreateRecipeDraft(saved.value)
   const [file, setFile] = useState<ChosenFile | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [chat, setChat] = useState<OpenChat | null>(() => (handedOver.ask
-    ? { prefill: { text: handedOver.ask, token: 1 }, fresh: true, notice: null }
+    ? { id: crypto.randomUUID(), prefill: { text: handedOver.ask, token: 1 }, notice: null }
     : null))
   // Fields just filled in by AI light up briefly, and what they held before can be brought back until the next edit.
   const [filled, setFilled] = useState<{ count: number; before: CreateRecipeDraft } | null>(() => (handedOver.replacedDraft
@@ -80,7 +85,9 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
   const credits = useAiCredit()?.credit.availableBalance ?? null
 
   const { phase, error, clearError, createWithAi, createFromFile } = useCreateRecipe({
-    onSaved: (next) => saved.setValue(next),
+    // Only what the attempt learned: this page may have been opened, and typed in, since it began.
+    onProgress: ({ requestId, recipeId, savedText }) =>
+      saved.setValue((current) => ({ ...normalizeCreateRecipeDraft(current), requestId, recipeId, savedText })),
     onDone: (recipeId, note) => {
       if (file) {
         if (note) notifyInfo(`Recipe imported. ${note}`)
@@ -96,6 +103,8 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
 
   useEffect(() => {
     if (window.history.state?.usr) navigate(location.pathname, { replace: true, state: null })
+    // A question from another page starts a conversation of its own.
+    if (chat) saved.setValue((current) => ({ ...normalizeCreateRecipeDraft(current), chat: { id: chat.id, prompt: '' } }))
     // The recipe page needs the ingredient catalog; loading it now makes opening the new recipe quicker.
     loadIngredientCatalog().catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
@@ -120,8 +129,9 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
 
   const openChat = (notice: string | null = null) => {
     const offer = promptToOffer(draft)
+    const chatId = draft.chat.id ?? crypto.randomUUID()
     setChat((current) => ({
-      fresh: !draft.chat.started,
+      id: chatId,
       notice,
       prefill: offer === null ? undefined : {
         text: offer,
@@ -129,10 +139,10 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
         token: (current?.prefill?.token ?? 0) + 1,
       },
     }))
-    if (offer !== null) {
+    if (offer !== null || !draft.chat.id) {
       saved.setValue((current) => {
         const now = normalizeCreateRecipeDraft(current)
-        return { ...now, chat: { ...now.chat, prompt: createChatPrompt(now) } }
+        return { ...now, chat: { id: chatId, prompt: createChatPrompt(now) } }
       })
     }
   }
@@ -150,7 +160,7 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
     if (!filled) return
     const { before } = filled
     // A conversation started since then is about this recipe, so it stays with the form.
-    saved.setValue({ ...before, chat: draft.chat.started ? draft.chat : before.chat })
+    saved.setValue({ ...before, chat: draft.chat.id ? draft.chat : before.chat })
     setFilled(null)
   }
 
@@ -159,7 +169,7 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
     if (missing.length === 0) {
       setFailedAttempts(0)
       setChat(null)
-      void (file?.doc ? createFromFile(file.doc, draft) : createWithAi(draft))
+      void (file?.doc ? createFromFile(file.doc, file.requestId, draft) : createWithAi(draft))
       return
     }
     // Only the cooking steps are missing: AI can write them, so offer that instead of an error.
@@ -182,7 +192,7 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
     try {
       const doc = parseRecipeFile(await chosen.text(), chosen.name)
       setChat(null)
-      setFile({ fileName: chosen.name, doc })
+      setFile({ fileName: chosen.name, doc, requestId: crypto.randomUUID() })
       saved.setValue((current) => {
         const now = normalizeCreateRecipeDraft(current)
         return {
@@ -214,7 +224,7 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
     setFilled(null)
     setFailedAttempts(0)
     clearError()
-    forgetCreateRecipeDrafts()
+    forgetCreateRecipeDrafts(draft.chat.id)
     saved.clear()
   }
 
@@ -391,12 +401,8 @@ export default function CreateRecipePage({ kitchenId }: { kitchenId: number }) {
           scope="CREATE"
           docked
           prefill={chat.prefill}
-          startFresh={chat.fresh}
+          conversationId={chat.id}
           notice={chat.notice}
-          onStartedFresh={() => saved.setValue((current) => {
-            const now = normalizeCreateRecipeDraft(current)
-            return { ...now, chat: { ...now.chat, started: true } }
-          })}
           onStartCreate={fillFromAi}
           onOpenRecipe={(recipeId) => navigate(recipeToolPath(recipeId, 'process'))}
           kitchenId={kitchenId}
