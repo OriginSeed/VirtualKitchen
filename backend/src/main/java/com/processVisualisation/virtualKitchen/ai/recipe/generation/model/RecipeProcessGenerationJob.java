@@ -34,6 +34,9 @@ public class RecipeProcessGenerationJob {
     @Indexed
     private String clientRequestId;
 
+    /** The admin's bulk run this belongs to (see {@code BulkAiRun}); null for a user's own work. */
+    private String bulkRunId;
+
     private RecipeProcessGenerationJobStatus status;
 
     private RecipeProcessGenerationStage stage;

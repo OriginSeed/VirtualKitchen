@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.recipe.workflow;
 
+import com.processVisualisation.virtualKitchen.ai.recipe.BulkAiRun;
 import com.processVisualisation.virtualKitchen.ai.platform.analytics.AiAnalyticsRecorder;
 import com.processVisualisation.virtualKitchen.ai.platform.preference.AiRunModels;
 import com.processVisualisation.virtualKitchen.ai.platform.preference.PreferredModelResolver;
@@ -312,6 +313,7 @@ public class RecipeAiWorkflowService {
         workflow.setId(UUID.randomUUID().toString());
         workflow.setRecipeId(recipeId);
         workflow.setUserId(userId);
+        workflow.setBulkRunId(BulkAiRun.current());
         workflow.setSelectedTasks(new ArrayList<>(tasks));
         workflow.setModelKeys(models);
         workflow.setOverwriteExisting(request.getSelection().isOverwriteExisting());
@@ -632,9 +634,12 @@ public class RecipeAiWorkflowService {
         return workflow.map(found -> toDto(found, refresh(userId, found), false, null));
     }
 
-    /** The recipes the user's open workflows (running, or waiting for their check) belong to, newest run first. */
+    /**
+     * The recipes the user's open workflows (running, or waiting for their check) belong to, newest run first. Those of
+     * a bulk run are left out: it goes on without them, and has its own page.
+     */
     public List<Long> findOpenRecipeIds(Long userId) {
-        List<Long> open = workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(userId).stream()
+        List<Long> open = workflowRepository.findTop10ByUserIdAndActiveKeyNotNullAndBulkRunIdIsNullOrderByCreatedAtDesc(userId).stream()
                 .map(RecipeAiWorkflow::getRecipeId)
                 .toList();
         if (open.isEmpty()) return open;

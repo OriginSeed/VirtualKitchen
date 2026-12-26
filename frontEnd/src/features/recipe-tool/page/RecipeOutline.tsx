@@ -25,8 +25,10 @@ export default function RecipeOutline({ name, description }: { name?: string; de
             {description ? <p className="rp-hero-description">{description}</p> : <OutlineLines count={2} />}
           </div>
         </header>
-        <section className="rp-section rp-ingredients-section"><h2 className="rp-section-title">Ingredients</h2><OutlineLines /></section>
-        <section className="rp-section rp-steps-section"><h2 className="rp-section-title">Steps</h2><OutlineLines count={6} /></section>
+        <div className="rp-cook">
+          <section className="rp-section rp-ingredients-section"><h2 className="rp-section-title">Ingredients</h2><OutlineLines /></section>
+          <section className="rp-section rp-steps-section"><h2 className="rp-section-title">Steps</h2><OutlineLines count={6} /></section>
+        </div>
       </div>
     </div>
   )

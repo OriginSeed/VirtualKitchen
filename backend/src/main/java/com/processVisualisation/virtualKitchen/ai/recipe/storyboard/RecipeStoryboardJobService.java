@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.recipe.storyboard;
 
+import com.processVisualisation.virtualKitchen.ai.recipe.BulkAiRun;
 import com.processVisualisation.virtualKitchen.common.web.UserFacingErrors;
 import com.processVisualisation.virtualKitchen.ai.platform.artifact.AiArtifact;
 import com.processVisualisation.virtualKitchen.ai.platform.artifact.AiArtifactKeyBuilder;
@@ -206,6 +207,7 @@ public class RecipeStoryboardJobService {
         storyboard.setId(UUID.randomUUID().toString());
         storyboard.setRecipeId(recipeId);
         storyboard.setUserId(userId);
+        storyboard.setBulkRunId(BulkAiRun.current());
         storyboard.setStatus(StoryboardStatus.QUEUED);
         storyboard.setStage(StoryboardStage.PLAN);
         storyboard.setActiveKey(activeKey);

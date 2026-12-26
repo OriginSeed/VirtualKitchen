@@ -73,7 +73,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows"),
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows/{workflowId}/tasks/{task}/retry"),
             PARSER.parse("/api/ai/chat"),
-            PARSER.parse("/api/v1/assistant/threads/messages"));
+            PARSER.parse("/api/v1/assistant/threads/messages"),
+            PARSER.parse("/api/v1/admin/starter-recipes/dishes"),
+            PARSER.parse("/api/v1/admin/starter-recipes/runs"));
     /** POST endpoints that open or verify a credit purchase: few per user, to slow card testing. */
     private static final List<PathPattern> BILLING_PATHS = List.of(
             PARSER.parse("/api/v1/billing/orders"),

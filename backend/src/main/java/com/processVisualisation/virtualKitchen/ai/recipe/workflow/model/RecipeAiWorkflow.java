@@ -34,6 +34,9 @@ public class RecipeAiWorkflow {
 
     private Long userId;
 
+    /** The admin's bulk run this belongs to (see {@code BulkAiRun}); null for a user's own work. */
+    private String bulkRunId;
+
     private RecipeAiWorkflowStatus status;
 
     /** Distinct, in {@link RecipeAiTaskType} order. */

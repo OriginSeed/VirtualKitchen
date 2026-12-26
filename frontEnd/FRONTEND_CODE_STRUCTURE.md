@@ -59,7 +59,8 @@ src/
     ├── recipe-tool/       the recipe tool                                                       (public API: index.ts)
     ├── settings/          the Account page: profile, credits, diet & allergies, AI quality, privacy, help
     └── admin/             layout/ (sub-navbar, shared list styles), AI analytics, AI evaluation, users/, catalog/
-                           (ingredients, equipment and their pictures), feedback, runtime config
+                           (ingredients, equipment and their pictures), starter-recipes/ (AI makes and publishes many
+                           recipes at once), feedback, runtime config
 ```
 
 ### Inside `features/recipe-tool`

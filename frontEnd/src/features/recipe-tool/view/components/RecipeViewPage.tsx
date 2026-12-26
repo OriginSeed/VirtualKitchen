@@ -119,41 +119,43 @@ export default function RecipeViewPage({
           ]}
         />
 
-        <section id={ANCHORS.ingredients} className="rp-section rp-ingredients-section" aria-labelledby={`${ANCHORS.ingredients}-title`}>
-          <div className="rp-section-header">
-            <h2 id={`${ANCHORS.ingredients}-title`} className="rp-section-title">
-              <span className="rp-section-title-icon" aria-hidden>🥕</span>
-              Ingredients
-            </h2>
-            {presentation.ingredients.length > 0 && (
-              <p className="rp-section-subtitle">Everything you'll need, totalled across all steps.</p>
-            )}
-          </div>
-          {writing ? <OutlineLines /> : <RecipeIngredientsList ingredients={presentation.ingredients} />}
-        </section>
-
-        <section id={ANCHORS.steps} className="rp-section rp-steps-section" aria-labelledby={`${ANCHORS.steps}-title`}>
-          <div className="rp-section-header">
-            <h2 id={`${ANCHORS.steps}-title`} className="rp-section-title">
-              <span className="rp-section-title-icon" aria-hidden>👩‍🍳</span>
-              Steps
-            </h2>
-          </div>
-          {hasSteps ? (
-            <RecipeStepsTimeline sections={presentation.sections} onOpenStep={isOwner ? onOpenStep : undefined} />
-          ) : writing ? <OutlineLines count={6} /> : (
-            <div className="rp-empty-card">
-              <span className="rp-empty-card-icon" aria-hidden>📝</span>
-              This recipe doesn't have any steps yet.
-              {isOwner && (
-                <>
-                  <button type="button" className="rp-button" onClick={onAskAi}>✨ Ask AI to write them</button>
-                  <button type="button" className="rp-button rp-button-ghost" onClick={onEditSteps}>Add steps yourself</button>
-                </>
+        <div className="rp-cook">
+          <section id={ANCHORS.ingredients} className="rp-section rp-ingredients-section" aria-labelledby={`${ANCHORS.ingredients}-title`}>
+            <div className="rp-section-header">
+              <h2 id={`${ANCHORS.ingredients}-title`} className="rp-section-title">
+                <span className="rp-section-title-icon" aria-hidden>🥕</span>
+                Ingredients
+              </h2>
+              {presentation.ingredients.length > 0 && (
+                <p className="rp-section-subtitle">Everything you'll need, totalled across all steps.</p>
               )}
             </div>
-          )}
-        </section>
+            {writing ? <OutlineLines /> : <RecipeIngredientsList ingredients={presentation.ingredients} />}
+          </section>
+
+          <section id={ANCHORS.steps} className="rp-section rp-steps-section" aria-labelledby={`${ANCHORS.steps}-title`}>
+            <div className="rp-section-header">
+              <h2 id={`${ANCHORS.steps}-title`} className="rp-section-title">
+                <span className="rp-section-title-icon" aria-hidden>👩‍🍳</span>
+                Steps
+              </h2>
+            </div>
+            {hasSteps ? (
+              <RecipeStepsTimeline sections={presentation.sections} onOpenStep={isOwner ? onOpenStep : undefined} />
+            ) : writing ? <OutlineLines count={6} /> : (
+              <div className="rp-empty-card">
+                <span className="rp-empty-card-icon" aria-hidden>📝</span>
+                This recipe doesn't have any steps yet.
+                {isOwner && (
+                  <>
+                    <button type="button" className="rp-button" onClick={onAskAi}>✨ Ask AI to write them</button>
+                    <button type="button" className="rp-button rp-button-ghost" onClick={onEditSteps}>Add steps yourself</button>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
 
         <section id={ANCHORS.nutrition} className="rp-section" aria-labelledby={`${ANCHORS.nutrition}-title`}>
           <div className="rp-section-header">

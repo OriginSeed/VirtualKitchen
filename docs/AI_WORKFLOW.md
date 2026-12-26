@@ -243,8 +243,9 @@ content hash last, so two different steps can never share a payload.
 
 | Pool | Threads | Role |
 |---|---|---|
-| `ai-text` | 4 | Runs `executeBounded` work |
-| `visualization` / `narration` | 4 / 2 | Workers that call `executeInline` for image / speech |
+| `ai-text` | 16 | Runs `executeBounded` work |
+| `visualization` / `narration` | 8 / 12 | Workers that call `executeInline` for image / speech |
+| `starter-writing` | 4 | Writes the recipe texts of an admin's starter run; each waits for one `ai-text` call |
 
 Config: `platform/config/TaskPoolConfig` (`app.taskpool.<name>.n-threads`).
 

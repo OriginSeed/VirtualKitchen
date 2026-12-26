@@ -16,6 +16,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { path: 'ai-evaluation', label: 'AI Evaluation', icon: '🧪' },
   { path: 'users', label: 'Users', icon: '👤' },
   { path: 'catalog', label: 'Catalog', icon: '🥕' },
+  { path: 'starter-recipes', label: 'Starter recipes', icon: '🌍' },
   { path: 'feedback', label: 'Feedback', icon: '💬' },
   // Every runtime config section, under its own side nav (see config/ConfigLayout).
   { path: 'config', label: 'Config', icon: '⚙️' },

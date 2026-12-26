@@ -1,0 +1,235 @@
+/* Admin → Starter recipes: the search, the dishes to choose from, and the runs. */
+
+.starter-panel,
+.starter-run {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1.1rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+}
+
+.starter-problem {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--flow-danger-border);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-danger-soft);
+  color: var(--flow-text);
+  font-size: 0.875rem;
+}
+
+.starter-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 170px;
+  gap: 14px;
+}
+
+.starter-form[hidden] { display: none; }
+
+.starter-form label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.starter-form small {
+  color: var(--flow-text-muted);
+  font-weight: 400;
+}
+
+.starter-form-wide,
+.starter-form .starter-form-end { grid-column: 1 / -1; }
+
+.starter-form-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+
+.starter-form-end p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.starter-form-end .starter-error { color: var(--flow-danger); }
+
+/* ---------- Choosing dishes ---------- */
+
+.starter-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.starter-choice legend,
+.starter-dishes h3 {
+  margin: 0;
+  padding: 0 0 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.starter-choice label {
+  display: grid;
+  min-height: 40px;
+  grid-template-columns: auto minmax(0, 14rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--flow-border);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.starter-choice label.is-public {
+  color: var(--flow-text-muted);
+  cursor: default;
+}
+
+.starter-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--flow-accent);
+}
+
+/* ---------- A run ---------- */
+
+.starter-run-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.starter-run-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.starter-run-count {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.starter-run-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--flow-surface-muted);
+}
+
+.starter-run-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--flow-accent);
+  transition: width 0.4s ease;
+}
+
+.starter-run-summary {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.starter-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.starter-run-actions:empty { display: none; }
+
+.starter-dishes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.starter-dish {
+  display: grid;
+  min-height: 40px;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--flow-border);
+  font-size: 0.875rem;
+}
+
+.starter-dish strong { overflow-wrap: anywhere; }
+
+.starter-dish-state {
+  color: var(--flow-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.starter-dish.is-published .starter-dish-state { color: var(--flow-accent); }
+.starter-dish.is-failed .starter-dish-state { color: var(--flow-danger); }
+.starter-dish.is-needs-look .starter-dish-state { color: var(--flow-text); }
+
+.starter-dish-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.starter-numbers {
+  font-size: 0.875rem;
+}
+
+.starter-numbers summary {
+  min-height: 40px;
+  align-content: center;
+  color: var(--flow-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.starter-numbers p { margin: 0 0 0.5rem; }
+
+.starter-numbers-table { overflow-x: auto; }
+
+.starter-numbers table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.starter-numbers :is(th, td) {
+  padding: 6px 12px 6px 0;
+  border-top: 1px solid var(--flow-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.starter-numbers tbody th { font-weight: 400; }
+
+@media (max-width: 640px) {
+  .starter-form { grid-template-columns: minmax(0, 1fr); }
+
+  .starter-form-end .vk-btn { width: 100%; }
+
+  .starter-choice label { grid-template-columns: auto minmax(0, 1fr); }
+  .starter-choice label > span { grid-column: 2; }
+
+  .starter-dish { grid-template-columns: minmax(0, 1fr) auto; }
+  .starter-dish-state { grid-column: 1; }
+
+  .starter-dish-actions {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .starter-run-progress > span { transition: none; }
+}

@@ -32,6 +32,9 @@ public class RecipeStoryboard {
     @Indexed
     private Long userId;
 
+    /** The admin's bulk run this belongs to (see {@code BulkAiRun}); null for a user's own work. */
+    private String bulkRunId;
+
     private StoryboardStatus status;
 
     /** The stage being worked on (or last worked on). */

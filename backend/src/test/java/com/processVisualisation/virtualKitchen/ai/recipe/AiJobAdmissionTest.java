@@ -54,4 +54,18 @@ class AiJobAdmissionTest {
                 .isInstanceOf(AiJobAdmission.AiJobLimitException.class)
                 .hasMessageContaining("busy");
     }
+
+    @Test
+    void aBulkRunIsNeitherLimitedNorCounted() {
+        MongoTemplate mongo = mock(MongoTemplate.class);
+        when(mongo.count(any(Query.class), any(Class.class))).thenReturn(1000L);
+        try (BulkAiRun.Scope ignored = BulkAiRun.open("run")) {
+            assertThatCode(() -> new AiJobAdmission(mongo, 10, 60).checkCanStart(7L)).doesNotThrowAnyException();
+        }
+
+        // A user's own job after it: only jobs outside a bulk run are looked at.
+        when(mongo.count(argThat(query -> query != null && query.getQueryObject().containsKey("bulkRunId")
+                && query.getQueryObject().get("bulkRunId") == null), any(Class.class))).thenReturn(0L);
+        assertThatCode(() -> new AiJobAdmission(mongo, 10, 60).checkCanStart(7L)).doesNotThrowAnyException();
+    }
 }

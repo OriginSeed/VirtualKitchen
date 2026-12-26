@@ -23,6 +23,7 @@ const PREFIXES: [string, string][] = [
   ['/kitchen/admin/ai-evaluation', 'AI evaluation · Admin'],
   ['/kitchen/admin/users', 'Users · Admin'],
   ['/kitchen/admin/catalog', 'Catalog · Admin'],
+  ['/kitchen/admin/starter-recipes', 'Starter recipes · Admin'],
   ['/kitchen/admin/feedback', 'Feedback · Admin'],
   ['/kitchen/admin/config', 'Configuration · Admin'],
   ['/kitchen/admin', 'Admin'],

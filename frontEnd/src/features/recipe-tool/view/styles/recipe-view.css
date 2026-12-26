@@ -72,6 +72,11 @@
   gap: 40px;
 }
 
+/* The ingredients and the steps: two sections of the page like the others, side by side on wide screens. */
+.rp-cook {
+  display: contents;
+}
+
 .rp-state {
   display: flex;
   flex: 1;
@@ -1695,21 +1700,18 @@ button.rp-continuation:hover {
 }
 
 @media screen and (min-width: 901px) and (min-height: 501px) {
-  .rp-container {
+  .rp-cook {
     display: grid;
     grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
     align-items: start;
     column-gap: 24px;
   }
 
-  .rp-container > * { min-width: 0; grid-column: 1 / -1; }
-  .rp-container > .rp-steps-section { grid-column: 2; }
-
-  /* Stays while the steps scroll by; a list longer than the screen scrolls by itself. */
-  .rp-container > .rp-ingredients-section {
+  /* Stays while the steps scroll by, and leaves with the last one: it can't stick outside .rp-cook, over the sections
+     below. A list longer than the screen scrolls by itself. */
+  .rp-ingredients-section {
     position: sticky;
     top: 14px;
-    grid-column: 1;
     /* The page is as high as the screen without the two bars above it. */
     max-height: calc(100dvh - 56px - 48px - 28px);
   }

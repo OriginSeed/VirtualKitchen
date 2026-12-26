@@ -15,8 +15,8 @@ public interface RecipeAiWorkflowRepository extends MongoRepository<RecipeAiWork
     /** The open workflows of these recipes. */
     List<RecipeAiWorkflow> findByRecipeIdInAndActiveKeyNotNull(Collection<Long> recipeIds);
 
-    /** The user's open workflows, newest first. */
-    List<RecipeAiWorkflow> findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(Long userId);
+    /** The open workflows the user started themselves (not a bulk run's), newest first. */
+    List<RecipeAiWorkflow> findTop10ByUserIdAndActiveKeyNotNullAndBulkRunIdIsNullOrderByCreatedAtDesc(Long userId);
 
     /** The user's newest workflow for the recipe that hasn't been dismissed, offered again when the recipe reopens. */
     Optional<RecipeAiWorkflow> findFirstByRecipeIdAndUserIdAndDismissedAtIsNullOrderByCreatedAtDesc(Long recipeId, Long userId);

@@ -1,5 +1,6 @@
 package com.processVisualisation.virtualKitchen.ai.recipe.generation;
 
+import com.processVisualisation.virtualKitchen.ai.recipe.BulkAiRun;
 import com.processVisualisation.virtualKitchen.common.web.UserFacingErrors;
 import com.processVisualisation.virtualKitchen.ai.platform.logging.OperationLog;
 import com.processVisualisation.virtualKitchen.ai.recipe.edit.RecipeProcessEditService;
@@ -118,6 +119,7 @@ public class RecipeProcessGenerationJobService {
         job.setUserId(userId);
         job.setRecipeId(recipeId);
         job.setClientRequestId(clientRequestId);
+        job.setBulkRunId(BulkAiRun.current());
         job.setActiveKey(activeKey);
         job.setStatus(RecipeProcessGenerationJobStatus.QUEUED);
         job.setStage(RecipeProcessGenerationStage.QUEUED);

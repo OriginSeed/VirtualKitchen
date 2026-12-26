@@ -28,6 +28,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  *   <li>{@code app.jobs.max-queued} — jobs waiting (QUEUED) system-wide; beyond it new work is refused with a
  *       friendly "busy" answer instead of waiting a very long time.</li>
  * </ul>
+ * Work of a bulk run ({@link BulkAiRun}) is neither refused nor counted: an admin starts it knowingly, and it would
+ * otherwise use up every user's room.
+ * <p>
  * The checks are counts taken before the insert, so two simultaneous starts can overshoot a limit by one; that is
  * fine for a fairness limit. A refusal is a 429 with {@link ErrorCode#AI_BUSY}.
  */
@@ -57,14 +60,15 @@ public class AiJobAdmission {
      * @throws AiJobLimitException when a limit is reached
      */
     public void checkCanStart(Long userId) {
+        if (BulkAiRun.current() != null) return;
         long active = 0;
         long queued = 0;
         for (Class<?> type : JOB_TYPES) {
             if (userId != null) {
                 active += mongoTemplate.count(Query.query(where("userId").is(userId)
-                        .and("status").in("QUEUED", "IN_PROGRESS")), type);
+                        .and("status").in("QUEUED", "IN_PROGRESS").and("bulkRunId").is(null)), type);
             }
-            queued += mongoTemplate.count(Query.query(where("status").is("QUEUED")), type);
+            queued += mongoTemplate.count(Query.query(where("status").is("QUEUED").and("bulkRunId").is(null)), type);
         }
         if (active >= maxActivePerUser) {
             log.warn("event=ai_job_rejected reason=user_limit active={} limit={}", active, maxActivePerUser);
