@@ -19,9 +19,11 @@ src/
 ├── app/              the app shell
 │   ├── App.tsx            the route table + signed-in / admin guards (see "Navigation" below)
 │   ├── AppSplash.tsx      shown while a stored session is restored;  NotFoundPage.tsx: unknown addresses
-│   ├── routes/            route components that read URL params and wire features together
+│   ├── routes/            route components that read URL params and wire features together; recipeToolPage.ts
+│   │                      downloads the (big) recipe page when a recipe is opened
 │   └── session/           useAppSession (restore / login / logout / 401 notice), the SignedIn context,
-│                          returnPath (where to land after sign-in; only /kitchen paths are accepted)
+│                          returnPath (where to land after sign-in; only /kitchen paths are accepted),
+│                          localWork (whose drafts and unsaved steps this browser keeps)
 ├── platform/         webPlatform.ts: connects packages/core to the browser (API address, token in localStorage);
 │                     imported first by main.tsx
 ├── api/              HTTP client (auth header, 401 → sign-out, envelope unwrapping) + one module per backend area
@@ -30,11 +32,13 @@ src/
 ├── shared/           feature-independent building blocks
 │   ├── catalog/           step & ingredient catalogs (stepCatalogs.data.json is also read by the backend build)
 │   ├── components/        confirm dialog, notifications, BottomSheet, ActionMenu, ListEnd, SearchableSelect, …
-│   │   └── page/              PageHeader, EmptyState, ErrorState, SkeletonGrid + page.css (vk-btn, vk-chip, …)
+│   │   └── page/              PageHeader, EmptyState, ErrorState, PageLoading, SkeletonGrid + page.css (vk-btn, vk-chip, …)
+│   │                      AmountInput: the one field for amounts (keeps "0." while typing, accepts a comma)
 │   ├── format/            money, date, number formatting
 │   ├── hooks/             useApiData (load/reload/mutate), useIncrementalReveal, useViewport (screen size;
 │   │                      isTouchScreen: don't focus text fields by yourself there, it opens the keyboard),
-│   │                      useCurrentLinkInView (tabs that scroll sideways: brings the open one into view)
+│   │                      useCurrentLinkInView (tabs that scroll sideways: brings the open one into view),
+│   │                      useOnReturn (the user comes back to this tab: read again what may have changed elsewhere)
 │   ├── credits/           creditSignal (tells the top bar the balance changed), labels for purchases and changes
 │   ├── navigation/        accountPaths: links to the Account page's sections
 │   ├── drafts/  theme/
@@ -74,7 +78,8 @@ recipe-tool/
 │                     in step descriptions, stepTitle: derived step titles)
 ├── session/          RecipeSessionProvider: the one in-memory editing session (autosave, undo/redo,
 │                     crash recovery in useRecoveryMirror, generated images in useVisualsApplier,
-│                     live readiness + the gate for cook mode in useRecipeReadiness)
+│                     live readiness + the gate for cook mode in useRecipeReadiness, newer steps from another
+│                     tab or device in useRefreshOnReturn)
 ├── jobs/             JobTracker: app-wide polling of AI work, found again after signing in on another device;
 │                     AiNavStatus (top bar: progress and credits), AiWorkList (Kitchen home)
 ├── editor/           the React Flow editor: components/, hooks/, adapters/ (process ⇄ canvas, AI edits),
@@ -82,7 +87,10 @@ recipe-tool/
 │                     components/annotations/: the @ description editor, its suggestions and amount popover
 ├── view/             the read-only "Recipe Process" view (recipeView.ts builds it from the graphs;
 │                     processExplanation.ts: Preparation flow cards, main-process continuity)
-├── walkthrough/      step slideshow + narration player (used by the editor's Preview and the view's cook mode)
+├── walkthrough/      step slideshow + narration player (used by the editor's Preview and the view's cook mode);
+│                     narration/preparedNarrations.ts loads each step's voice ahead of it, without dead air and filler;
+│                     cookTimerStore + CookTimerAlerts: step timers that ring wherever the user is in the app
+├── clip/             "Save as video": the same slides and voice, at the same pace, as one short video
 ├── workflow/         AI Recipe Creation (generate → approve → visuals → narration); seedAiRecipeCreation
 └── styles/           modals.css, RecipePropertiesPanel.css
 ```
@@ -119,7 +127,7 @@ and 1000px (landing menu).
 - Fixed elements near the bottom offset by `--vk-bottom-nav-height`.
 - The recipe chat fills the screen above the keyboard (`shared/hooks/useKeyboardInset`).
 - Cook mode (all screen sizes) opens with `CookPrepSheet` (ingredient checklist, servings scale), keeps the screen
-  on (`shared/hooks/useWakeLock`) and offers step timers (`walkthrough/cookTimers`, `CookTimerPanel`).
+  on (`shared/hooks/useWakeLock`) and offers step timers (`CookTimerPanel`), which keep going after it is closed.
 - The recipe's canvas isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
   and "Show me" open `ReadinessIssuesSheet` (issues scroll to their step).
 - Cook, Ask AI and Edit are in a bar at the bottom (`page/RecipePhoneBar`).
@@ -155,12 +163,19 @@ recipe-tool: page ──► editor / view / workflow ──► session / jobs / 
 ## Conventions
 
 - **Data loading:** `useApiData(key, load)` for fetch-on-mount/reload (it handles cancellation, stale responses
-  and derived `loading`); don't hand-write `loading`/`error` state with a fetch inside `useEffect`.
+  and derived `loading`); don't hand-write `loading`/`error` state with a fetch inside `useEffect`. Show a failed
+  load with `ErrorState` and its `onRetry`.
+- **Pages:** `App.tsx` loads all but the most used ones with `lazy()`. A page that crashes, or can't be downloaded,
+  is replaced by `ErrorBoundary`; the navigation stays.
+- **Several tabs and devices:** never send back a whole object that this page read earlier. Send what the user
+  changed, and give a request that creates or charges something a `requestId`, so that sending it again is safe.
 - **Errors:** show `errorMessage(error, 'fallback')`; `ApiError` carries the backend's message and status
   (`httpStatusOf`). A 401 on a signed-in request signs the user out (`api/authToken.ts`).
 - **Contexts:** keep the context object and its `useX` hook in a `.ts` file and the provider component in a
   `.tsx` file (React Fast Refresh needs component-only files).
 - **Types:** shared domain types go in `types/`; a type used by one feature stays in that feature.
+- **Page width:** pages fill a laptop screen: `.vk-page` (or `--vk-page-width` with `--vk-page-gutter`). Don't give a page
+  its own narrower `max-width`; use the room for a second column instead.
 - **Styles:** Tailwind for layout; a component's own CSS file for its look; `--flow-*` tokens for colours.
 
 ## Request flow
