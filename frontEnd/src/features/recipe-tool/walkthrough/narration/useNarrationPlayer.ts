@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { StepNarrationApi } from '../../../../api/narrationApi'
 import { createHtmlNarrationAudio } from './narrationAudio'
 import { NarrationPlayer, PLAYBACK_RATES, type NarrationPlayerState, type NarrationSource, type PlayerStep } from './narrationPlayer'
+import { createPreparedNarrations } from './preparedNarrations'
 import type { StepNarration } from '../../../../types/narration'
 
 const PREFS_KEY = 'recipeTool.narration.prefs.v1'
@@ -49,21 +50,17 @@ const silentNarration = (stepId: string): StepNarration => ({ stepId, status: 'N
  * ({@link recipeStepId}), and each request goes to that step's own process. Steps in `silent`
  * (e.g. checks) are never narrated; a process that isn't saved yet (a temporary negative id) has
  * no narration to fetch. The processes are the ones the walkthrough opened with (it mounts per opening).
+ * One that can't be read leaves only its own steps without a voice.
  */
-const recipeWideSource = (
-  recipeId: number,
-  gate: Promise<boolean>,
-  steps: PlayerStep[],
-  silent: ReadonlySet<string>,
-): NarrationSource => {
+const recipeWideList = (recipeId: number, steps: PlayerStep[], silent: ReadonlySet<string>) => {
   const processIds = [...new Set(steps.map((step) => splitRecipeStepId(step.id).processId))].filter((id) => id > 0)
-  return {
-    list: async () => {
-      await gate
-      const perProcess = await Promise.all(processIds.map(async (processId) =>
-        (await StepNarrationApi.list(recipeId, processId)).map((narration) => ({ ...narration, stepId: recipeStepId(processId, narration.stepId) }))))
-      return [...perProcess.flat().filter((narration) => !silent.has(narration.stepId)), ...[...silent].map(silentNarration)]
-    },
+  return async () => {
+    const perProcess = await Promise.allSettled(processIds.map(async (processId) =>
+      (await StepNarrationApi.list(recipeId, processId)).map((narration) => ({ ...narration, stepId: recipeStepId(processId, narration.stepId) }))))
+    const read = perProcess.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+    const failed = perProcess.find((result) => result.status === 'rejected')
+    if (failed && read.length === 0) throw failed.reason
+    return [...read.flat().filter((narration) => !silent.has(narration.stepId)), ...[...silent].map(silentNarration)]
   }
 }
 
@@ -83,6 +80,8 @@ export type UseNarrationPlayerOptions = {
    * settles — otherwise a just-edited step would be narrated from its previous text.
    */
   ready?: Promise<boolean> | null
+  /** Settles once a step's picture is here; its narration waits for it. */
+  pictureOf?: (stepId: string) => Promise<void>
 }
 
 export type UseNarrationPlayerResult = {
@@ -98,22 +97,29 @@ export type UseNarrationPlayerResult = {
  * One NarrationPlayer for the lifetime of the calling component (the slideshow mounts per opening,
  * and the canvas around it remounts per process, so the ids never change underneath it).
  */
-export function useNarrationPlayer({ recipeId, processId, steps, silentStepIds, ready }: UseNarrationPlayerOptions): UseNarrationPlayerResult {
+export function useNarrationPlayer({
+  recipeId, processId, steps, silentStepIds, ready, pictureOf,
+}: UseNarrationPlayerOptions): UseNarrationPlayerResult {
   const unavailable = !(recipeId > 0 && (processId == null || processId > 0))
-  const [{ player, gate }] = useState(() => {
+  const [{ player, gate, narrations }] = useState(() => {
     const gate = (ready ?? Promise.resolve(true)).catch(() => false)
-    const source: NarrationSource | null = unavailable
-      ? null
-      : processId == null
-        ? recipeWideSource(recipeId, gate, steps, new Set(silentStepIds))
-        : {
-            list: async () => {
-              await gate
-              return StepNarrationApi.list(recipeId, processId)
-            },
-          }
+    const narrations = createPreparedNarrations()
+    const list = processId == null
+      ? recipeWideList(recipeId, steps, new Set(silentStepIds))
+      : () => StepNarrationApi.list(recipeId, processId)
+    const source: NarrationSource | null = unavailable ? null : {
+      list: async () => {
+        await gate
+        return (await list()).map(narrations.listed)
+      },
+      prepare: async (narration) => {
+        const [prepared] = await Promise.all([narrations.prepare(narration), pictureOf?.(narration.stepId)])
+        return prepared
+      },
+    }
     return {
       gate,
+      narrations,
       player: new NarrationPlayer({ steps, source, audio: createHtmlNarrationAudio(), initial: loadPrefs() }),
     }
   })
@@ -134,8 +140,9 @@ export function useNarrationPlayer({ recipeId, processId, steps, silentStepIds, 
       active = false
       unsubscribe()
       player.halt()
+      narrations.clear()
     }
-  }, [player, gate])
+  }, [player, gate, narrations])
 
   useEffect(() => {
     player.setSteps(steps)

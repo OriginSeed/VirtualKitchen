@@ -8,6 +8,9 @@
  * narration (narration off, no text, never generated, failed, audio error) does not stall the
  * slideshow: it stays on screen for a reading-time dwell instead.
  *
+ * The voice of the next steps is fetched while a step plays (see NarrationSource.prepare), so steps follow each other
+ * without a wait for the network.
+ *
  * Cost rule the player keeps: playing never generates narration. It only reads (`list`); audio is
  * generated only by an explicit request (AI Recipe Creation's narration task), which shows its cost
  * first. Speed, mute and pause act on the existing audio only and never touch the backend.
@@ -44,6 +47,8 @@ export type NarrationProgress = { currentTime: number; duration: number }
 /** Narration state from the backend for one process's steps — read only; playing never generates audio. */
 export interface NarrationSource {
   list(): Promise<StepNarration[]>
+  /** The narration as it should be played: its audio already here, and tidied. Asked for ahead of its step; never fails. */
+  prepare?(narration: StepNarration): Promise<StepNarration>
 }
 
 export type PlayerStep = { id: string; text?: string }
@@ -94,6 +99,8 @@ export type NarrationPlayerOptions = {
   initial?: Partial<Pick<NarrationPlayerState, 'narrationEnabled' | 'muted' | 'playbackRate'>>
   /** Pause between a narration ending and the next step. */
   dwellMs?: number
+  /** Minimum time a narrated step stays on screen in play mode. */
+  minStepMs?: number
   /** Minimum time a step without narration stays on screen in play mode. */
   silentDwellMinMs?: number
   /** Reading time per word for a step without narration. */
@@ -101,12 +108,23 @@ export type NarrationPlayerOptions = {
   pollMs?: number
   /** Give up waiting for generation after this long and fall back to a silent step. */
   generationTimeoutMs?: number
+  /** Give up loading a step's audio after this long and fall back to a silent step. */
+  loadTimeoutMs?: number
   now?: () => number
   setTimer?: (callback: () => void, ms: number) => TimerHandle
   clearTimer?: (handle: TimerHandle) => void
 }
 
 export const PLAYBACK_RATES = [0.9, 1, 1.1, 1.2, 1.5] as const
+
+/** How much faster than recorded the voice plays at speed 1: a little livelier, still easy to follow while cooking. */
+export const NARRATION_PACE = 1.1
+/** The breath between one step's narration and the next. */
+export const STEP_PAUSE_SECONDS = 0.45
+/** The shortest a narrated step is shown: "Chop the tomato." takes a second to say, its picture longer to take in. */
+export const MIN_STEP_SECONDS = 2.2
+/** How many steps ahead are prepared. */
+const STEPS_AHEAD = 2
 
 export class NarrationPlayer {
   private state: NarrationPlayerState
@@ -115,10 +133,12 @@ export class NarrationPlayer {
   private readonly source: NarrationSource | null
   private readonly audio: NarrationAudio
   private readonly dwellMs: number
+  private readonly minStepMs: number
   private readonly silentDwellMinMs: number
   private readonly silentMsPerWord: number
   private readonly pollMs: number
   private readonly generationTimeoutMs: number
+  private readonly loadTimeoutMs: number
   private readonly now: () => number
   private readonly setTimer: (callback: () => void, ms: number) => TimerHandle
   private readonly clearTimer: (handle: TimerHandle) => void
@@ -127,17 +147,26 @@ export class NarrationPlayer {
   private generation = 0
   private timer: TimerHandle | null = null
   private generatingSince: number | null = null
+  /** When the current step's narration started. */
+  private playingSince = 0
   private disposed = false
+  /** Whether the narrations have been listed, and the request for them while it is on its way. */
+  private listed = false
+  private listing: Promise<boolean> | null = null
+  /** Audio that can be played as it is (see NarrationSource.prepare). */
+  private readonly prepared = new Set<string>()
 
   constructor(options: NarrationPlayerOptions) {
     this.steps = options.steps
     this.source = options.source
     this.audio = options.audio
-    this.dwellMs = options.dwellMs ?? 600
+    this.dwellMs = options.dwellMs ?? STEP_PAUSE_SECONDS * 1000
+    this.minStepMs = options.minStepMs ?? MIN_STEP_SECONDS * 1000
     this.silentDwellMinMs = options.silentDwellMinMs ?? 1800
     this.silentMsPerWord = options.silentMsPerWord ?? 350
     this.pollMs = options.pollMs ?? 1500
     this.generationTimeoutMs = options.generationTimeoutMs ?? 90_000
+    this.loadTimeoutMs = options.loadTimeoutMs ?? 15_000
     this.now = options.now ?? Date.now
     this.setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms))
     this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle))
@@ -153,7 +182,7 @@ export class NarrationPlayer {
       narrations: {},
     }
     this.audio.setMuted(this.state.muted)
-    this.audio.setPlaybackRate(this.state.playbackRate)
+    this.audio.setPlaybackRate(this.state.playbackRate * NARRATION_PACE)
     this.audio.setHandlers({ onEnded: () => this.handleEnded(), onError: () => this.handleAudioError() })
   }
 
@@ -166,14 +195,9 @@ export class NarrationPlayer {
     }
   }
 
-  /** Loads what narration already exists. Never generates. Failures are ignored (steps then load lazily). */
+  /** Loads what narration already exists. Never generates. When it fails, the next step played tries again. */
   async init(): Promise<void> {
-    if (!this.source) return
-    try {
-      this.mergeNarrations(await this.source.list())
-    } catch {
-      // Lazy per-step loading still works without the initial snapshot.
-    }
+    if (await this.loadNarrations()) this.prepareAhead()
   }
 
   /** Replaces the step list (e.g. after a re-render), keeping the position if the current step still exists. */
@@ -249,6 +273,7 @@ export class NarrationPlayer {
     this.abandonStep()
     this.update({ index, finished: false, phase: 'idle', failureReason: null })
     if (this.state.autoplay) this.startStep()
+    else this.prepareAhead()
   }
 
   /** Plays the current step's narration from the start, whether or not in play mode. */
@@ -275,7 +300,7 @@ export class NarrationPlayer {
   }
 
   setPlaybackRate(rate: number) {
-    this.audio.setPlaybackRate(rate)
+    this.audio.setPlaybackRate(rate * NARRATION_PACE)
     this.update({ playbackRate: rate })
   }
 
@@ -329,8 +354,20 @@ export class NarrationPlayer {
     }
 
     const known = this.state.narrations[step.id]
+    if (!known && !this.listed) {
+      // Play was pressed before the narrations were listed (or listing them failed): wait for them, rather than
+      // pass over the step's voice.
+      this.update({ phase: 'loading', failureReason: null })
+      this.watchLoading(step, generation)
+      void this.loadNarrations().then((loaded) => {
+        if (generation !== this.generation) return
+        if (loaded) this.startStep()
+        else this.fail(step, 'The narration could not be loaded')
+      })
+      return
+    }
     if (known?.status === 'READY' && known.audioUrl) {
-      this.playUrl(known.audioUrl, generation)
+      this.playNarration(known, generation)
       return
     }
     // Only narration that exists (or is already being generated elsewhere) is used; nothing is requested.
@@ -345,7 +382,7 @@ export class NarrationPlayer {
   private handleNarration(step: PlayerStep, narration: StepNarration, generation: number) {
     if (narration.status === 'READY' && narration.audioUrl) {
       this.generatingSince = null
-      this.playUrl(narration.audioUrl, generation)
+      this.playNarration(narration, generation)
     } else if (!narration.narratable || narration.status === 'NOT_GENERATED' || narration.status === 'STALE') {
       // Not generated (or out of date): shown for a reading-time dwell — playing never asks for audio.
       this.generatingSince = null
@@ -384,6 +421,67 @@ export class NarrationPlayer {
     this.handleNarration(step, current ?? { stepId: step.id, status: 'GENERATING', narratable: true }, generation)
   }
 
+  private loadNarrations(): Promise<boolean> {
+    if (!this.source) return Promise.resolve(false)
+    this.listing ??= this.source.list().then(
+      (narrations) => {
+        this.listed = true
+        this.mergeNarrations(narrations)
+        return true
+      },
+      () => false,
+    ).finally(() => {
+      this.listing = null
+    })
+    return this.listing
+  }
+
+  /** Plays a step's narration, prepared if its source does that, and has the next ones prepared meanwhile. */
+  private playNarration(narration: StepNarration, generation: number) {
+    const url = narration.audioUrl as string
+    if (!this.source?.prepare || this.prepared.has(url)) {
+      // At once: some browsers only let a click start sound when nothing is waited for in between.
+      this.playUrl(url, generation)
+    } else {
+      this.update({ phase: 'loading', failureReason: null })
+      this.watchLoading(this.steps[this.state.index], generation)
+      void this.prepare(narration).then((prepared) => {
+        if (generation === this.generation) this.playUrl(prepared.audioUrl as string, generation)
+      })
+    }
+    this.prepareAhead()
+  }
+
+  private async prepare(narration: StepNarration): Promise<StepNarration> {
+    const prepared = (await this.source?.prepare?.(narration)) ?? narration
+    if (prepared.audioUrl) this.prepared.add(prepared.audioUrl)
+    // Newer audio may have been listed meanwhile; that one stays.
+    if (prepared !== narration && this.state.narrations[narration.stepId]?.audioUrl === narration.audioUrl) {
+      this.mergeNarrations([prepared])
+    }
+    return prepared
+  }
+
+  /** Has the narration of the current step and the next ones ready before they are needed. */
+  private prepareAhead() {
+    if (!this.source?.prepare || !this.state.narrationEnabled) return
+    for (const step of this.steps.slice(this.state.index, this.state.index + 1 + STEPS_AHEAD)) {
+      const narration = this.state.narrations[step.id]
+      if (narration?.status === 'READY' && narration.audioUrl && !this.prepared.has(narration.audioUrl)) void this.prepare(narration)
+    }
+  }
+
+  /** Loading never holds the walkthrough up for good: after a while the step is shown without its voice. */
+  private watchLoading(step: PlayerStep | undefined, generation: number) {
+    this.cancelTimer()
+    this.timer = this.setTimer(() => {
+      this.timer = null
+      if (generation !== this.generation || this.state.phase !== 'loading') return
+      this.abandonStep()
+      this.fail(step, 'The narration is taking too long to load')
+    }, this.loadTimeoutMs)
+  }
+
   private playUrl(url: string, generation: number) {
     if (this.loadedUrl !== url) {
       this.audio.load(url)
@@ -392,14 +490,18 @@ export class NarrationPlayer {
       this.audio.rewind()
     }
     this.update({ phase: 'loading', failureReason: null })
+    this.watchLoading(this.steps[this.state.index], generation)
     this.audio.play().then(
       () => {
         if (generation !== this.generation) return
+        this.cancelTimer()
+        this.playingSince = this.now()
         this.update({ phase: 'playing' })
       },
       (error: unknown) => {
         if (generation !== this.generation) return
         if (error instanceof Error && error.name === 'NotAllowedError') {
+          this.cancelTimer()
           this.update({ phase: 'blocked' })
           return
         }
@@ -433,7 +535,7 @@ export class NarrationPlayer {
     this.timer = this.setTimer(() => {
       this.timer = null
       if (generation === this.generation) this.advance()
-    }, this.dwellMs)
+    }, Math.max(this.dwellMs, this.minStepMs - (this.now() - this.playingSince)))
   }
 
   private handleAudioError() {
@@ -445,6 +547,7 @@ export class NarrationPlayer {
   }
 
   private fail(step: PlayerStep | undefined, reason: string) {
+    this.cancelTimer()
     this.update({ phase: 'failed', failureReason: reason })
     if (step) this.scheduleSilentAdvance(step)
   }

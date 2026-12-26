@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CLIP_SAMPLE_RATE, type LoadedClip } from './loadClip'
+import { SPEECH_SAMPLE_RATE } from '../walkthrough/narration/speechAudio'
+import type { LoadedClip } from './loadClip'
 
 export type ClipPlayback = {
   playing: boolean
@@ -87,7 +88,7 @@ export function useClipPlayback(clip: LoadedClip | null, draw: (time: number) =>
     const context = new AudioContext()
     const gain = context.createGain()
     gain.connect(context.destination)
-    const buffer = context.createBuffer(1, clip.track.length, CLIP_SAMPLE_RATE)
+    const buffer = context.createBuffer(1, clip.track.length, SPEECH_SAMPLE_RATE)
     buffer.copyToChannel(clip.track, 0)
     const current = { context, gain, buffer, source: null, offset: 0, startedAt: 0, frame: 0 }
     engine.current = current
