@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { FeedbackApi } from '../../api'
 import { FEEDBACK_PARAM, PENDING_ERROR_KEY, useFeedback } from '../../shared/feedback/feedbackContext'
 import { FEEDBACK_STATUS_LABELS, FEEDBACK_TYPE_LABELS, FEEDBACK_TYPES } from '../../shared/feedback/feedbackLabels'
+import { ErrorState } from '../../shared/components/page'
 import { formatDate } from '../../shared/format/date'
 import { useApiData } from '../../shared/hooks/useApiData'
 
@@ -50,7 +51,7 @@ export default function HelpFeedbackSection() {
         </button>
       </div>
 
-      {reports.error && <p className="account-settings-muted">Your reports couldn’t be loaded. {reports.error}</p>}
+      {reports.error && <ErrorState compact title="Couldn’t load your reports" message={reports.error} onRetry={reports.reload} />}
       {reports.data && reports.data.length > 0 && (
         <>
           <h3 className="feedback-mine-title">Your reports</h3>
