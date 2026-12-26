@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * MongoDB document representing a piece of kitchen equipment (e.g. pan,
@@ -34,6 +35,15 @@ public class Equipment {
      * recipe. Populated by the admin global-asset image generation.
      */
     private String imageUrl;
+
+    /** Which entry of the built-in list this is (see {@code EquipmentCatalogSeeder}); null for items added by hand. */
+    private String catalogSlug;
+
+    /** Emoji shown while there is no picture. */
+    private String icon;
+
+    /** Other names it is found by, e.g. "Skillet" for a frying pan. */
+    private List<String> aliases;
 
     @CreatedDate
     private LocalDateTime createdAt;

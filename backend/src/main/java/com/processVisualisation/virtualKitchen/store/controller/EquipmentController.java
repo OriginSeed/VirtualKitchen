@@ -36,6 +36,12 @@ public class EquipmentController {
         return build(service.create(dto), "created");
     }
 
+    /** Changes an entry's name and description. */
+    @PutMapping("/{id}")
+    public ApiResponse<EquipmentResponseDTO> update(@PathVariable Long id, @Valid @RequestBody EquipmentRequestDTO dto){
+        return build(service.update(id, dto), "updated");
+    }
+
     /**
      * Retrieves every equipment catalog entry.
      *

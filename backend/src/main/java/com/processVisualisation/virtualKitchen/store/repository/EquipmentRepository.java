@@ -3,7 +3,7 @@ package com.processVisualisation.virtualKitchen.store.repository;
 import com.processVisualisation.virtualKitchen.store.model.Equipment;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
-import java.util.Optional;
+import java.util.List;
 
 /**
  * Spring Data MongoDB repository for {@link Equipment} catalog documents,
@@ -11,9 +11,6 @@ import java.util.Optional;
  */
 public interface EquipmentRepository extends MongoRepository<Equipment, Long> {
 
-    /** Fetches the equipment document with the given unique name, if any. */
-    Optional<Equipment> findByName(String name);
-
-    /** Checks whether an equipment document with the given name already exists. */
-    boolean existsByName(String name);
+    /** The items with this name, whatever the capitals. */
+    List<Equipment> findByNameIgnoreCase(String name);
 }

@@ -40,6 +40,8 @@ public class EquipmentMapper {
                 .name(e.getName())
                 .description(e.getDescription())
                 .imageUrl(e.getImageUrl())
+                .icon(e.getIcon())
+                .aliases(e.getAliases())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())
                 .build();
