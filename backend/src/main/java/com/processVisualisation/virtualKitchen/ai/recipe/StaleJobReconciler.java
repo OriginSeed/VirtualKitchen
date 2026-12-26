@@ -1,5 +1,7 @@
 package com.processVisualisation.virtualKitchen.ai.recipe;
 
+import com.processVisualisation.virtualKitchen.ai.recipe.narration.model.StepNarration;
+import com.processVisualisation.virtualKitchen.ai.recipe.narration.model.StepNarrationStatus;
 import com.processVisualisation.virtualKitchen.common.logging.LogScope;
 
 import com.processVisualisation.virtualKitchen.ai.platform.credit.CreditReservation;
@@ -27,6 +29,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -45,6 +48,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * change or finished step. Runs once at startup and then periodically. Safe on multiple
  * instances: every transition is conditional on the job still being active and still stale,
  * and credits are released only by the instance whose {@code findAndModify} claimed the request.
+ * <p>
+ * At startup, everything written before this process started was left by the one before it, so with
+ * {@code app.jobs.fail-interrupted-at-startup} it is ended at once instead of after the threshold:
+ * the user can try again right after a restart. Switch that off when several instances share the database
+ * (another instance's live jobs would be ended too).
  */
 @Component
 public class StaleJobReconciler {
@@ -72,33 +80,89 @@ public class StaleJobReconciler {
         this.aiRequestStaleAfter = Duration.ofMillis(aiRequestStaleAfterMs);
     }
 
+    private boolean failInterruptedAtStartup;
+
+    @Value("${app.jobs.fail-interrupted-at-startup:false}")
+    void setFailInterruptedAtStartup(boolean failInterruptedAtStartup) {
+        this.failInterruptedAtStartup = failInterruptedAtStartup;
+    }
+
+    /** Everything last written before these moments is no longer driven by anyone. */
+    private record Cutoffs(Instant running, Instant queued, Instant aiRequests) {
+    }
+
+    private Cutoffs stale(Instant now) {
+        return new Cutoffs(now.minus(jobStaleAfter), now.minus(queuedStaleAfter), now.minus(aiRequestStaleAfter));
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
+        if (failInterruptedAtStartup) {
+            endInterrupted(Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime()));
+        }
         reconcile();
+    }
+
+    /** Ends what the previous process was doing when it stopped. */
+    void endInterrupted(Instant startedAt) {
+        sweep(Instant.now(), new Cutoffs(startedAt, startedAt, startedAt));
+        try {
+            // Voice being made: the step can be asked for again at once instead of when its claim runs out.
+            long freed = mongoTemplate.updateMulti(Query.query(where("status").is(StepNarrationStatus.GENERATING)
+                            .and("updatedAt").lt(startedAt)), new Update().set("leaseUntil", startedAt),
+                    StepNarration.class).getModifiedCount();
+            if (freed > 0) {
+                log.warn("event=interrupted_narrations_freed count={}", freed);
+            }
+        } catch (RuntimeException e) {
+            log.warn("event=interrupted_narrations_not_freed error={}", e.toString());
+        }
     }
 
     @Scheduled(
             fixedDelayString = "${app.jobs.reconciler.fixed-delay-ms:300000}",
             initialDelayString = "${app.jobs.reconciler.fixed-delay-ms:300000}")
     public void reconcile() {
+        Instant now = Instant.now();
+        sweep(now, stale(now));
+    }
+
+    private void sweep(Instant now, Cutoffs cutoffs) {
         // Scheduler threads have no request ID; a per-sweep job ID groups this sweep's log lines instead.
         try (LogScope ignored = LogScope.with(MdcKeys.AREA, "system", MdcKeys.ACTION, "scheduled.stale_job_sweep", MdcKeys.JOB_ID,
                 "stale-job-sweep-" + Long.toHexString(System.currentTimeMillis()))) {
-            Instant now = Instant.now();
-            failStaleGenerationJobs(now);
-            failStaleVisualizationJobs(now);
-            failStaleStoryboards(now);
-            failStaleStepFixes(now);
-            failStaleAiRequests(now);
-            settleStaleCreditBundles(now);
-        } catch (Exception e) {
-            // Never let one bad sweep kill the schedule; the next run retries.
-            log.warn("event=stale_job_sweep_failed error={}", e.toString());
+            step("generation_jobs", () -> failStaleGenerationJobs(now, cutoffs));
+            step("visualization_jobs", () -> failStaleVisualizationJobs(now, cutoffs));
+            step("storyboards", () -> failStaleStoryboards(now, cutoffs));
+            step("step_fixes", () -> failStaleStepFixes(now, cutoffs));
+            step("ai_requests", () -> failStaleAiRequests(now, cutoffs));
+            step("credit_bundles", () -> settleStaleCreditBundles(cutoffs));
+            step("credit_holds", () -> releaseAbandonedCredits(now));
         }
     }
 
-    long failStaleGenerationJobs(Instant now) {
-        Query stale = staleJobs(RecipeProcessGenerationJobStatus.QUEUED, RecipeProcessGenerationJobStatus.IN_PROGRESS, now);
+    /** Runs one part of the sweep; when it fails the others still run, and the next sweep tries it again. */
+    private static void step(String what, Runnable part) {
+        try {
+            part.run();
+        } catch (Exception e) {
+            log.warn("event=stale_job_sweep_failed part={} error={}", what, e.toString());
+        }
+    }
+
+    /** Hands back credits still held long after any request or bundle of theirs could be running. */
+    private void releaseAbandonedCredits(Instant now) {
+        int released = creditService.releaseAbandoned(now.minus(aiRequestStaleAfter.multipliedBy(2)), reservationId ->
+                (creditBundles != null && creditBundles.holds(reservationId))
+                        || mongoTemplate.exists(Query.query(where("creditTransactionId").is(reservationId)
+                        .and("status").in(AiRequestStatus.QUEUED, AiRequestStatus.PROCESSING)), AiRequestJob.class));
+        if (released > 0) {
+            log.warn("event=abandoned_credit_holds_released count={}", released);
+        }
+    }
+
+    private long failStaleGenerationJobs(Instant now, Cutoffs cutoffs) {
+        Query stale = staleJobs(RecipeProcessGenerationJobStatus.QUEUED, RecipeProcessGenerationJobStatus.IN_PROGRESS, cutoffs);
         long failed = mongoTemplate.updateMulti(stale, interruptedUpdate(RecipeProcessGenerationJobStatus.FAILED, now),
                 RecipeProcessGenerationJob.class).getModifiedCount();
         if (failed > 0) {
@@ -107,8 +171,8 @@ public class StaleJobReconciler {
         return failed;
     }
 
-    long failStaleVisualizationJobs(Instant now) {
-        Query stale = staleJobs(VisualizationJobStatus.QUEUED, VisualizationJobStatus.IN_PROGRESS, now);
+    private long failStaleVisualizationJobs(Instant now, Cutoffs cutoffs) {
+        Query stale = staleJobs(VisualizationJobStatus.QUEUED, VisualizationJobStatus.IN_PROGRESS, cutoffs);
         long failed = mongoTemplate.updateMulti(stale, interruptedUpdate(VisualizationJobStatus.FAILED, now),
                 VisualizationJob.class).getModifiedCount();
         if (failed > 0) {
@@ -117,8 +181,8 @@ public class StaleJobReconciler {
         return failed;
     }
 
-    long failStaleStoryboards(Instant now) {
-        Query stale = staleJobs(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS, now);
+    private long failStaleStoryboards(Instant now, Cutoffs cutoffs) {
+        Query stale = staleJobs(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS, cutoffs);
         long failed = mongoTemplate.updateMulti(stale, interruptedUpdate(StoryboardStatus.FAILED, now),
                 RecipeStoryboard.class).getModifiedCount();
         if (failed > 0) {
@@ -127,8 +191,8 @@ public class StaleJobReconciler {
         return failed;
     }
 
-    long failStaleStepFixes(Instant now) {
-        Query stale = staleJobs(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS, now);
+    private long failStaleStepFixes(Instant now, Cutoffs cutoffs) {
+        Query stale = staleJobs(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS, cutoffs);
         long failed = mongoTemplate.updateMulti(stale, interruptedUpdate(StoryboardStatus.FAILED, now),
                 com.processVisualisation.virtualKitchen.ai.recipe.storyboard.model.StoryboardStepFix.class).getModifiedCount();
         if (failed > 0) {
@@ -149,11 +213,11 @@ public class StaleJobReconciler {
      * Settles batch charges whose requests never all reported back (a restart mid-run): what was generated is kept,
      * the rest refunded.
      */
-    int settleStaleCreditBundles(Instant now) {
+    private int settleStaleCreditBundles(Cutoffs cutoffs) {
         if (creditBundles == null) {
             return 0;
         }
-        int settled = creditBundles.settleStale(now.minus(aiRequestStaleAfter));
+        int settled = creditBundles.settleStale(cutoffs.aiRequests());
         if (settled > 0) {
             log.warn("event=stale_credit_bundles_settled count={}", settled);
         }
@@ -164,8 +228,8 @@ public class StaleJobReconciler {
      * Claims stale requests one at a time so each one's credit reservation is released exactly
      * once, by whichever instance's {@code findAndModify} flipped it out of its active status.
      */
-    int failStaleAiRequests(Instant now) {
-        Instant cutoff = now.minus(aiRequestStaleAfter);
+    private int failStaleAiRequests(Instant now, Cutoffs cutoffs) {
+        Instant cutoff = cutoffs.aiRequests();
         Query stale = Query.query(new Criteria().orOperator(
                 where("status").is(AiRequestStatus.PROCESSING).and("startedAt").lt(cutoff),
                 where("status").is(AiRequestStatus.QUEUED).and("queuedAt").lt(cutoff)));
@@ -199,10 +263,10 @@ public class StaleJobReconciler {
      * (it touches nothing until then), so it gets more time; when it is finally picked up, the worker's claim sees it
      * is no longer QUEUED and stops without spending anything.
      */
-    private Query staleJobs(Enum<?> queued, Enum<?> inProgress, Instant now) {
+    private static Query staleJobs(Enum<?> queued, Enum<?> inProgress, Cutoffs cutoffs) {
         return Query.query(new Criteria().orOperator(
-                where("status").is(inProgress).and("updatedAt").lt(now.minus(jobStaleAfter)),
-                where("status").is(queued).and("updatedAt").lt(now.minus(queuedStaleAfter))));
+                where("status").is(inProgress).and("updatedAt").lt(cutoffs.running()),
+                where("status").is(queued).and("updatedAt").lt(cutoffs.queued())));
     }
 
     private static Update interruptedUpdate(Enum<?> failedStatus, Instant now) {

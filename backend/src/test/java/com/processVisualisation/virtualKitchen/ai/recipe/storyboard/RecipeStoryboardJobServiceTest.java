@@ -131,8 +131,8 @@ class RecipeStoryboardJobServiceTest {
         processes = new ArrayList<>(StoryboardTestFixtures.layeredRecipe());
         source = StoryboardTestFixtures.source(processes);
         when(processRepository.findByRecipeId(RECIPE_ID)).thenAnswer(invocation -> processes);
-        when(visualizationService.prepareStepContexts(anyLong())).thenAnswer(invocation -> StoryboardTestFixtures.prepared(
-                processes.stream().filter(process -> process.getId().equals(invocation.getArgument(0))).toList()).get(0));
+        when(visualizationService.prepareStepContexts(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(invocation -> StoryboardTestFixtures.prepared(invocation.getArgument(0)));
         when(visualizationJobRepository.findByRecipeIdAndStatusIn(anyString(), any())).thenReturn(List.of());
 
         when(storyboardRepository.findByActiveKey(anyString())).thenReturn(Optional.empty());
@@ -184,7 +184,8 @@ class RecipeStoryboardJobServiceTest {
 
         service = new RecipeStoryboardJobService(storyboardRepository, recipeTemplateRepository, processRepository,
                 visualizationService, visualizationJobRepository, planner, masterPromptWriter,
-                new StoryboardPanelAttacher(imageStorageClient, assetRepository, sequences, processRepository),
+                new StoryboardPanelAttacher(imageStorageClient, assetRepository, sequences, processRepository,
+                        new com.processVisualisation.virtualKitchen.common.concurrent.ThreadPoolTaskPool(2, "test-recipe-files")),
                 new StoryboardImageArtifactConsumer(imageStorageClient, storyboardRepository, mongoTemplate),
                 queueService, clientResolver, mock(AiArtifactService.class), mock(GeneratedImageCodec.class), imageProfiles,
                 properties, mongoTemplate, taskPool);
@@ -388,6 +389,58 @@ class RecipeStoryboardJobServiceTest {
         assertTrue(storyboard.getWarnings().get(0).contains("could not be cut"), storyboard.getWarnings().toString());
         assertTrue(storyboard.getPanels().stream().allMatch(panel -> panel.getImageUrl() == null));
         verify(processRepository, never()).setStepVisualization(anyLong(), anyString(), any(), any(), any());
+    }
+
+    @Test
+    void whenOnePanelCannotBeStored_theOthersStillReachTheirSteps() throws Exception {
+        when(imageStorageClient.upload(any(), anyString(), org.mockito.ArgumentMatchers.contains("/panels/03")))
+                .thenThrow(new IllegalStateException("storage hiccup"));
+
+        RecipeStoryboardResponseDTO storyboard = service.startJob(OWNER, RECIPE_ID, false, false);
+
+        assertEquals(StoryboardStatus.COMPLETED, lastSet("status"));
+        assertEquals(6, storyboard.getPanels().stream().filter(panel -> panel.getImageUrl() != null).count());
+        assertEquals(6, storyboard.getSteps().size());
+        assertTrue(storyboard.getWarnings().get(0).contains("could not be stored"), storyboard.getWarnings().toString());
+    }
+
+    @Test
+    void aRetryAfterTheImageWasDrawn_usesThatImage() throws Exception {
+        RecipeStoryboard failed = failedAtImage(source.hash());
+        failed.setImageUrl("https://images.test/drawn.png");
+        when(storyboardRepository.findFirstByRecipeIdOrderByCreatedAtDesc(RECIPE_ID)).thenReturn(Optional.of(failed));
+        when(imageStorageClient.download("https://images.test/drawn.png")).thenReturn(
+                new ImageStorageClient.StoredImage("image/png", StoryboardGridSlicingTest.grid(300, 300, 3, 3, 4, 0)));
+        service.setImageStorageClient(imageStorageClient);
+
+        RecipeStoryboardResponseDTO storyboard = service.startJob(OWNER, RECIPE_ID, false, false);
+
+        verify(imageClient, never()).generate(anyString(), any(), any());
+        assertEquals("https://images.test/drawn.png", storyboard.getImageUrl());
+        assertEquals(7, storyboard.getSteps().size());
+    }
+
+    @Test
+    void aRunEndedMeanwhile_spendsNothingMore() throws Exception {
+        when(mongoTemplate.updateFirst(any(org.springframework.data.mongodb.core.query.Query.class),
+                any(org.springframework.data.mongodb.core.query.UpdateDefinition.class), org.mockito.ArgumentMatchers.<Class<?>>any()))
+                .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 1L, null),
+                        com.mongodb.client.result.UpdateResult.acknowledged(0, 0L, null));
+
+        service.startJob(OWNER, RECIPE_ID, false, false);
+
+        verify(planner, never()).plan(any(), any(), any(), anyInt());
+        verify(imageClient, never()).generate(anyString(), any(), any());
+    }
+
+    @Test
+    void aStoryboardWaitsForAStepImageThatIsBeingFixed() {
+        StoryboardStepFixRepository fixes = mock(StoryboardStepFixRepository.class);
+        when(fixes.existsByRecipeIdAndActiveKeyNotNull(RECIPE_ID)).thenReturn(true);
+        service.setStepFixRepository(fixes);
+
+        assertThrows(RecipeStoryboardException.class, () -> service.startJob(OWNER, RECIPE_ID, false, false));
+        verify(storyboardRepository, never()).insert(any(RecipeStoryboard.class));
     }
 
     @Test

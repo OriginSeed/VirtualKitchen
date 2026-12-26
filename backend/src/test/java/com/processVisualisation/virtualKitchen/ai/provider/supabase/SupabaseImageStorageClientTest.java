@@ -73,15 +73,32 @@ class SupabaseImageStorageClientTest {
     }
 
     @Test
-    void upload_serverError_throwsCommunicationExceptionSoTheFailureIsClassifiedAsTransient() {
+    void upload_serverError_isTriedThreeTimes_thenFailsAsTransient() {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(BASE_URL + "/storage/v1/object/recipe-images/path.png"))
+        server.expect(org.springframework.test.web.client.ExpectedCount.times(3), requestTo(BASE_URL + "/storage/v1/object/recipe-images/path.png"))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         SupabaseImageStorageClient client = new SupabaseImageStorageClient(builder.build(), properties);
+        client.setRetryPausesMs(0, 0);
 
         AiCommunicationException error = assertThrows(AiCommunicationException.class,
                 () -> client.upload(DATA, "image/png", "path.png"));
         assertEquals(true, error.getMessage().contains("503"));
+        server.verify();
+    }
+
+    @Test
+    void upload_succeedingOnTheSecondAttempt_mayReplaceWhatTheFirstLeft() {
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        String address = BASE_URL + "/storage/v1/object/recipe-images/path.png";
+        server.expect(requestTo(address)).andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("x-upsert", "false"))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        server.expect(requestTo(address)).andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("x-upsert", "true"))
+                .andRespond(withSuccess());
+        SupabaseImageStorageClient client = new SupabaseImageStorageClient(builder.build(), properties);
+        client.setRetryPausesMs(0, 0);
+
+        assertEquals(BASE_URL + "/storage/v1/object/public/recipe-images/path.png", client.upload(DATA, "image/png", "path.png"));
+        server.verify();
     }
 
     @Test

@@ -73,8 +73,14 @@ public interface StepNarrationStore {
             Long userId,
             Instant now,
             Instant leaseUntil,
-            boolean force
+            boolean force,
+            /** False when the step was just seen to have no record yet: the claim then tries to create it first. */
+            boolean recorded
     ) {
+        public Claim(String narrationKey, Long recipeId, Long processId, String stepId, String sourceTextHash, String token,
+                     Long userId, Instant now, Instant leaseUntil, boolean force) {
+            this(narrationKey, recipeId, processId, stepId, sourceTextHash, token, userId, now, leaseUntil, force, true);
+        }
     }
 
     record ReadyAudio(

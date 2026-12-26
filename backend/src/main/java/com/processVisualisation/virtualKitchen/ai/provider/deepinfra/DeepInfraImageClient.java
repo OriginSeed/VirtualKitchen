@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -123,7 +123,7 @@ public class DeepInfraImageClient implements ImageGenerationClient {
                 throw new AiRateLimitedException("DeepInfra image " + reason, DeepInfraClient.retryAfter(ex), ex);
             }
             throw new AiCommunicationException("DeepInfra image request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("DeepInfra image request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process DeepInfra image JSON payload", ex);

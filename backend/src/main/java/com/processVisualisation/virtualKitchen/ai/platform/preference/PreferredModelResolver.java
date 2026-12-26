@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Reads and saves the user's own AI choices, and resolves what a user's request runs on when the caller names no
@@ -67,8 +68,50 @@ public class PreferredModelResolver {
 
     /** What a request of the user's runs on, and its price, before any credit step-down. */
     public ResolvedChoice resolveChoice(Long userId, AiCapability capability) {
+        return resolveChoice(() -> load(userId), capability);
+    }
+
+    private Optional<UserAiPreferences> load(Long userId) {
+        return userId == null ? Optional.empty() : repository.findById(userId);
+    }
+
+    /** The user's saved choices, read once, for a caller that asks several things about them. */
+    public Choices choicesOf(Long userId) {
+        return new Choices(load(userId));
+    }
+
+    /** One user's saved choices as they were when read; each method answers like the resolver's method of that name. */
+    public final class Choices {
+        private final Optional<UserAiPreferences> prefs;
+
+        private Choices(Optional<UserAiPreferences> prefs) {
+            this.prefs = prefs;
+        }
+
+        public ResolvedChoice resolveChoice(AiCapability capability) {
+            return PreferredModelResolver.this.resolveChoice(() -> prefs, capability);
+        }
+
+        public Map<String, String> saved() {
+            return prefs.map(p -> mapOf(p.getModelKeys())).orElseGet(LinkedHashMap::new);
+        }
+
+        public Optional<QualityLevel> savedLevel(AiCapability capability) {
+            return PreferredModelResolver.this.savedLevel(prefs, capability);
+        }
+
+        public Optional<ModelDefinition> savedAdminModel(AiCapability capability) {
+            return PreferredModelResolver.this.savedAdminModel(prefs, capability);
+        }
+
+        public Optional<ModelDefinition> preferred(AiCapability capability) {
+            return PreferredModelResolver.this.preferred(prefs, capability);
+        }
+    }
+
+    private ResolvedChoice resolveChoice(Supplier<Optional<UserAiPreferences>> saved, AiCapability capability) {
         if (tiers == null) {
-            return ResolvedChoice.direct(legacyResolve(userId, capability));
+            return ResolvedChoice.direct(legacyResolve(saved, capability));
         }
         Optional<String> run = AiRunModels.keyFor(capability);
         if (run.isPresent()) {
@@ -81,14 +124,12 @@ public class PreferredModelResolver {
                 return ResolvedChoice.direct(model.get());
             }
         }
-        Optional<UserAiPreferences> prefs = userId == null ? Optional.empty() : repository.findById(userId);
-        Optional<ModelDefinition> adminOverride = prefs.map(p -> mapOf(p.getAdminModelKeys()).get(capability.name()))
-                .flatMap(key -> directModel(key, capability));
+        Optional<UserAiPreferences> prefs = saved.get();
+        Optional<ModelDefinition> adminOverride = savedAdminModel(prefs, capability);
         if (adminOverride.isPresent()) {
             return ResolvedChoice.direct(adminOverride.get());
         }
-        Optional<QualityLevel> saved = prefs.flatMap(p -> levelOfChoice(capability, mapOf(p.getModelKeys()).get(capability.name())));
-        return atLevel(capability, saved.orElseGet(() -> tiers.defaultLevel(capability)));
+        return atLevel(capability, savedLevel(prefs, capability).orElseGet(() -> tiers.defaultLevel(capability)));
     }
 
     /**
@@ -115,20 +156,23 @@ public class PreferredModelResolver {
 
     /** The user's saved level for {@code capability}, if they chose one (a legacy model key reads as its level). */
     public Optional<QualityLevel> savedLevel(Long userId, AiCapability capability) {
-        if (tiers == null || userId == null) {
+        return tiers == null ? Optional.empty() : savedLevel(load(userId), capability);
+    }
+
+    private Optional<QualityLevel> savedLevel(Optional<UserAiPreferences> prefs, AiCapability capability) {
+        if (tiers == null) {
             return Optional.empty();
         }
-        return repository.findById(userId)
-                .flatMap(p -> levelOfChoice(capability, mapOf(p.getModelKeys()).get(capability.name())));
+        return prefs.flatMap(p -> levelOfChoice(capability, mapOf(p.getModelKeys()).get(capability.name())));
     }
 
     /** An admin's saved model override for {@code capability} that is still usable. */
     public Optional<ModelDefinition> savedAdminModel(Long userId, AiCapability capability) {
-        if (userId == null) {
-            return Optional.empty();
-        }
-        return repository.findById(userId)
-                .map(p -> mapOf(p.getAdminModelKeys()).get(capability.name()))
+        return savedAdminModel(load(userId), capability);
+    }
+
+    private Optional<ModelDefinition> savedAdminModel(Optional<UserAiPreferences> prefs, AiCapability capability) {
+        return prefs.map(p -> mapOf(p.getAdminModelKeys()).get(capability.name()))
                 .flatMap(key -> directModel(key, capability));
     }
 
@@ -154,17 +198,17 @@ public class PreferredModelResolver {
 
     /** The user's usable choice for {@code capability}, if they made one. */
     public Optional<ModelDefinition> preferred(Long userId, AiCapability capability) {
-        if (userId == null) {
-            return Optional.empty();
-        }
-        return repository.findById(userId)
-                .map(prefs -> mapOf(prefs.getModelKeys()).get(capability.name()))
+        return preferred(load(userId), capability);
+    }
+
+    private Optional<ModelDefinition> preferred(Optional<UserAiPreferences> prefs, AiCapability capability) {
+        return prefs.map(p -> mapOf(p.getModelKeys()).get(capability.name()))
                 .flatMap(key -> usable(key, capability));
     }
 
-    private ModelDefinition legacyResolve(Long userId, AiCapability capability) {
+    private ModelDefinition legacyResolve(Supplier<Optional<UserAiPreferences>> saved, AiCapability capability) {
         return AiRunModels.keyFor(capability).flatMap(key -> usable(key, capability))
-                .or(() -> preferred(userId, capability))
+                .or(() -> preferred(saved.get(), capability))
                 .orElseGet(() -> registry.defaultFor(capability));
     }
 
@@ -221,7 +265,7 @@ public class PreferredModelResolver {
     }
 
     /** Replaces the user's level for the given capabilities; a null level clears it (the default applies). */
-    public void saveLevels(Long userId, Map<AiCapability, QualityLevel> levels) {
+    public synchronized void saveLevels(Long userId, Map<AiCapability, QualityLevel> levels) {
         UserAiPreferences prefs = loadOrCreate(userId);
         levels.forEach((capability, level) -> {
             if (level == null) {
@@ -239,7 +283,7 @@ public class PreferredModelResolver {
      *
      * @throws IllegalArgumentException if a model is unknown, disabled or of another capability
      */
-    public void saveAdminModels(Long userId, Map<AiCapability, String> modelKeys) {
+    public synchronized void saveAdminModels(Long userId, Map<AiCapability, String> modelKeys) {
         UserAiPreferences prefs = loadOrCreate(userId);
         modelKeys.forEach((capability, key) -> {
             if (key == null || key.isBlank()) {
@@ -261,7 +305,7 @@ public class PreferredModelResolver {
      *
      * @throws IllegalArgumentException if a model is unknown, of another capability, disabled, or not offered to users
      */
-    public Map<String, String> save(Long userId, Map<AiCapability, String> choices) {
+    public synchronized Map<String, String> save(Long userId, Map<AiCapability, String> choices) {
         UserAiPreferences prefs = loadOrCreate(userId);
         for (Map.Entry<AiCapability, String> choice : choices.entrySet()) {
             String key = choice.getValue();

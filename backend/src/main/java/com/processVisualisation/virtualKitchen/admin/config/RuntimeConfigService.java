@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataAccessException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -13,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -33,6 +37,8 @@ public class RuntimeConfigService {
     private final Map<String, ConfigSection> sections;
     private final RuntimeConfigOverridesRepository overridesRepository;
     private final AdminConfigAuditRepository auditRepository;
+    /** Sections whose overrides couldn't be read at startup because the database didn't answer; tried again. */
+    private final Set<String> notLoaded = ConcurrentHashMap.newKeySet();
 
     public RuntimeConfigService(List<ConfigSection> sections,
                                 RuntimeConfigOverridesRepository overridesRepository,
@@ -48,25 +54,43 @@ public class RuntimeConfigService {
     /**
      * Re-applies stored overrides at startup. A section whose overrides no longer apply keeps its baseline. Runs
      * first among the startup listeners: the quality levels load after it, once admin-added models are registered.
+     * Nothing here may throw: an exception in a startup listener shuts the application down.
      */
     @EventListener(ApplicationReadyEvent.class)
     @org.springframework.core.annotation.Order(0)
     public void applyStoredOverrides() {
-        for (ConfigSection section : sections.values()) {
+        sections.values().forEach(this::applyStored);
+    }
+
+    /** A section whose overrides couldn't be read at startup would run on its baseline for good; read it again. */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void applyOverridesNotLoadedYet() {
+        for (String sectionId : List.copyOf(notLoaded)) {
+            applyStored(sections.get(sectionId));
+        }
+    }
+
+    private synchronized void applyStored(ConfigSection section) {
+        int count = 0;
+        try {
             if (!section.available()) {
-                continue;
+                return;
             }
             Map<String, String> overrides = storedOverrides(section);
+            notLoaded.remove(section.id());
             if (overrides.isEmpty() && !section.applyAtStartup()) {
-                continue;
+                return;
             }
-            try {
-                section.apply(overrides);
-                log.info("event=runtime_config_overrides_applied section={} count={}", section.id(), overrides.size());
-            } catch (RuntimeException e) {
-                log.warn("event=runtime_config_override_stale section={} count={} errorType={} error=\"{}\"",
-                        section.id(), overrides.size(), e.getClass().getSimpleName(), FailureLogger.oneLine(e.getMessage()));
-            }
+            count = overrides.size();
+            section.apply(overrides);
+            log.info("event=runtime_config_overrides_applied section={} count={}", section.id(), count);
+        } catch (DataAccessException e) {
+            notLoaded.add(section.id());
+            log.error("event=runtime_config_overrides_not_read section={} errorType={} using=baseline retry=true",
+                    section.id(), e.getClass().getSimpleName());
+        } catch (RuntimeException e) {
+            log.warn("event=runtime_config_override_stale section={} count={} errorType={} error=\"{}\"",
+                    section.id(), count, e.getClass().getSimpleName(), FailureLogger.oneLine(e.getMessage()));
         }
     }
 
@@ -85,7 +109,9 @@ public class RuntimeConfigService {
      * @throws IllegalArgumentException for an unknown section/field, a value that is not offered, or an invalid
      *         combination (the live config and the stored overrides are then unchanged)
      */
-    public SectionView update(String sectionId, Map<String, String> changes, Long adminId) {
+    // Every change is synchronized: two admins saving at once would each start from the same stored values, and the
+    // slower one would drop the other's change.
+    public synchronized SectionView update(String sectionId, Map<String, String> changes, Long adminId) {
         ConfigSection section = requireAvailable(sectionId);
         Map<String, String> current = storedOverrides(section);
         Map<String, ConfigField> fields = fieldsByKey(section, current);
@@ -127,7 +153,7 @@ public class RuntimeConfigService {
     }
 
     /** Drops every override in the section and re-applies the baseline. */
-    public SectionView reset(String sectionId, Long adminId) {
+    public synchronized SectionView reset(String sectionId, Long adminId) {
         ConfigSection section = requireAvailable(sectionId);
         Map<String, String> current = storedOverrides(section);
         section.apply(Map.of());
@@ -147,7 +173,7 @@ public class RuntimeConfigService {
      *
      * @throws IllegalArgumentException if they no longer apply; the live config is then unchanged
      */
-    public void reapply(String sectionId) {
+    public synchronized void reapply(String sectionId) {
         ConfigSection section = requireAvailable(sectionId);
         section.apply(storedOverrides(section));
     }
@@ -158,7 +184,7 @@ public class RuntimeConfigService {
     }
 
     /** Drops the section's overrides whose key and value match {@code filter}. */
-    public void dropOverrides(String sectionId, BiPredicate<String, String> filter, Long adminId) {
+    public synchronized void dropOverrides(String sectionId, BiPredicate<String, String> filter, Long adminId) {
         ConfigSection section = requireAvailable(sectionId);
         Map<String, String> current = storedOverrides(section);
         Map<String, String> next = new LinkedHashMap<>(current);

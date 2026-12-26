@@ -5,6 +5,7 @@ import com.processVisualisation.virtualKitchen.ai.assistant.context.RecipeChatCo
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantScope;
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThread;
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThreadRepository;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThreadStore;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileService;
 import com.processVisualisation.virtualKitchen.ai.platform.config.AiGenerationParamsProperties;
 import com.processVisualisation.virtualKitchen.ai.platform.dispatch.AiClientResolver;
@@ -16,6 +17,8 @@ import com.processVisualisation.virtualKitchen.ai.platform.routing.ModelSelectio
 import com.processVisualisation.virtualKitchen.ai.provider.AiClient;
 import com.processVisualisation.virtualKitchen.ai.provider.dto.AiRequest;
 import com.processVisualisation.virtualKitchen.ai.provider.dto.AiResponse;
+import com.processVisualisation.virtualKitchen.common.concurrent.OncePerRequest;
+import com.processVisualisation.virtualKitchen.common.logging.FailureLogger;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
@@ -27,6 +30,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +39,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * The recipe assistant: answers a message in a user's general thread or in a recipe's thread, with the recipe (or the
@@ -53,6 +58,7 @@ public class AssistantService {
     static final int MAX_FOCUS_LENGTH = 40;
 
     private final AssistantThreadRepository threads;
+    private final AssistantThreadStore threadStore;
     private final RecipeTemplateRepository recipes;
     private final HealthProfileService healthProfiles;
     private final RecipeChatContextService recipeContext;
@@ -66,12 +72,16 @@ public class AssistantService {
     private AiGenerationParamsProperties generationParams = new AiGenerationParamsProperties();
     private Clock clock = Clock.systemUTC();
 
-    public AssistantService(AssistantThreadRepository threads, RecipeTemplateRepository recipes,
+    /** Messages being answered right now, by user and client message id: sending one again waits for the same answer. */
+    private final OncePerRequest<Exchange> answering = new OncePerRequest<>(Duration.ZERO);
+
+    public AssistantService(AssistantThreadRepository threads, AssistantThreadStore threadStore, RecipeTemplateRepository recipes,
                             HealthProfileService healthProfiles, RecipeChatContextService recipeContext,
                             RecipeCatalogDigestService catalog, AssistantPromptBuilder prompts,
                             RecipeCreatorPromptBuilder creatorPrompts, AiRequestQueueService queue, AiClientResolver clientResolver,
                             AiJsonResponseSupport responseSupport) {
         this.threads = threads;
+        this.threadStore = threadStore;
         this.recipes = recipes;
         this.healthProfiles = healthProfiles;
         this.recipeContext = recipeContext;
@@ -94,14 +104,29 @@ public class AssistantService {
 
     /** The user's thread, or an empty unsaved one. Recipe threads need read access to the recipe. */
     public AssistantThread thread(Long userId, AssistantScope scope, Long recipeId) {
+        return thread(userId, scope, recipeId, null);
+    }
+
+    /** @param conversationId the new recipe a {@link AssistantScope#CREATE} conversation is about (may be null) */
+    public AssistantThread thread(Long userId, AssistantScope scope, Long recipeId, String conversationId) {
         Long key = threadRecipeId(scope, recipeId);
         if (scope == AssistantScope.RECIPE) readableRecipe(userId, key);
-        return threads.findByUserIdAndScopeAndRecipeId(userId, scope, key).orElseGet(() -> newThread(userId, scope, key));
+        return findOrNew(userId, scope, key, conversationOf(scope, conversationId));
+    }
+
+    private AssistantThread findOrNew(Long userId, AssistantScope scope, Long recipeId, String conversationId) {
+        return threads.findByUserIdAndScopeAndRecipeIdAndConversationId(userId, scope, recipeId, conversationId)
+                .orElseGet(() -> newThread(userId, scope, recipeId, conversationId));
+    }
+
+    private static String conversationOf(AssistantScope scope, String conversationId) {
+        return scope == AssistantScope.CREATE && StringUtils.hasText(conversationId) ? conversationId.trim() : null;
     }
 
     /** "New chat": forgets the thread. */
-    public void clear(Long userId, AssistantScope scope, Long recipeId) {
-        threads.deleteByUserIdAndScopeAndRecipeId(userId, scope, threadRecipeId(scope, recipeId));
+    public void clear(Long userId, AssistantScope scope, Long recipeId, String conversationId) {
+        threads.deleteByUserIdAndScopeAndRecipeIdAndConversationId(userId, scope, threadRecipeId(scope, recipeId),
+                conversationOf(scope, conversationId));
     }
 
     public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
@@ -109,26 +134,45 @@ public class AssistantService {
         return send(userId, scope, recipeId, text, focus, null, clientMessageId);
     }
 
+    public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
+                         CreatorPreferences preferences, String clientMessageId) {
+        return send(userId, scope, recipeId, null, text, focus, preferences, clientMessageId);
+    }
+
     /**
      * @param focus           one-off focus chips such as "Low sodium" (may be null)
      * @param preferences     the recipe creator's options ({@link AssistantScope#CREATE} only; may be null)
-     * @param clientMessageId the client's id for this message, used as the AI request's idempotency key
+     * @param conversationId  the new recipe the conversation is about ({@link AssistantScope#CREATE} only; may be null)
+     * @param clientMessageId the client's id for this message. Sending it again, because the answer never arrived,
+     *                        returns the same answer without asking (and paying) twice.
      * @return the saved user message and the assistant's reply
      */
-    public Exchange send(Long userId, AssistantScope scope, Long recipeId, String text, List<String> focus,
-                         CreatorPreferences preferences, String clientMessageId) {
+    public Exchange send(Long userId, AssistantScope scope, Long recipeId, String conversationId, String text,
+                         List<String> focus, CreatorPreferences preferences, String clientMessageId) {
         if (!StringUtils.hasText(text)) throw new IllegalArgumentException("Type a message first");
+        Supplier<Exchange> answer = () -> answer(userId, scope, recipeId, conversationOf(scope, conversationId), text, focus,
+                preferences, clientMessageId);
+        if (!StringUtils.hasText(clientMessageId)) return answer.get();
+        return answering.run(userId + ":" + clientMessageId, answer);
+    }
+
+    private Exchange answer(Long userId, AssistantScope scope, Long recipeId, String conversationId, String text,
+                            List<String> focus, CreatorPreferences preferences, String clientMessageId) {
         Long key = threadRecipeId(scope, recipeId);
         List<String> cleanFocus = cleanFocus(focus);
         if (scope == AssistantScope.CREATE && preferences != null) {
             for (String label : preferences.labels()) if (!cleanFocus.contains(label)) cleanFocus.add(label);
         }
 
+        RecipeTemplate recipe = scope == AssistantScope.RECIPE ? readableRecipe(userId, key) : null;
+        AssistantThread thread = findOrNew(userId, scope, key, conversationId);
+        Exchange answered = storedAnswer(thread, clientMessageId);
+        if (answered != null) return answered;
+
         String context;
         String recipeName = null;
         Map<Long, RecipeCatalogDigestService.Candidate> candidates = Map.of();
-        if (scope == AssistantScope.RECIPE) {
-            RecipeTemplate recipe = readableRecipe(userId, key);
+        if (recipe != null) {
             recipeName = recipe.getName();
             context = recipeContext.describe(recipe);
         } else {
@@ -142,8 +186,6 @@ public class AssistantService {
         }
         String profile = healthProfiles.forAi(userId).map(HealthProfileService::promptSummary).orElse(null);
 
-        AssistantThread thread = threads.findByUserIdAndScopeAndRecipeId(userId, scope, key)
-                .orElseGet(() -> newThread(userId, scope, key));
         String userPrompt = scope == AssistantScope.CREATE
                 ? creatorPrompts.userPrompt(profile, cleanFocus, context, latestDraft(thread), thread.getMessages(), text)
                 : prompts.userPrompt(scope, profile, cleanFocus, context,
@@ -151,13 +193,14 @@ public class AssistantService {
 
         Map<Long, RecipeCatalogDigestService.Candidate> refs = candidates;
         AiRequestOutcome<AssistantThread.Message> outcome = queue.executeBounded(
-                userId, AiCapability.TEXT_TO_TEXT, null, clientMessageId, CONTEXT,
+                userId, AiCapability.TEXT_TO_TEXT, null, null, CONTEXT,
                 scope == AssistantScope.RECIPE ? String.valueOf(key) : null,
                 selection -> runAttempts(selection, scope, userPrompt, text, refs));
 
         Instant now = clock.instant();
         AssistantThread.Message userMessage = new AssistantThread.Message();
         userMessage.setId(UUID.randomUUID().toString());
+        userMessage.setClientMessageId(clientMessageId);
         userMessage.setRole(AssistantThread.Role.USER);
         userMessage.setText(text.trim());
         userMessage.setContext(cleanFocus);
@@ -169,16 +212,29 @@ public class AssistantService {
             reply.setDifferentDish(true);
         }
 
-        thread.append(userMessage, reply);
-        thread.setUpdatedAt(now);
-        threads.save(thread);
+        try {
+            threadStore.append(thread, now, userMessage, reply);
+        } catch (RuntimeException e) {
+            // The answer is here and paid for: show it even though the conversation won't remember it.
+            FailureLogger.logFailure(log, "assistant_messages_not_saved", e, "scope=" + scope);
+        }
         return new Exchange(userMessage, reply);
+    }
+
+    /** The answer this message already got, or null when it hasn't been answered. */
+    private static Exchange storedAnswer(AssistantThread thread, String clientMessageId) {
+        if (!StringUtils.hasText(clientMessageId)) return null;
+        List<AssistantThread.Message> messages = thread.getMessages();
+        for (int i = 0; i + 1 < messages.size(); i++) {
+            if (clientMessageId.equals(messages.get(i).getClientMessageId())) return new Exchange(messages.get(i), messages.get(i + 1));
+        }
+        return null;
     }
 
     /** Records that the user applied some of a reply's suggestions, and to which recipe version. */
     public AssistantThread.Message markApplied(Long userId, Long recipeId, String messageId, List<String> suggestionIds,
                                                Long versionId) {
-        AssistantThread thread = threads.findByUserIdAndScopeAndRecipeId(userId, AssistantScope.RECIPE, recipeId)
+        AssistantThread thread = threads.findByUserIdAndScopeAndRecipeIdAndConversationId(userId, AssistantScope.RECIPE, recipeId, null)
                 .orElseThrow(() -> new NoSuchElementException("No assistant thread for recipe " + recipeId));
         AssistantThread.Message message = thread.getMessages().stream()
                 .filter(m -> m.getId().equals(messageId) && m.getRole() == AssistantThread.Role.ASSISTANT)
@@ -198,8 +254,9 @@ public class AssistantService {
             versionNumber = version.effectiveVersionNumber();
         }
         message.setApplied(new AssistantThread.Applied(applied, versionId, versionNumber, clock.instant()));
-        thread.setUpdatedAt(clock.instant());
-        threads.save(thread);
+        if (!threadStore.markApplied(thread.getId(), messageId, message.getApplied(), clock.instant())) {
+            throw new NoSuchElementException("No assistant message " + messageId);
+        }
         return message;
     }
 
@@ -322,11 +379,12 @@ public class AssistantService {
         return scope == AssistantScope.RECIPE ? recipeId : null;
     }
 
-    private AssistantThread newThread(Long userId, AssistantScope scope, Long recipeId) {
+    private AssistantThread newThread(Long userId, AssistantScope scope, Long recipeId, String conversationId) {
         AssistantThread thread = new AssistantThread();
         thread.setUserId(userId);
         thread.setScope(scope);
         thread.setRecipeId(recipeId);
+        thread.setConversationId(conversationId);
         thread.setCreatedAt(clock.instant());
         return thread;
     }

@@ -73,7 +73,7 @@ public class AiCreditController {
             @Valid @RequestBody GrantCreditsRequestDTO request
     ) {
         requireAdmin();
-        UserAiCredit updated = creditService.adjust(userId, request.getAmount())
+        UserAiCredit updated = creditService.adjust(userId, request.getAmount(), request.getRequestId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Adjustment of " + request.getAmount() + " would push the user's balance negative"));
         return ApiResponse.<UserAiCreditResponseDTO>builder()

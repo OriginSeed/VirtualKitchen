@@ -14,6 +14,8 @@ import com.processVisualisation.virtualKitchen.store.repository.IngredientReposi
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,7 +25,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -78,26 +82,61 @@ public class RecipeCatalogDigestService {
         int total = readable.size();
         List<RecipeTemplate> chosen = total <= MAX_RECIPES ? readable : best(readable, question, userId);
 
-        Map<Long, List<Process>> processesByRecipe = chosen.isEmpty() ? Map.of()
-                : processRepository.findByRecipeIdIn(chosen.stream().map(RecipeTemplate::getId).toList()).stream()
-                .collect(Collectors.groupingBy(Process::getRecipeId));
-        Set<Long> ingredientIds = new HashSet<>();
-        processesByRecipe.values().forEach(list -> ingredientIds.addAll(RecipeRequirementCalculator.referencedIngredientIds(list)));
-        Map<Long, String> ingredientNames = ingredientIds.isEmpty() ? Map.of()
-                : ingredientRepository.findAllById(ingredientIds).stream()
-                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName, (a, b) -> a));
-
+        Map<Long, Contents> contents = contentsOf(chosen);
         Map<Long, Candidate> candidates = new LinkedHashMap<>();
         StringBuilder text = new StringBuilder();
         for (RecipeTemplate recipe : chosen) {
-            List<Process> processes = processesByRecipe.getOrDefault(recipe.getId(), List.of());
+            Contents steps = contents.get(recipe.getId());
             Candidate candidate = new Candidate(recipe.getId(), recipe.getName(), recipe.isOwnedBy(userId),
                     recipe.getDescription(), EffectiveNutrition.of(recipe), EffectiveNutrition.isWholeRecipe(recipe),
-                    ingredientNames(processes, ingredientNames), stepCount(processes));
+                    steps.ingredients(), steps.steps());
             candidates.put(candidate.id(), candidate);
             text.append(line(candidate)).append('\n');
         }
         return new Digest(text.toString().trim(), candidates, total);
+    }
+
+    /** What a digest line says about a recipe's steps, as of one saved version of them. */
+    private record Contents(Long revision, Instant readAt, List<String> ingredients, int steps) {
+    }
+
+    /** Reading every recipe's steps is most of a digest's work, so it is done again only for a recipe that changed. */
+    private final Map<Long, Contents> contentsByRecipe = new ConcurrentHashMap<>();
+    /** An ingredient renamed in the catalog shows its new name after at most this long. */
+    private static final Duration CONTENTS_MAX_AGE = Duration.ofMinutes(15);
+    private static final int MAX_REMEMBERED = 2_000;
+
+    private Map<Long, Contents> contentsOf(List<RecipeTemplate> recipes) {
+        Instant now = Instant.now();
+        Map<Long, Contents> result = new HashMap<>();
+        List<RecipeTemplate> changed = new ArrayList<>();
+        for (RecipeTemplate recipe : recipes) {
+            Contents known = contentsByRecipe.get(recipe.getId());
+            if (known != null && Objects.equals(known.revision(), recipe.getProcessRevision())
+                    && known.readAt().plus(CONTENTS_MAX_AGE).isAfter(now)) {
+                result.put(recipe.getId(), known);
+            } else {
+                changed.add(recipe);
+            }
+        }
+        if (changed.isEmpty()) return result;
+
+        Map<Long, List<Process>> processesByRecipe = processRepository
+                .findByRecipeIdIn(changed.stream().map(RecipeTemplate::getId).toList()).stream()
+                .collect(Collectors.groupingBy(Process::getRecipeId));
+        Set<Long> ingredientIds = new HashSet<>();
+        processesByRecipe.values().forEach(list -> ingredientIds.addAll(RecipeRequirementCalculator.referencedIngredientIds(list)));
+        Map<Long, String> names = ingredientIds.isEmpty() ? Map.of()
+                : ingredientRepository.findAllById(ingredientIds).stream()
+                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName, (a, b) -> a));
+        if (contentsByRecipe.size() > MAX_REMEMBERED) contentsByRecipe.clear();
+        for (RecipeTemplate recipe : changed) {
+            List<Process> processes = processesByRecipe.getOrDefault(recipe.getId(), List.of());
+            Contents read = new Contents(recipe.getProcessRevision(), now, ingredientNames(processes, names), stepCount(processes));
+            contentsByRecipe.put(recipe.getId(), read);
+            result.put(recipe.getId(), read);
+        }
+        return result;
     }
 
     static String line(Candidate c) {

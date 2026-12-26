@@ -149,6 +149,11 @@ public class StoryboardStepFixService {
         if (running.isPresent()) {
             return toDto(running.get(), true);
         }
+        // Both write the steps' images; one at a time.
+        if (storyboardRepository.findByActiveKey(RecipeStoryboardJobService.activeKey(recipeId)).isPresent()) {
+            throw RecipeStoryboardException.conflict(
+                    "This recipe's pictures are being made right now. Try again once they are finished.");
+        }
 
         VisualizationAsset asset = assetRepository.findByVisualizationKey(VisualizationKeyBuilder.build(String.valueOf(recipeId), stepId))
                 .orElse(null);
@@ -236,12 +241,14 @@ public class StoryboardStepFixService {
             Revised revised = revisePrompt(fix, basePrompt, panel, storyboard == null ? null : storyboard.getDishContext());
             fix.setNewPrompt(revised.prompt());
             fix.setPromptFromTemplate(revised.fromTemplate());
-            update(id, new Update().set("newPrompt", revised.prompt()).set("promptFromTemplate", revised.fromTemplate()));
+            requireRunning(update(id, new Update().set("newPrompt", revised.prompt())
+                    .set("promptFromTemplate", revised.fromTemplate())));
 
             String referenceUrl = StringUtils.hasText(fix.getPreviousImageUrl()) ? fix.getPreviousImageUrl()
                     : panel != null ? panel.getImageUrl() : null;
             ImageGenerationClient.ReferenceImage reference = readReference(referenceUrl);
             Drawn drawn = draw(fix, revised.prompt(), reference);
+            requireRunning(update(id, new Update().set("usedReference", drawn.usedReference())));
 
             VisualizationAsset asset = attach(fix, revised.prompt(), drawn.imageUrl(), drawn.modelKey());
             Instant now = Instant.now();
@@ -455,11 +462,22 @@ public class StoryboardStepFixService {
                 .orElseThrow(() -> new NoSuchElementException("Step image fix not found: " + fixId));
     }
 
-    /** Writes apply only while the fix is still QUEUED or IN_PROGRESS, so a fix failed as stale is never revived. */
-    private void update(String fixId, Update update) {
-        mongoTemplate.updateFirst(query(where("_id").is(fixId)
+    /** Stops a fix that was ended meanwhile before it spends anything more or changes the step. */
+    private static void requireRunning(boolean running) {
+        if (!running) {
+            throw new IllegalStateException("This fix was ended before it finished. Please try again.");
+        }
+    }
+
+    /**
+     * Writes apply only while the fix is still QUEUED or IN_PROGRESS, so a fix failed as stale is never revived.
+     *
+     * @return false when it is no longer running, and nothing was written
+     */
+    private boolean update(String fixId, Update update) {
+        return mongoTemplate.updateFirst(query(where("_id").is(fixId)
                         .and("status").in(StoryboardStatus.QUEUED, StoryboardStatus.IN_PROGRESS)),
-                update.set("updatedAt", Instant.now()), StoryboardStepFix.class);
+                update.set("updatedAt", Instant.now()), StoryboardStepFix.class).getMatchedCount() > 0;
     }
 
     /** Moves the fix from QUEUED to IN_PROGRESS; false when it is no longer queued (e.g. failed as stale). */

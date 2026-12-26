@@ -93,20 +93,60 @@ class StaleJobReconcilerTest {
 
     @Test
     void queuedJobsWaitLongerThanRunningOnesBeforeBeingFailed() {
-        java.time.Instant now = java.time.Instant.parse("2026-01-01T12:00:00Z");
+        java.time.Instant now = java.time.Instant.now();
 
-        reconciler.failStaleGenerationJobs(now);
+        reconciler.reconcile();
 
+        java.util.Map<String, java.time.Instant> cutoffs = generationCutoffs(1).get(0);
+        assertEquals(java.time.Duration.ofMinutes(45),
+                java.time.Duration.between(cutoffs.get("QUEUED"), cutoffs.get("IN_PROGRESS")));
+        assertTrue(!cutoffs.get("IN_PROGRESS").isBefore(now.minusSeconds(15 * 60)));
+    }
+
+    @Test
+    void atStartupWhatThePreviousProcessLeftIsEndedAtOnce() {
+        reconciler.setFailInterruptedAtStartup(true);
+
+        reconciler.onStartup();
+
+        // First everything from before this process, then the usual sweep.
+        java.util.Map<String, java.time.Instant> interrupted = generationCutoffs(2).get(0);
+        java.time.Instant started = java.time.Instant.ofEpochMilli(java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime());
+        assertEquals(java.util.Map.of("QUEUED", started, "IN_PROGRESS", started), interrupted);
+        verify(mongoTemplate).updateMulti(any(Query.class), any(Update.class),
+                eq(com.processVisualisation.virtualKitchen.ai.recipe.narration.model.StepNarration.class));
+    }
+
+    @Test
+    void withoutThatSettingAStartOnlySweepsWhatIsStale() {
+        reconciler.onStartup();
+
+        generationCutoffs(1);
+    }
+
+    @Test
+    void onePartOfTheSweepFailingDoesNotStopTheOthers() {
+        when(mongoTemplate.updateMulti(any(Query.class), any(Update.class), eq(RecipeProcessGenerationJob.class)))
+                .thenThrow(new IllegalStateException("database away"));
+
+        reconciler.reconcile();
+
+        verify(mongoTemplate).updateMulti(any(Query.class), any(Update.class), eq(VisualizationJob.class));
+        verify(creditService).releaseAbandoned(any(), any());
+    }
+
+    /** For each sweep, the moment before which a job of each status counts as abandoned. */
+    @SuppressWarnings("unchecked")
+    private java.util.List<java.util.Map<String, java.time.Instant>> generationCutoffs(int sweeps) {
         ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
-        verify(mongoTemplate).updateMulti(query.capture(), any(Update.class), eq(RecipeProcessGenerationJob.class));
-        @SuppressWarnings("unchecked")
-        java.util.List<Document> branches = (java.util.List<Document>) query.getValue().getQueryObject().get("$or");
-        java.util.Map<String, Object> cutoffByStatus = new java.util.HashMap<>();
-        for (Document branch : branches) {
-            cutoffByStatus.put(String.valueOf(branch.get("status")), ((Document) branch.get("updatedAt")).get("$lt"));
-        }
-        assertEquals(now.minusSeconds(15 * 60), cutoffByStatus.get("IN_PROGRESS"));
-        assertEquals(now.minusSeconds(60 * 60), cutoffByStatus.get("QUEUED"));
+        verify(mongoTemplate, times(sweeps)).updateMulti(query.capture(), any(Update.class), eq(RecipeProcessGenerationJob.class));
+        return query.getAllValues().stream().map(sweep -> {
+            java.util.Map<String, java.time.Instant> cutoffs = new java.util.HashMap<>();
+            for (Document branch : (java.util.List<Document>) sweep.getQueryObject().get("$or")) {
+                cutoffs.put(String.valueOf(branch.get("status")), (java.time.Instant) ((Document) branch.get("updatedAt")).get("$lt"));
+            }
+            return cutoffs;
+        }).toList();
     }
 
     private void assertFailedAndUnlocked(Update update) {

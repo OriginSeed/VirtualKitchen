@@ -20,7 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -110,7 +110,7 @@ public class DeepInfraClient implements AiClient {
             log.debug("event=ai_provider_http_error provider=deepinfra status={} body={}",
                     status, truncate(ex.getResponseBodyAsString()));
             throw new AiCommunicationException("DeepInfra API request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("DeepInfra request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process DeepInfra JSON payload", ex);

@@ -210,7 +210,7 @@ class GlobalAssetImageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void generate_storesAndPublishesTheImageThroughTheArtifactPipeline() throws Exception {
-        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString())).thenReturn(true);
+        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString(), any())).thenReturn(true);
         GeneratedImage image = new GeneratedImage("image/png", new byte[]{1, 2, 3});
         AiArtifact artifact = new AiArtifact();
         artifact.setId("art-1");
@@ -233,7 +233,7 @@ class GlobalAssetImageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void generate_callsTheSelectedImageProviderWithTheIngredientPrompt() throws Exception {
-        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString())).thenReturn(true);
+        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString(), any())).thenReturn(true);
         ImageGenerationClient imageClient = mock(ImageGenerationClient.class);
         when(clientResolver.resolveImageClient(any())).thenReturn(imageClient);
         when(queueService.executeInline(any(), any(), any(), any(), any(), any(), any(AiArtifactSpec.class), any(AiWork.class)))
@@ -248,7 +248,7 @@ class GlobalAssetImageServiceTest {
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(imageClient).generate(prompt.capture());
         assertThat(prompt.getValue()).contains("Onion").contains("Red onion");
-        verify(store).markGenerating(ONION_KEY, "tok", prompt.getValue());
+        verify(store).markGenerating(eq(ONION_KEY), eq("tok"), eq(prompt.getValue()), any());
         // Without a stored artifact the consumer still runs over a transient one carrying the asset key.
         ArgumentCaptor<AiArtifact> artifact = ArgumentCaptor.forClass(AiArtifact.class);
         verify(consumer).consume(artifact.capture(), any());
@@ -258,7 +258,7 @@ class GlobalAssetImageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void generate_recordsProviderFailureOnTheAsset() {
-        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString())).thenReturn(true);
+        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString(), any())).thenReturn(true);
         when(queueService.executeInline(any(), any(), any(), any(), any(), any(), any(AiArtifactSpec.class), any(AiWork.class)))
                 .thenThrow(new AiCommunicationException("provider unavailable"));
 
@@ -273,7 +273,7 @@ class GlobalAssetImageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void generate_recordsStorageFailureAndLeavesArtifactForRecovery() throws Exception {
-        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString())).thenReturn(true);
+        when(store.markGenerating(eq(ONION_KEY), eq("tok"), anyString(), any())).thenReturn(true);
         AiArtifact artifact = new AiArtifact();
         artifact.setId("art-1");
         when(queueService.executeInline(any(), any(), any(), any(), any(), any(), any(AiArtifactSpec.class), any(AiWork.class)))
@@ -289,7 +289,7 @@ class GlobalAssetImageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void generate_skipsWorkWhenItsClaimWasSuperseded() {
-        when(store.markGenerating(any(), any(), any())).thenReturn(false);
+        when(store.markGenerating(any(), any(), any(), any())).thenReturn(false);
 
         service.generate(ONION, ONION_KEY, "tok", ADMIN_ID);
 

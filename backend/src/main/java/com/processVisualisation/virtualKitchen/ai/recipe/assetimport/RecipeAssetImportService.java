@@ -14,6 +14,8 @@ import com.processVisualisation.virtualKitchen.ai.recipe.narration.StepNarration
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.model.StepNarration;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.RecipeProcessVisualizationService;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.VisualizationKeyBuilder;
+import com.processVisualisation.virtualKitchen.common.concurrent.NamedTask;
+import com.processVisualisation.virtualKitchen.common.concurrent.TaskPool;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.model.Process;
 import com.processVisualisation.virtualKitchen.recipe.model.ProcessNodeKind;
@@ -23,6 +25,7 @@ import com.processVisualisation.virtualKitchen.recipe.repository.ProcessReposito
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -31,8 +34,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Gives a recipe built from a recipe file its own copies of the images and narration audio the file links to:
@@ -58,6 +63,7 @@ public class RecipeAssetImportService {
     static final int MAX_IMAGE_BYTES = 12 * 1024 * 1024;
     /** The prompt recorded for an image whose file names none. */
     static final String IMPORTED_PROMPT = "Imported image";
+    private static final String NOT_READ = "The original file could not be read";
 
     private final RecipeTemplateRepository recipeTemplateRepository;
     private final ProcessRepository processRepository;
@@ -67,6 +73,7 @@ public class RecipeAssetImportService {
     private final StepNarrationStore narrationStore;
     private final StepNarrationCopier narrationCopier;
     private final NarrationScriptBuilder scriptBuilder;
+    private final TaskPool filePool;
 
     public RecipeAssetImportService(
             RecipeTemplateRepository recipeTemplateRepository,
@@ -76,7 +83,8 @@ public class RecipeAssetImportService {
             ImageStorageClient imageStorageClient,
             StepNarrationStore narrationStore,
             StepNarrationCopier narrationCopier,
-            NarrationScriptBuilder scriptBuilder
+            NarrationScriptBuilder scriptBuilder,
+            @Qualifier("recipeFilesTaskPool") TaskPool filePool
     ) {
         this.recipeTemplateRepository = recipeTemplateRepository;
         this.processRepository = processRepository;
@@ -86,6 +94,7 @@ public class RecipeAssetImportService {
         this.narrationStore = narrationStore;
         this.narrationCopier = narrationCopier;
         this.scriptBuilder = scriptBuilder;
+        this.filePool = filePool;
     }
 
     /**
@@ -108,9 +117,9 @@ public class RecipeAssetImportService {
         }
 
         // Each process is loaded once, however many of its steps the file links.
-        Map<Long, Optional<Process>> processes = new HashMap<>();
+        Map<Long, Optional<Process>> processes = new ConcurrentHashMap<>();
         Outcome imageOutcome = copyAll(images, entry -> copyImage(recipeId, entry, processes));
-        Map<Long, Map<String, String>> hashes = new HashMap<>();
+        Map<Long, Map<String, String>> hashes = new ConcurrentHashMap<>();
         Outcome audioOutcome = copyAll(audio, entry -> copyAudio(recipeId, entry, processes, hashes));
         log.info("event=recipe_assets_imported recipeId={} imagesCopied={} imagesFailed={} audioCopied={} audioFailed={}",
                 recipeId, imageOutcome.copied(), imageOutcome.failed().size(), audioOutcome.copied(), audioOutcome.failed().size());
@@ -122,27 +131,32 @@ public class RecipeAssetImportService {
         String copy(AssetRef entry);
     }
 
+    /** Copies the entries several at a time and waits for all of them. */
     private Outcome copyAll(List<AssetRef> entries, EntryCopy copy) {
-        int copied = 0;
-        List<Failure> failed = new ArrayList<>();
+        List<NamedTask<Failure>> tasks = new ArrayList<>();
         for (AssetRef entry : entries) {
-            String reason;
-            try {
-                reason = entry == null ? "Empty entry" : copy.copy(entry);
-            } catch (RuntimeException e) {
-                // Storage and database errors are that entry's failure, never the whole import's.
-                log.warn("event=recipe_asset_import_failed processId={} stepId={} errorType={} error=\"{}\"",
-                        entry == null ? null : entry.processId(), entry == null ? null : entry.stepId(),
-                        e.getClass().getSimpleName(), e.getMessage());
-                reason = "The original file could not be read";
-            }
-            if (reason == null) {
-                copied++;
-            } else {
-                failed.add(new Failure(entry == null ? null : entry.processId(), entry == null ? null : entry.stepId(), reason));
-            }
+            tasks.add(new NamedTask<>("asset-import", () -> failureOf(entry, copy)));
         }
-        return new Outcome(copied, failed);
+        List<Failure> failed = filePool.submitAll(tasks, null).results().stream()
+                .map(result -> result.isSuccess() ? result.value() : new Failure(null, null, NOT_READ))
+                .filter(Objects::nonNull)
+                .toList();
+        return new Outcome(entries.size() - failed.size(), failed);
+    }
+
+    /** Copies one entry; null when it was copied. */
+    private static Failure failureOf(AssetRef entry, EntryCopy copy) {
+        if (entry == null) return new Failure(null, null, "Empty entry");
+        String reason;
+        try {
+            reason = copy.copy(entry);
+        } catch (RuntimeException e) {
+            // Storage and database errors are that entry's failure, never the whole import's.
+            log.warn("event=recipe_asset_import_failed processId={} stepId={} errorType={} error=\"{}\"",
+                    entry.processId(), entry.stepId(), e.getClass().getSimpleName(), e.getMessage());
+            reason = NOT_READ;
+        }
+        return reason == null ? null : new Failure(entry.processId(), entry.stepId(), reason);
     }
 
     private String copyImage(Long recipeId, AssetRef entry, Map<Long, Optional<Process>> processes) {

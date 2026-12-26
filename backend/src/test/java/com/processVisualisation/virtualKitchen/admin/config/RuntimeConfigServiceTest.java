@@ -2,6 +2,7 @@ package com.processVisualisation.virtualKitchen.admin.config;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,6 +61,21 @@ class RuntimeConfigServiceTest {
         assertEquals(1, audits.size());
         assertEquals("", ConfigEntry.mapOf(audits.get(0).getBefore()).get("threads"), "no override before: the baseline");
         assertEquals("8", ConfigEntry.mapOf(audits.get(0).getAfter()).get("threads"));
+    }
+
+    @Test
+    void aDatabaseThatDoesNotAnswerAtStartupIsAskedAgainInsteadOfStoppingTheApp() {
+        service.update("fake", Map.of("threads", "8"), 1L);
+        section.applied = Map.of();
+        when(overrides.findById(anyString())).thenThrow(new DataAccessResourceFailureException("no server"));
+
+        service.applyStoredOverrides();
+        assertTrue(section.applied.isEmpty(), "runs on the baseline meanwhile");
+
+        org.mockito.Mockito.doAnswer(i -> Optional.ofNullable(store.get(i.<String>getArgument(0))))
+                .when(overrides).findById(anyString());
+        service.applyOverridesNotLoadedYet();
+        assertEquals(Map.of("threads", "8"), section.applied);
     }
 
     @Test

@@ -24,6 +24,11 @@ public class NarrationProperties {
      * the slowest provider call including the queue's retries, or a slow call gets duplicated.
      */
     private long leaseMs = 300_000;
+    /**
+     * How long a claimed step may wait for a free narration thread before another request may take it over: until it
+     * starts, {@link #leaseMs} doesn't apply yet. Shorter than the longest queue would show waiting steps as failed.
+     */
+    private long queuedLeaseMs = 900_000;
     /** After a failure, how long the same text is not retried automatically (force still can). */
     private long failedRetryAfterMs = 30_000;
     private Storage storage = new Storage();

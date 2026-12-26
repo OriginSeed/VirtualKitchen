@@ -56,6 +56,13 @@ public class RecipeProcessGenerationJob {
     /** When the frontend loaded {@link #result} into the user's working session; null until then. */
     private Instant resultAppliedAt;
 
+    /**
+     * When, and for which open page (a tab or device), the result was handed out to be loaded. While this is recent no
+     * other page gets it, so two pages open on the recipe can't both write it over each other.
+     */
+    private Instant resultClaimedAt;
+    private String resultClaimedBy;
+
     private Instant createdAt;
 
     private Instant startedAt;

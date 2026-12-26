@@ -85,7 +85,13 @@ public class CreditBundleService {
             bundle.setReservedCredits(reservation.get().cost());
             bundle.setStatus(CreditBundle.Status.OPEN);
             bundle.setCreatedAt(Instant.now());
-            mongoTemplate.save(bundle);
+            try {
+                mongoTemplate.save(bundle);
+            } catch (RuntimeException e) {
+                // Nothing would ever settle a hold without its bundle: hand the credits back now.
+                creditService.release(userId, reservation.get(), "bundle:" + bundle.getId(), null);
+                throw e;
+            }
             log.info("event=ai_credit_bundle_opened bundleId={} userId={} capability={} level={} requestedLevel={} "
                             + "requests={} stepsPerCharge={} unitCost={} reserved={}",
                     bundle.getId(), userId, capability, level, choice.level(), requests, stepsPerCharge, unitCost, total);
@@ -115,6 +121,12 @@ public class CreditBundleService {
         }
     }
 
+    /** Whether an open bundle still holds this reservation. */
+    public boolean holds(String reservationId) {
+        return mongoTemplate.exists(Query.query(where("reservationTransactionId").is(reservationId)
+                .and("status").is(CreditBundle.Status.OPEN)), CreditBundle.class);
+    }
+
     /** Settles bundles still open after {@code olderThan} (their requests died with a restart). */
     public int settleStale(Instant olderThan) {
         List<CreditBundle> stale = mongoTemplate.find(
@@ -129,10 +141,14 @@ public class CreditBundleService {
         return settled;
     }
 
-    /** Settles once: whoever flips OPEN to SETTLED applies the charge. */
+    /**
+     * Applies the charge, then marks the bundle settled. The charge itself applies once however often it is tried, so
+     * a bundle whose settling broke off halfway stays OPEN and is settled by the next sweep.
+     */
     private boolean settle(CreditBundle bundle) {
         int consumed = Math.min(bundle.getReservedCredits(),
                 CreditBundle.creditsFor(bundle.getCharged(), bundle.getStepsPerCharge(), bundle.getUnitCost()));
+        creditService.settle(bundle.getUserId(), bundle.reservation(), consumed, "bundle:" + bundle.getId());
         CreditBundle won = mongoTemplate.findAndModify(
                 Query.query(where("_id").is(bundle.getId()).and("status").is(CreditBundle.Status.OPEN)),
                 new Update().set("status", CreditBundle.Status.SETTLED).set("settledAt", Instant.now())
@@ -142,10 +158,6 @@ public class CreditBundleService {
         if (won == null) {
             return false;
         }
-        // Re-read the counts from the winning write: a late record() may have landed in between.
-        consumed = Math.min(won.getReservedCredits(),
-                CreditBundle.creditsFor(won.getCharged(), won.getStepsPerCharge(), won.getUnitCost()));
-        creditService.settle(won.getUserId(), won.reservation(), consumed, "bundle:" + won.getId());
         log.info("event=ai_credit_bundle_settled bundleId={} userId={} capability={} level={} expected={} finished={} "
                         + "charged={} reserved={} consumed={}",
                 won.getId(), won.getUserId(), won.getCapability(), won.getQualityLevel(), won.getExpected(),

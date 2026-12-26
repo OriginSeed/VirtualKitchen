@@ -71,6 +71,8 @@ class StoryboardStepFixServiceTest {
     private ProcessRepository processRepository;
     private StoryboardStepFixService service;
 
+    private RecipeStoryboardRepository storyboards;
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() throws Exception {
@@ -114,7 +116,7 @@ class StoryboardStepFixServiceTest {
         fry.setSourceGridKey("storyboard:sb1");
         assets.put("62::fry", fry);
 
-        RecipeStoryboardRepository storyboards = mock(RecipeStoryboardRepository.class);
+        storyboards = mock(RecipeStoryboardRepository.class);
         when(storyboards.findFirstByRecipeIdAndStatusOrderByCreatedAtDesc(RECIPE_ID, StoryboardStatus.COMPLETED)).thenReturn(Optional.empty());
 
         ModelDefinition model = new ModelDefinition();
@@ -176,7 +178,7 @@ class StoryboardStepFixServiceTest {
 
         VisualizationAsset fry = assets.get("62::fry");
         assertEquals("Golden onions frying in a steel pan", fry.getImagePrompt());
-        assertEquals("https://images.test/storyboards/62/steps/fry/" + started.getFixId() + ".png", fry.getImageUrl());
+        assertTrue(fry.getImageUrl().startsWith("https://images.test/storyboards/62/steps/fry/" + started.getFixId() + "-"), fry.getImageUrl());
         assertEquals(StoryboardStepFixService.SOURCE_PREFIX + started.getFixId(), fry.getSourceGridKey());
         verify(processRepository).setStepVisualization(PROCESS_ID, "fry", 11L, fry.getImagePrompt(), fry.getImageUrl());
         // The step's previous image is kept on the fix so it can be undone.
@@ -218,6 +220,15 @@ class StoryboardStepFixServiceTest {
         verify(processRepository).setStepVisualization(PROCESS_ID, "fry", 11L, "Onions frying in a steel pan", "https://images.test/old-fry.png");
 
         assertThrows(RecipeStoryboardException.class, () -> service.revert(OWNER, RECIPE_ID, started.getFixId()));
+    }
+
+    @Test
+    void aFixWaitsUntilTheRecipesPicturesAreMade() {
+        when(storyboards.findByActiveKey(RecipeStoryboardJobService.activeKey(RECIPE_ID)))
+                .thenReturn(Optional.of(new com.processVisualisation.virtualKitchen.ai.recipe.storyboard.model.RecipeStoryboard()));
+
+        assertThrows(RecipeStoryboardException.class, () -> service.startFix(OWNER, RECIPE_ID, PROCESS_ID, "fry", "Brighter light"));
+        assertTrue(fixes.isEmpty());
     }
 
     @Test

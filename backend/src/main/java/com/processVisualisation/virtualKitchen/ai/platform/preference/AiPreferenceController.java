@@ -73,7 +73,8 @@ public class AiPreferenceController {
 
     private PreferencesView view(Long userId) {
         boolean admin = CurrentUser.isAdmin();
-        Map<String, String> saved = resolver.saved(userId);
+        PreferredModelResolver.Choices choices = resolver.choicesOf(userId);
+        Map<String, String> saved = choices.saved();
         Map<String, String> selected = new LinkedHashMap<>();
         Map<String, String> effective = new LinkedHashMap<>();
         Map<String, QualityLevel> levels = new LinkedHashMap<>();
@@ -82,19 +83,19 @@ public class AiPreferenceController {
             String name = capability.name();
             ResolvedChoice choice;
             try {
-                choice = resolver.resolveChoice(userId, capability);
+                choice = choices.resolveChoice(capability);
             } catch (IllegalStateException e) {
                 choice = null;
             }
             effectiveLevels.put(name, choice == null ? null : choice.level());
             if (resolver.tiers() == null) {
                 // A stale saved choice reads as "no choice": that is what requests will do.
-                selected.put(name, resolver.preferred(userId, capability).map(m -> m.getKey()).orElse(null));
+                selected.put(name, choices.preferred(capability).map(m -> m.getKey()).orElse(null));
                 effective.put(name, choice == null ? null : choice.model().getKey());
             } else {
-                levels.put(name, resolver.savedLevel(userId, capability).orElse(null));
+                levels.put(name, choices.savedLevel(capability).orElse(null));
                 // Model names are the admins' business: users only see levels.
-                selected.put(name, admin ? resolver.savedAdminModel(userId, capability).map(m -> m.getKey()).orElse(null) : null);
+                selected.put(name, admin ? choices.savedAdminModel(capability).map(m -> m.getKey()).orElse(null) : null);
                 effective.put(name, admin && choice != null ? choice.model().getKey() : null);
             }
         }

@@ -36,7 +36,8 @@ class StepNarrationCopierTest {
     void setUp() {
         store = new InMemoryStepNarrationStore();
         storage = new MapAudioStorage();
-        copier = new StepNarrationCopier(store, storage, Clock.fixed(Instant.parse("2026-10-19T00:00:00Z"), ZoneOffset.UTC));
+        copier = new StepNarrationCopier(store, storage, new com.processVisualisation.virtualKitchen.common.concurrent.ThreadPoolTaskPool(1, "test-recipe-files"),
+                Clock.fixed(Instant.parse("2026-10-19T00:00:00Z"), ZoneOffset.UTC));
     }
 
     @Test

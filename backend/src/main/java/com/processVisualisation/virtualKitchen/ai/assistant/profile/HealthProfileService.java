@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import com.processVisualisation.virtualKitchen.common.concurrent.KeyedLocks;
 
 /**
  * Reads and saves a user's {@link UserHealthProfile}, cleaning what the client sends, and writes the short summary
@@ -30,6 +31,7 @@ public class HealthProfileService {
     static final int MAX_CALORIES = 6000;
 
     private final UserHealthProfileRepository repository;
+    private final KeyedLocks locks = new KeyedLocks();
 
     public HealthProfileService(UserHealthProfileRepository repository) {
         this.repository = repository;
@@ -49,17 +51,23 @@ public class HealthProfileService {
         return repository.findById(userId).filter(UserHealthProfile::isUseInAi).filter(p -> !isBlank(p));
     }
 
+    /**
+     * Saves what the user changed ({@link UpdateRequest#changed}) and keeps the rest as stored, so an allergy added on
+     * the phone survives a goal saved from a page opened earlier on the PC.
+     */
     public UserHealthProfile save(Long userId, UpdateRequest request) {
-        UserHealthProfile profile = get(userId);
-        profile.setDietPattern(dietPattern(request.dietPattern()));
-        profile.setAllergies(cleanList(request.allergies(), "allergies"));
-        profile.setConditions(cleanList(request.conditions(), "conditions"));
-        profile.setGoals(cleanList(request.goals(), "goals"));
-        profile.setDailyCalorieTarget(calories(request.dailyCalorieTarget()));
-        profile.setNotes(notes(request.notes()));
-        profile.setUseInAi(request.useInAi() == null || request.useInAi());
-        profile.setUpdatedAt(LocalDateTime.now());
-        return repository.save(profile);
+        synchronized (locks.of(userId)) {
+            UserHealthProfile profile = get(userId);
+            if (request.changes("dietPattern")) profile.setDietPattern(dietPattern(request.dietPattern()));
+            if (request.changes("allergies")) profile.setAllergies(cleanList(request.allergies(), "allergies"));
+            if (request.changes("conditions")) profile.setConditions(cleanList(request.conditions(), "conditions"));
+            if (request.changes("goals")) profile.setGoals(cleanList(request.goals(), "goals"));
+            if (request.changes("dailyCalorieTarget")) profile.setDailyCalorieTarget(calories(request.dailyCalorieTarget()));
+            if (request.changes("notes")) profile.setNotes(notes(request.notes()));
+            if (request.changes("useInAi")) profile.setUseInAi(request.useInAi() == null || request.useInAi());
+            profile.setUpdatedAt(LocalDateTime.now());
+            return repository.save(profile);
+        }
     }
 
     /**
@@ -160,8 +168,15 @@ public class HealthProfileService {
         return trimmed;
     }
 
-    /** The whole profile as the client edits it; null lists mean empty, null {@code useInAi} means on. */
+    /**
+     * The profile as the client edits it; null lists mean empty, null {@code useInAi} means on.
+     *
+     * @param changed names of the fields the user changed; the others are ignored. Null when all of them count.
+     */
     public record UpdateRequest(String dietPattern, List<String> allergies, List<String> conditions, List<String> goals,
-                                Integer dailyCalorieTarget, String notes, Boolean useInAi) {
+                                Integer dailyCalorieTarget, String notes, Boolean useInAi, List<String> changed) {
+        boolean changes(String field) {
+            return changed == null || changed.contains(field);
+        }
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
@@ -90,6 +91,19 @@ public class RecipeProcessGenerationController {
     public ApiResponse<Void> markResultApplied(@PathVariable Long recipeId, @PathVariable String jobId) {
         recipeProcessGenerationJobService.markResultApplied(currentUserId(), recipeId, jobId);
         return build(null, "Process generation result marked as applied");
+    }
+
+    /**
+     * Asks to load a completed job's result into the caller's open page; see
+     * {@link RecipeProcessGenerationJobService#claimResult}.
+     *
+     * @param pageId the asking page (a tab or device)
+     */
+    @PostMapping("/jobs/{jobId}/claim")
+    public ApiResponse<RecipeProcessGenerationJobService.ResultClaim> claimResult(
+            @PathVariable Long recipeId, @PathVariable String jobId, @RequestParam String pageId) {
+        return build(recipeProcessGenerationJobService.claimResult(currentUserId(), recipeId, jobId, pageId),
+                "Process generation result claim");
     }
 
     private Long currentUserId() {

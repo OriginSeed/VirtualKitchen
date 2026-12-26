@@ -9,6 +9,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -118,6 +119,16 @@ class CreditServiceTest {
     }
 
     @Test
+    void anAdminsChangeSentTwiceIsMadeOnce() {
+        assertThat(credits.adjust(USER, 30, "r1").orElseThrow().getAvailableBalance()).isEqualTo(80);
+        assertThat(credits.adjust(USER, 30, "r1").orElseThrow().getAvailableBalance()).isEqualTo(80);
+        assertThat(credits.adjust(USER, 30, "r2").orElseThrow().getAvailableBalance()).isEqualTo(110);
+
+        assertThat(credits.adjust(USER, -500, "r3")).isEmpty();
+        assertThat(entries).filteredOn(e -> e.getType() == CreditTransactionType.ADMIN_ADJUSTMENT).hasSize(2);
+    }
+
+    @Test
     void aClawbackMayTakeTheBalanceBelowZero() {
         credits.applyExternalCredit(USER, "purchase:p1", 100, CreditTransactionType.PURCHASE, "p1");
         CreditReservation spent = credits.reserve(USER, 150, AiCapability.TEXT_TO_TEXT, "m").orElseThrow();
@@ -155,6 +166,21 @@ class CreditServiceTest {
 
         assertThat(account).isNull();
         verify(ledger, never()).save(any());
+    }
+
+    @Test
+    void creditsHeldByNothingThatStillRunsAreGivenBack() {
+        CreditReservation lost = credits.reserve(USER, 4, AiCapability.TEXT_TO_TEXT, "m").orElseThrow();
+        CreditReservation running = credits.reserve(USER, 6, AiCapability.TEXT_TO_TEXT, "m").orElseThrow();
+        when(mongo.find(any(Query.class), eq(UserAiCredit.class))).thenAnswer(inv -> List.of(copy()));
+        when(ledger.findById(lost.transactionId())).thenReturn(entries.stream()
+                .filter(e -> lost.transactionId().equals(e.getId())).findFirst());
+
+        assertThat(credits.releaseAbandoned(Instant.now().minusSeconds(3600), id -> false)).as("still fresh").isZero();
+        assertThat(credits.releaseAbandoned(Instant.now().plusSeconds(3600), running.transactionId()::equals)).isEqualTo(1);
+
+        assertThat(account.getAvailableBalance()).isEqualTo(44);
+        assertThat(account.getOpenReservations()).containsExactly(running.transactionId());
     }
 
     // ---- the in-memory document -------------------------------------------------------------------------------

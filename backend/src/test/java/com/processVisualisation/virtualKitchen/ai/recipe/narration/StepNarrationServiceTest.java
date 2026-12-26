@@ -253,6 +253,29 @@ class StepNarrationServiceTest {
     }
 
     @Test
+    void aRunWhoseBundleCannotBeOpenedFails_insteadOfChargingEveryStepOnItsOwn() {
+        com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
+                mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
+        when(bundles.open(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenThrow(new IllegalStateException("database away"));
+        service.setCreditBundles(bundles);
+
+        service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, null);
+
+        assertEquals(0, pool.queuedCount());
+        assertEquals(List.of("FAILED", "FAILED"),
+                service.list(OWNER, RECIPE_ID, PROCESS_ID).stream().map(StepNarrationResponseDTO::getStatus).toList());
+    }
+
+    @Test
+    void listAllDescribesEveryProcessOfARecipeLikeListDoes() throws Exception {
+        service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);
+        pool.runAll();
+
+        assertEquals(Map.of(PROCESS_ID, service.list(OWNER, RECIPE_ID, PROCESS_ID)),
+                service.listAll(RECIPE_ID, List.of(preparation().process())));
+    }
+
+    @Test
     void anEmptyBatchOpensNoBundle() {
         com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
                 mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
@@ -337,7 +360,9 @@ class StepNarrationServiceTest {
         service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);
         assertEquals(1, pool.queuedCount());
 
-        clock.advance(Duration.ofMinutes(10)); // the first generation "crashed" and never finished
+        clock.advance(Duration.ofMinutes(10));
+        assertEquals("GENERATING", service.get(OWNER, RECIPE_ID, PROCESS_ID, STEP_1).getStatus(), "it may still wait for a free thread");
+        clock.advance(Duration.ofMinutes(6)); // the first generation "crashed" and never finished
         assertEquals("NOT_GENERATED", service.get(OWNER, RECIPE_ID, PROCESS_ID, STEP_1).getStatus());
 
         service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);
@@ -350,7 +375,7 @@ class StepNarrationServiceTest {
     @Test
     void queuedGenerationWhoseLeaseWasTakenOverNeverCallsTheProvider() throws Exception {
         service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);   // generation A waits in the queue...
-        clock.advance(Duration.ofMinutes(10));                          // ...past its lease
+        clock.advance(Duration.ofMinutes(16));                          // ...past its lease
         service.ensure(OWNER, RECIPE_ID, PROCESS_ID, STEP_1, false);   // generation B takes the claim over
         assertEquals(2, pool.queuedCount());
 
@@ -570,7 +595,8 @@ class StepNarrationServiceTest {
         when(recipes.findById(RECIPE_ID)).thenAnswer(inv -> Optional.of(recipe));
 
         RecipeProcessVisualizationService stepSource = mock(RecipeProcessVisualizationService.class);
-        when(stepSource.prepareStepContexts(any())).thenAnswer(inv -> {
+        when(stepSource.prepareStepContexts(org.mockito.ArgumentMatchers.anyList())).thenAnswer(inv -> List.of(preparation()));
+        when(stepSource.prepareStepContexts(org.mockito.ArgumentMatchers.<Long>any())).thenAnswer(inv -> {
             Long processId = inv.getArgument(0);
             if (!PROCESS_ID.equals(processId)) {
                 throw new RecipeProcessAiException("Process not found: " + processId);

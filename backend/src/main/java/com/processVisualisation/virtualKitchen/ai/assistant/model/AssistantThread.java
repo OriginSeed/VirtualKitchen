@@ -10,13 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A user's saved conversation with the recipe assistant: one general thread, and one per recipe version. Only the
- * latest {@link #MAX_MESSAGES} messages are kept; "New chat" deletes the thread.
+ * A user's saved conversation with the recipe assistant: one general thread, one per recipe version, and one per new
+ * recipe being written. Only the latest {@link #MAX_MESSAGES} messages are kept; "New chat" deletes the thread.
  */
 @Data
 @Document(collection = "assistant_threads")
-@CompoundIndex(name = "user_scope_recipe", def = "{'userId': 1, 'scope': 1, 'recipeId': 1}", unique = true)
+@CompoundIndex(name = AssistantThread.INDEX, def = "{'userId': 1, 'scope': 1, 'recipeId': 1, 'conversationId': 1}", unique = true)
 public class AssistantThread {
+
+    static final String INDEX = "user_scope_recipe_conversation";
+    /** The index before each new recipe had its own conversation: it allowed one CREATE thread per user. */
+    static final String FORMER_INDEX = "user_scope_recipe";
 
     public static final int MAX_MESSAGES = 30;
     /** Stands for a message's {@link Message#getDraft() draft} in {@link Applied#suggestionIds()}. */
@@ -29,25 +33,24 @@ public class AssistantThread {
     private AssistantScope scope;
     /** The recipe version for {@link AssistantScope#RECIPE}; null for {@link AssistantScope#GLOBAL}. */
     private Long recipeId;
+    /**
+     * {@link AssistantScope#CREATE} only: the new recipe the conversation belongs to, so recipes written in two tabs or
+     * on two devices each keep their own. Null for the other scopes, and for a client that doesn't send one.
+     */
+    private String conversationId;
 
     private List<Message> messages = new ArrayList<>();
 
     private Instant createdAt;
     private Instant updatedAt;
 
-    /** Adds messages and drops the oldest ones beyond {@link #MAX_MESSAGES}. */
-    public void append(Message... added) {
-        messages.addAll(List.of(added));
-        if (messages.size() > MAX_MESSAGES) {
-            messages = new ArrayList<>(messages.subList(messages.size() - MAX_MESSAGES, messages.size()));
-        }
-    }
-
     public enum Role { USER, ASSISTANT }
 
     @Data
     public static class Message {
         private String id;
+        /** USER: the client's id for this message; sending it again returns the stored answer. */
+        private String clientMessageId;
         private Role role;
         private String text;
         /** USER: the one-off focus chips sent with this message, such as "Low sodium". */

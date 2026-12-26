@@ -6,7 +6,8 @@ import java.util.Optional;
 
 public interface AssistantThreadRepository extends MongoRepository<AssistantThread, String> {
 
-    Optional<AssistantThread> findByUserIdAndScopeAndRecipeId(Long userId, AssistantScope scope, Long recipeId);
+    Optional<AssistantThread> findByUserIdAndScopeAndRecipeIdAndConversationId(Long userId, AssistantScope scope, Long recipeId,
+                                                                               String conversationId);
 
-    long deleteByUserIdAndScopeAndRecipeId(Long userId, AssistantScope scope, Long recipeId);
+    long deleteByUserIdAndScopeAndRecipeIdAndConversationId(Long userId, AssistantScope scope, Long recipeId, String conversationId);
 }

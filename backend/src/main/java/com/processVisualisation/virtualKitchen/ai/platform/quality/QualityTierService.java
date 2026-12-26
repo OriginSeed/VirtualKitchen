@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -36,6 +37,8 @@ public class QualityTierService {
     private final AiModelRegistry models;
     private final RuntimeConfigService configService;
     private final QualityTierProperties properties;
+    /** False only after loading at startup failed; then it is tried again. */
+    private volatile boolean loaded = true;
 
     public QualityTierService(QualityTierRepository tierRepository, QualitySettingsRepository settingsRepository,
                               QualityTierRegistry registry, AiModelRegistry models, RuntimeConfigService configService,
@@ -54,7 +57,8 @@ public class QualityTierService {
      */
     @EventListener(ApplicationReadyEvent.class)
     @Order(100)
-    public void loadAtStartup() {
+    public synchronized void loadAtStartup() {
+        loaded = false;
         try {
             int seedVersion = properties.getSeedVersion();
             QualitySettings stored = settingsRepository.findById(QualitySettings.GLOBAL).orElse(null);
@@ -74,9 +78,18 @@ public class QualityTierService {
                 }
             }
             reload();
+            loaded = true;
         } catch (RuntimeException e) {
             log.warn("event=ai_quality_tiers_load_failed errorType={} error=\"{}\" using=configured_seed",
                     e.getClass().getSimpleName(), e.getMessage());
+        }
+    }
+
+    /** Users would be charged the configured seed's prices for good if one failed read at startup were final. */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void loadIfStartupFailed() {
+        if (!loaded) {
+            loadAtStartup();
         }
     }
 
@@ -97,7 +110,7 @@ public class QualityTierService {
     }
 
     /** Loads the stored levels into the registry, dropping models that no longer exist. */
-    public void reload() {
+    public synchronized void reload() {
         QualitySettings settings = settingsRepository.findById(QualitySettings.GLOBAL).orElseGet(registry::settings);
         registry.load(tierRepository.findAll(), settings);
         log.info("event=ai_quality_tiers_loaded tiers={} speechStepsPerCharge={}",
@@ -113,7 +126,8 @@ public class QualityTierService {
      *
      * @throws IllegalArgumentException if the levels would become inconsistent; nothing is stored then
      */
-    public AdminView updateTier(AiCapability capability, QualityLevel level, TierRequest request, Long adminId) {
+    // The registry in memory is replaced as a whole, so changes run one at a time: two at once would drop one of them.
+    public synchronized AdminView updateTier(AiCapability capability, QualityLevel level, TierRequest request, Long adminId) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
         }
@@ -158,7 +172,7 @@ public class QualityTierService {
      *
      * @return the ids of the levels that changed or were removed
      */
-    public List<String> detachModel(String modelKey, Long adminId) {
+    public synchronized List<String> detachModel(String modelKey, Long adminId) {
         List<QualityTier> candidate = new ArrayList<>();
         List<QualityTier> changed = new ArrayList<>();
         List<String> removed = new ArrayList<>();
@@ -205,7 +219,7 @@ public class QualityTierService {
     }
 
     /** Replaces the default level per capability and the narration steps one speech charge covers. */
-    public AdminView updateSettings(SettingsRequest request, Long adminId) {
+    public synchronized AdminView updateSettings(SettingsRequest request, Long adminId) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
         }

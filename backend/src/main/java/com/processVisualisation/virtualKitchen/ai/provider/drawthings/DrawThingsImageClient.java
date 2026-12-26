@@ -13,7 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -167,7 +167,7 @@ public class DrawThingsImageClient implements ImageGenerationClient {
             }
             throw new AiCommunicationException(
                     "Draw Things request failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Draw Things request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process Draw Things JSON payload", ex);

@@ -30,7 +30,7 @@ class HealthProfileServiceTest {
     @Test
     void save_cleansListsAndKeepsLabels() {
         UserHealthProfile saved = service.save(5L, new HealthProfileService.UpdateRequest(" Vegan ",
-                List.of("Peanuts", " peanuts ", "", "tree  nuts"), null, List.of("High protein"), 1800, "  no coriander ", null));
+                List.of("Peanuts", " peanuts ", "", "tree  nuts"), null, List.of("High protein"), 1800, "  no coriander ", null, null));
 
         assertThat(saved.getDietPattern()).isEqualTo("vegan");
         assertThat(saved.getAllergies()).containsExactly("Peanuts", "tree nuts");
@@ -40,6 +40,19 @@ class HealthProfileServiceTest {
         assertThat(HealthProfileService.promptSummary(saved))
                 .contains("- Diet: vegan").contains("- Allergies / must avoid: Peanuts, tree nuts")
                 .contains("- Daily calorie target: 1800 kcal").doesNotContain("Health conditions");
+    }
+
+    @Test
+    void save_keepsWhatTheUserDidNotChange() {
+        service.save(5L, req("vegan", List.of("Peanuts"), 1800));
+
+        UserHealthProfile saved = service.save(5L, new HealthProfileService.UpdateRequest(null, List.of(), null,
+                List.of("High protein"), null, null, null, List.of("goals")));
+
+        assertThat(saved.getGoals()).containsExactly("High protein");
+        assertThat(saved.getAllergies()).containsExactly("Peanuts");
+        assertThat(saved.getDietPattern()).isEqualTo("vegan");
+        assertThat(saved.getDailyCalorieTarget()).isEqualTo(1800);
     }
 
     @Test
@@ -62,11 +75,11 @@ class HealthProfileServiceTest {
         assertThat(service.forAi(5L)).isEmpty();
         service.save(5L, req("keto", List.of(), null));
         assertThat(service.forAi(5L)).isPresent();
-        service.save(5L, new HealthProfileService.UpdateRequest("keto", null, null, null, null, null, false));
+        service.save(5L, new HealthProfileService.UpdateRequest("keto", null, null, null, null, null, false, null));
         assertThat(service.forAi(5L)).isEmpty();
     }
 
     private static HealthProfileService.UpdateRequest req(String diet, List<String> allergies, Integer kcal) {
-        return new HealthProfileService.UpdateRequest(diet, allergies, null, null, kcal, null, true);
+        return new HealthProfileService.UpdateRequest(diet, allergies, null, null, kcal, null, true, null);
     }
 }

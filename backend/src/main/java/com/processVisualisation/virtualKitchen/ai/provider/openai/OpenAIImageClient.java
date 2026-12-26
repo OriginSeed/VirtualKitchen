@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -115,7 +115,7 @@ public class OpenAIImageClient implements ImageGenerationClient {
             }
             throw new AiCommunicationException("OpenAI image request failed with status: " + ex.getStatusCode()
                     + errorDetail(ex), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("OpenAI image request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process OpenAI image JSON payload", ex);

@@ -3,6 +3,7 @@ package com.processVisualisation.virtualKitchen.ai.recipe.workflow;
 import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAiWorkflow;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,6 +11,9 @@ public interface RecipeAiWorkflowRepository extends MongoRepository<RecipeAiWork
 
     /** The recipe's open workflow, if any (see {@link RecipeAiWorkflow#getActiveKey()}). */
     Optional<RecipeAiWorkflow> findByActiveKey(String activeKey);
+
+    /** The open workflows of these recipes. */
+    List<RecipeAiWorkflow> findByRecipeIdInAndActiveKeyNotNull(Collection<Long> recipeIds);
 
     /** The user's open workflows, newest first. */
     List<RecipeAiWorkflow> findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(Long userId);

@@ -78,6 +78,8 @@ public class RecipeProcessGenerationJobService {
 
     /** How long a finished-but-unapplied generation result is still offered back to its user. */
     static final Duration UNAPPLIED_RESULT_TTL = Duration.ofHours(24);
+    /** Loading and saving a result takes a few seconds; a page that took one and is not done after this is gone. */
+    static final Duration CLAIM_LEASE = Duration.ofSeconds(60);
 
     /**
      * Starts an async Process generation job for the given user/recipe and returns immediately.
@@ -167,6 +169,37 @@ public class RecipeProcessGenerationJobService {
                     userId, recipeId, RecipeProcessGenerationJobStatus.COMPLETED, Instant.now().minus(UNAPPLIED_RESULT_TTL));
         }
         return job.map(found -> toDto(found, false));
+    }
+
+    /**
+     * What a page that wants to load a finished result gets to hear.
+     *
+     * @param claimed this page may load it now
+     * @param applied it is already part of the saved recipe: reload that instead
+     */
+    public record ResultClaim(boolean claimed, boolean applied) {
+    }
+
+    /**
+     * Hands a finished result to one open page ({@code pageId}) at a time. The page then loads it, saves the recipe
+     * and calls {@link #markResultApplied}; if it never does (closed, offline), another page gets it after
+     * {@link #CLAIM_LEASE}.
+     *
+     * @throws NoSuchElementException if no such job exists for this user and recipe
+     */
+    public ResultClaim claimResult(Long userId, Long recipeId, String jobId, String pageId) {
+        if (findOwnedJob(userId, recipeId, jobId).getResultAppliedAt() != null) {
+            return new ResultClaim(false, true);
+        }
+        Instant now = Instant.now();
+        long claimed = mongoTemplate.updateFirst(
+                query(where("_id").is(jobId).and("resultAppliedAt").is(null).orOperator(
+                        where("resultClaimedAt").is(null),
+                        where("resultClaimedAt").lt(now.minus(CLAIM_LEASE)),
+                        where("resultClaimedBy").is(pageId))),
+                new Update().set("resultClaimedAt", now).set("resultClaimedBy", pageId),
+                RecipeProcessGenerationJob.class).getMatchedCount();
+        return new ResultClaim(claimed == 1, false);
     }
 
     /**

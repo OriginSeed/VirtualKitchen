@@ -5,6 +5,7 @@ import com.processVisualisation.virtualKitchen.ai.assistant.context.RecipeChatCo
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantScope;
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThread;
 import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThreadRepository;
+import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThreadStore;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileService;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.UserHealthProfile;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.UserHealthProfileRepository;
@@ -58,6 +59,31 @@ class AssistantServiceTest {
     private RecipeCatalogDigestService catalog;
     private AssistantService service;
 
+    private InMemoryThreadStore threadStore;
+
+    /** Keeps the threads in {@link #store}, as the database does. */
+    private class InMemoryThreadStore extends AssistantThreadStore {
+        private boolean broken;
+
+        InMemoryThreadStore() {
+            super(null);
+        }
+
+        @Override
+        public void append(AssistantThread thread, java.time.Instant now, AssistantThread.Message... added) {
+            if (broken) throw new IllegalStateException("database away");
+            AssistantThread saved = store.computeIfAbsent(
+                    key(thread.getUserId(), thread.getScope(), thread.getRecipeId(), thread.getConversationId()), k -> thread);
+            saved.setId("thread-1");
+            saved.getMessages().addAll(List.of(added));
+        }
+
+        @Override
+        public boolean markApplied(String threadId, String messageId, AssistantThread.Applied applied, java.time.Instant now) {
+            return true;
+        }
+    }
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() throws Exception {
@@ -81,13 +107,9 @@ class AssistantServiceTest {
         when(resolver.resolveTextClient(model)).thenReturn(client);
 
         AssistantThreadRepository threads = mock(AssistantThreadRepository.class);
-        when(threads.findByUserIdAndScopeAndRecipeId(any(), any(), any())).thenAnswer(inv ->
-                Optional.ofNullable(store.get(key(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)))));
-        when(threads.save(any(AssistantThread.class))).thenAnswer(inv -> {
-            AssistantThread t = inv.getArgument(0);
-            store.put(key(t.getUserId(), t.getScope(), t.getRecipeId()), t);
-            return t;
-        });
+        when(threads.findByUserIdAndScopeAndRecipeIdAndConversationId(any(), any(), any(), any())).thenAnswer(inv ->
+                Optional.ofNullable(store.get(key(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)))));
+        threadStore = new InMemoryThreadStore();
 
         RecipeTemplateRepository recipeRepository = mock(RecipeTemplateRepository.class);
         when(recipeRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(recipes.get((Long) inv.getArgument(0))));
@@ -100,7 +122,7 @@ class AssistantServiceTest {
 
         catalog = mock(RecipeCatalogDigestService.class);
 
-        service = new AssistantService(threads, recipeRepository, new HealthProfileService(profiles), recipeContext,
+        service = new AssistantService(threads, threadStore, recipeRepository, new HealthProfileService(profiles), recipeContext,
                 catalog, new AssistantPromptBuilder(), new RecipeCreatorPromptBuilder(), queue, resolver,
                 new AiJsonResponseSupport(mock(AiResponseService.class)));
 
@@ -194,6 +216,50 @@ class AssistantServiceTest {
         assertThatThrownBy(() -> service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "m8"))
                 .isInstanceOf(AssistantReplyException.class);
         assertThat(store.get(key(USER, AssistantScope.RECIPE, 1L)).getMessages()).hasSize(2);
+    }
+
+    @Test
+    void sendingAMessageAgain_returnsItsStoredAnswer() {
+        scripted.add("{\"reply\":\"Less salt.\",\"suggestions\":[],\"recipeRefs\":[],\"followUps\":[]}");
+        AssistantService.Exchange first = service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "same");
+
+        AssistantService.Exchange again = service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "same");
+
+        assertThat(again).isEqualTo(first);
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void aMessageThatFailed_canBeSentAgain() {
+        scripted.add("not json");
+        scripted.add("not json");
+        assertThatThrownBy(() -> service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "same"))
+                .isInstanceOf(AssistantReplyException.class);
+        scripted.add("{\"reply\":\"Now it works.\",\"suggestions\":[],\"recipeRefs\":[],\"followUps\":[]}");
+
+        assertThat(service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "same").reply().getText()).isEqualTo("Now it works.");
+    }
+
+    @Test
+    void anAnswerIsShown_evenWhenTheConversationCannotBeSaved() {
+        threadStore.broken = true;
+        scripted.add("{\"reply\":\"Less salt.\",\"suggestions\":[],\"recipeRefs\":[],\"followUps\":[]}");
+
+        assertThat(service.send(USER, AssistantScope.RECIPE, 1L, "hi", null, "m1").reply().getText()).isEqualTo("Less salt.");
+    }
+
+    @Test
+    void newRecipesWrittenAtTheSameTime_haveTheirOwnConversations() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("", Map.of(), 0));
+        String reply = "{\"reply\":\"Here.\",\"offTopic\":false,\"ideas\":[],\"draft\":[],\"followUps\":[]}";
+        scripted.add(reply);
+        service.send(USER, AssistantScope.CREATE, null, "tab-1", "Tomato soup", null, null, "a");
+        scripted.add(reply);
+        service.send(USER, AssistantScope.CREATE, null, "tab-2", "Chicken biryani", null, null, "b");
+
+        assertThat(requests.get(1).getUserPrompt()).contains("Chicken biryani").doesNotContain("Tomato soup");
+        assertThat(service.thread(USER, AssistantScope.CREATE, null, "tab-1").getMessages()).hasSize(2);
+        assertThat(service.thread(USER, AssistantScope.CREATE, null, "tab-3").getMessages()).isEmpty();
     }
 
     @Test
@@ -416,18 +482,6 @@ class AssistantServiceTest {
         assertThat(reply.isDifferentDish()).isFalse();
     }
 
-    @Test
-    void threadKeepsOnlyTheLatestMessages() {
-        AssistantThread thread = new AssistantThread();
-        for (int i = 0; i < AssistantThread.MAX_MESSAGES + 4; i++) {
-            AssistantThread.Message m = new AssistantThread.Message();
-            m.setText("m" + i);
-            thread.append(m);
-        }
-        assertThat(thread.getMessages()).hasSize(AssistantThread.MAX_MESSAGES);
-        assertThat(thread.getMessages().get(0).getText()).isEqualTo("m4");
-    }
-
     private static RecipeTemplate recipe(Long id, String name, Long owner, Visibility visibility) {
         RecipeTemplate r = new RecipeTemplate();
         r.setId(id);
@@ -435,6 +489,10 @@ class AssistantServiceTest {
         r.setCreatedBy(owner);
         r.setVisibility(visibility);
         return r;
+    }
+
+    private static String key(Object user, Object scope, Object recipe, Object conversation) {
+        return key(user, scope, recipe) + (conversation == null ? "" : ":" + conversation);
     }
 
     private static String key(Object user, Object scope, Object recipe) {

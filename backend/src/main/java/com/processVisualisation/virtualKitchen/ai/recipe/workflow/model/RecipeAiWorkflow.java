@@ -42,7 +42,8 @@ public class RecipeAiWorkflow {
     /** The recipe text the process was generated from (kept so a failed generation can be retried). */
     private String recipeText;
 
-    /** The process generation job (PROCESS task); null when PROCESS wasn't selected. */
+    /** The process generation job (PROCESS task); null when PROCESS wasn't selected. Indexed: costs are looked up by it. */
+    @Indexed(sparse = true)
     private String generationJobId;
 
     /**
@@ -68,6 +69,12 @@ public class RecipeAiWorkflow {
 
     /** The storyboard the VISUALS task started (latest attempt; a retry replaces it). */
     private String storyboardJobId;
+
+    /**
+     * True from the approval until the approved pictures and voice were started (or could not be). While it is set,
+     * a task without any work recorded is still being started; it stays set only when the server stopped in between.
+     */
+    private boolean downstreamStarting;
 
     /** The PROCESS task refines the cook's saved flow (REFINE) instead of generating one from recipe text. */
     private boolean refine;
@@ -100,6 +107,7 @@ public class RecipeAiWorkflow {
     @AllArgsConstructor
     public static class VisualizationJobRef {
         private Long processId;
+        @Indexed(sparse = true)
         private String jobId;
     }
 

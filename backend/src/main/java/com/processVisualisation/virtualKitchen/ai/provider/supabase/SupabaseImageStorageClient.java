@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -56,7 +56,8 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
      * where a retry re-runs the paid generation. The generated payload is staged
      * in the AI artifact store before this call, and {@code AiArtifactRecoveryJob}
      * is what re-drives a failed upload — over the payload that was already paid
-     * for. See {@code AI_ARTIFACT_STORE_DESIGN.md} §10.
+     * for. See {@code AI_ARTIFACT_STORE_DESIGN.md} §10. The upload alone is tried
+     * again here first, when it timed out or the storage answered with a passing error.
      *
      * @param data the raw image bytes to upload
      * @param mimeType the MIME type of the image data
@@ -68,17 +69,46 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
      */
     @Override
     public String upload(byte[] data, String mimeType, String path) {
-        long startedAt = System.nanoTime();
         int bytes = data == null ? 0 : data.length;
+        for (int attempt = 0; ; attempt++) {
+            long startedAt = System.nanoTime();
+            try {
+                String url = doUpload(data, mimeType, path, attempt > 0);
+                log.debug("event=image_upload_stored provider=supabase bytes={} durationMs={} attempt={}", bytes,
+                        elapsedMs(startedAt), attempt + 1);
+                return url;
+            } catch (RuntimeException ex) {
+                // WARN, no stack: the caller decides whether this fails the step (the payload stays recoverable).
+                log.warn("event=image_upload_failed provider=supabase bytes={} durationMs={} attempt={} errorType={} status={}",
+                        bytes, elapsedMs(startedAt), attempt + 1, ex.getClass().getSimpleName(), httpStatusOf(ex));
+                if (attempt >= retryPausesMs.length || !mayPass(ex)) {
+                    throw ex;
+                }
+                pause(retryPausesMs[attempt]);
+            }
+        }
+    }
+
+    /** Waits before the second and third attempt of an upload. */
+    private long[] retryPausesMs = {500, 2_000};
+
+    /** Swapped in tests so retries do not really wait. */
+    void setRetryPausesMs(long... retryPausesMs) {
+        this.retryPausesMs = retryPausesMs;
+    }
+
+    /** Whether the same upload may succeed a moment later: no answer, throttled, or a server-side error. */
+    private static boolean mayPass(RuntimeException ex) {
+        Integer status = httpStatusOf(ex);
+        return ex instanceof AiTimeoutException || (status != null && (status == 429 || status >= 500));
+    }
+
+    private static void pause(long millis) {
         try {
-            String url = doUpload(data, mimeType, path);
-            log.debug("event=image_upload_stored provider=supabase bytes={} durationMs={}", bytes, elapsedMs(startedAt));
-            return url;
-        } catch (RuntimeException ex) {
-            // WARN, no stack: the caller decides whether this fails the step (the payload stays recoverable).
-            log.warn("event=image_upload_failed provider=supabase bytes={} durationMs={} errorType={} status={}",
-                    bytes, elapsedMs(startedAt), ex.getClass().getSimpleName(), httpStatusOf(ex));
-            throw ex;
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AiTimeoutException("Supabase storage upload was interrupted", e);
         }
     }
 
@@ -113,7 +143,7 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
             return new StoredImage(mimeType, data);
         } catch (RestClientResponseException ex) {
             throw new AiCommunicationException("Supabase storage download failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Supabase storage download timed out or could not connect", ex);
         }
     }
@@ -131,7 +161,8 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
         return null;
     }
 
-    private String doUpload(byte[] data, String mimeType, String path) {
+    /** @param overwrite an earlier attempt may have arrived although its answer was lost */
+    private String doUpload(byte[] data, String mimeType, String path, boolean overwrite) {
         validateConfiguration();
         try {
             restClient.post()
@@ -152,6 +183,7 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
                             "Content-Type",
                             mimeType
                     )
+                    .header("x-upsert", String.valueOf(overwrite))
                     .body(data)
                     .retrieve()
                     .toBodilessEntity();
@@ -162,7 +194,7 @@ public class SupabaseImageStorageClient implements ImageStorageClient {
             }
             throw new AiCommunicationException(
                     "Supabase storage upload failed with status: " + ex.getStatusCode(), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("Supabase storage upload timed out or could not connect", ex);
         } catch (IllegalArgumentException ex) {
             throw new AiCommunicationException("Supabase storage configuration is invalid", ex);

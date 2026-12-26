@@ -60,7 +60,8 @@ class BoundedAwaitTest {
             }, single);
 
             assertThatThrownBy(() -> AiRequestQueueService.awaitBounded(future, gate, 100, null))
-                    .isInstanceOf(TimeoutException.class).hasMessageContaining("free worker");
+                    .as("our own queue is full: not a failure of the model, so no other model is tried")
+                    .isInstanceOf(AiQueueFullException.class);
 
             release.countDown();
             future.get(2, TimeUnit.SECONDS);

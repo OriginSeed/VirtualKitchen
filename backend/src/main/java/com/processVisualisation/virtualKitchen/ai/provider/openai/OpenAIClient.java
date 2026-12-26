@@ -20,7 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -131,7 +131,7 @@ public class OpenAIClient implements AiClient {
             log.debug("event=ai_provider_http_error provider=openai status={} body={}", status, truncate(responseBody));
             throw new AiCommunicationException("OpenAI API request failed with status: " + ex.getStatusCode()
                     + errorMessage(responseBody), ex);
-        } catch (ResourceAccessException ex) {
+        } catch (RestClientException ex) {
             throw new AiTimeoutException("OpenAI request timed out or could not connect", ex);
         } catch (JsonProcessingException ex) {
             throw new AiInvalidResponseException("Failed to process OpenAI JSON payload", ex);
