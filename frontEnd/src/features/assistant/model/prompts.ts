@@ -2,17 +2,11 @@ import type { AssistantScope, HealthProfile, SuggestionKind } from '../../../api
 
 /** Starter questions for an empty thread. */
 export const STARTER_PROMPTS: Record<AssistantScope, string[]> = {
-  GLOBAL: [
-    'Suggest healthy dinners from my recipes',
-    'Which recipes are highest in protein?',
-    'Show me low-sodium options',
-    'Plan a balanced day of meals',
-  ],
   RECIPE: [
     'What are other ways to make this?',
     'Make this recipe healthier',
     'How can I lower the calories?',
-    'Adapt this to my health profile',
+    'Adapt this to my diet and allergies',
     'What can I substitute in this recipe?',
   ],
   CREATE: [

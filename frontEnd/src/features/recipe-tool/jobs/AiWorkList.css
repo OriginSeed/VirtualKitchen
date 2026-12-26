@@ -1,0 +1,75 @@
+/* "AI in progress" on the Kitchen home. */
+
+.ai-work {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-work-item {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--flow-magic-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-magic-soft);
+  color: var(--flow-text);
+  text-decoration: none;
+}
+
+.ai-work-item.needs-check {
+  border-color: var(--flow-warning-border);
+  background: var(--flow-warning-soft);
+}
+
+.ai-work-item:focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; }
+
+.ai-work-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--flow-magic);
+  animation: ai-work-pulse 1.2s ease-in-out infinite;
+}
+
+.ai-work-item.needs-check .ai-work-dot { background: var(--flow-warning); animation: none; }
+
+.ai-work-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  font-size: 0.82rem;
+}
+
+.ai-work-text strong {
+  overflow: hidden;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-work-action {
+  flex-shrink: 0;
+  color: var(--flow-magic);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ai-work-item.needs-check .ai-work-action { color: var(--flow-warning); }
+
+@keyframes ai-work-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-work-dot { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .ai-work-item { padding: 10px 12px; }
+}

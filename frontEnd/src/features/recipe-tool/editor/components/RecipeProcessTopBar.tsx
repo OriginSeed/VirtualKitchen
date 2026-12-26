@@ -3,7 +3,6 @@ import '../styles/RecipeEditorToolbar.css'
 import type { ProcessType } from '../../../../types/process'
 import type { RecipeProcessBreadcrumbEntry } from '../../../../types/recipe'
 import RecipeProcessBreadcrumb from './RecipeProcessBreadcrumb'
-import AiActionsMenu, { type RecipeAiActions } from './AiActionsMenu'
 import AddNodeMenu from './AddNodeMenu'
 import ToolbarMenu, { MenuDivider, MenuItem } from './ToolbarMenu'
 
@@ -40,8 +39,6 @@ type RecipeProcessTopBarProps = {
   /** Opens the slideshow player (visuals + narration) of this process only (Cook mode plays the whole recipe). */
   onPreview?: () => void
   onExport?: () => void
-  /** Recipe-level AI actions (AI Recipe Creation, Edit with AI) — omitted where the editor has none (standalone route). */
-  aiActions?: RecipeAiActions
   /**
    * Adding nodes normally lives in the process sidebar's "+ Add" menu; these are passed only where
    * there's no sidebar to show it (the standalone process route), and then appear here instead.
@@ -59,7 +56,7 @@ type RecipeProcessTopBarProps = {
 /**
  * The Process Editor's top bar, grouped by what the user is doing:
  * - left — context only: Back, then Recipe / Process / Node (the node selector);
- * - right — canvas controls (Auto Arrange, Fit, Zoom, Undo/Redo), then output: ✨ AI, Preview process,
+ * - right — canvas controls (Auto Arrange, Fit, Zoom, Undo/Redo), then output: Preview process,
  *   Export, and finally shortcuts help and Save as the one high-emphasis action (the save status itself is in
  *   the Recipe Tool's header, visible from both tabs).
  * Secondary labels collapse to icons as the bar narrows (container queries on the bar's own width,
@@ -89,7 +86,6 @@ export default function RecipeProcessTopBar({
   canAutoArrange = false,
   onPreview,
   onExport,
-  aiActions,
   onAddStep,
   onAddCondition,
   nodeOptions = [],
@@ -152,7 +148,7 @@ export default function RecipeProcessTopBar({
           />
         </div>
 
-        {/* Right: canvas controls, then AI / output, then save. */}
+        {/* Right: canvas controls, then output, then save. */}
         <div className="recipe-topbar-actions">
           <div className="recipe-topbar-group" role="toolbar" aria-label="Canvas controls">
             {(onAddStep || onAddCondition) && (
@@ -210,8 +206,6 @@ export default function RecipeProcessTopBar({
           <span className="recipe-topbar-divider is-overflowable" aria-hidden />
 
           <div className="recipe-topbar-group">
-            <AiActionsMenu recipeActions={aiActions} />
-
             {onPreview && (
               <button type="button" onClick={onPreview} className="recipe-topbar-button is-overflowable" aria-label="Preview this process" title="Preview this process as a slideshow with its visuals and narration (Cook mode, in the header, plays the whole recipe)">
                 ▶ <span className="hidden @3xl:inline">Preview process</span>
@@ -219,15 +213,15 @@ export default function RecipeProcessTopBar({
             )}
 
             {onExport && (
-              <button type="button" onClick={onExport} className="recipe-topbar-button is-overflowable" aria-label="Export recipe" title="Export the whole recipe as a file that can be imported from New recipe">
+              <button type="button" onClick={onExport} className="recipe-topbar-button is-overflowable" aria-label="Export recipe" title="Export the whole recipe as a file you can import on the Create page">
                 ⤓ <span className="hidden @6xl:inline">Export</span>
               </button>
             )}
           </div>
 
           {hasOverflow && (
-            // Narrow bars (tablets, phones held sideways): the less frequent actions share one menu so Save and
-            // AI always stay on screen.
+            // Narrow bars (tablets, phones held sideways): the less frequent actions share one menu so Save
+            // always stays on screen.
             <span className="recipe-topbar-overflow">
               <ToolbarMenu ariaLabel="More canvas actions" label="⋯" placement="bottom-end" width={230} buttonClassName="recipe-topbar-button">
                 {onPreview && <MenuItem icon="▶" label="Preview process" onSelect={onPreview} />}

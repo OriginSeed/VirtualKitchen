@@ -1,5 +1,7 @@
 /* Recipe assistant: a panel on the right that leaves the page usable beside it (full width on phones). */
 
+.assistant-drawer:focus { outline: none; }
+
 .assistant-drawer {
   position: fixed;
   z-index: 900;
@@ -58,6 +60,17 @@
 .assistant-drawer.is-resizing .assistant-resize-handle::after { height: 100%; background: var(--flow-accent); opacity: 1; }
 .assistant-resize-handle:focus-visible { outline: none; }
 
+/* Beside the page's content (the Create page) when there is room for both; over it on narrower screens. */
+@media (min-width: 901px) {
+  .assistant-drawer.is-docked {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    flex-shrink: 0;
+    box-shadow: none;
+  }
+}
+
 /* While dragging: no text selection or animation, and the resize cursor everywhere. */
 .assistant-drawer.is-resizing { animation: none; user-select: none; cursor: ew-resize; }
 
@@ -97,6 +110,7 @@
   display: inline-flex;
   min-width: 32px;
   height: 32px;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -107,6 +121,7 @@
   color: var(--flow-text-muted);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -209,6 +224,8 @@
 .assistant-bubble p { margin: 0 0 6px; }
 .assistant-bubble p:last-child { margin-bottom: 0; }
 .assistant-bubble ul, .assistant-bubble ol { margin: 4px 0 6px; padding-left: 18px; }
+.assistant-bubble ul { list-style: disc; }
+.assistant-bubble ol { list-style: decimal; }
 .assistant-bubble li { margin: 2px 0; }
 
 .assistant-focus-tags {
@@ -459,33 +476,19 @@
     min-width: 44px;
     min-height: 44px;
   }
+
+  .assistant-bubble.is-assistant { max-width: 100%; }
 }
 
-/* AI kitchen assistant: mode tabs */
-.assistant-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 8px 16px 0;
-  border-bottom: 1px solid var(--flow-border);
-}
-
-.assistant-tab {
-  flex: 1;
-  padding: 8px 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--flow-text-muted);
+/* What to do in this chat, when the page opened it */
+.assistant-notice {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--flow-info-border);
+  background: var(--flow-info-soft);
+  color: var(--flow-info);
   font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
+  font-weight: 600;
 }
-
-.assistant-tab:hover:not(:disabled) { color: var(--flow-text); }
-.assistant-tab:disabled { opacity: 0.6; cursor: default; }
-.assistant-tab.is-active { border-bottom-color: var(--flow-accent); color: var(--flow-accent-strong); }
-
-.assistant-launch-short { display: none; }
 
 /* Off-topic replies: a calm info bubble */
 .assistant-bubble.is-off-topic {
@@ -609,12 +612,20 @@
   white-space: nowrap;
 }
 
-.creator-draft-collapse {
+.creator-draft-name { min-width: 0; flex: 1; }
+
+.creator-draft-head-button {
+  padding: 2px 4px;
   border: 0;
   background: none;
   color: var(--flow-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
+
+.creator-draft-head-button:hover { color: var(--flow-text); }
 
 .creator-draft-description { margin: 0; color: var(--flow-text-muted); font-size: 12.5px; }
 
@@ -626,6 +637,7 @@
   font-size: 12.5px;
 }
 
+.assistant-bubble .creator-draft-steps { padding-left: 22px; }
 .creator-draft-steps li { margin: 4px 0; }
 .creator-draft-ingredients li.is-have { color: var(--flow-success-strong); }
 
@@ -644,6 +656,18 @@
   align-items: center;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* A recipe is longer than the chat, so what to do with the newest one stays in view while it is read: at the very
+   bottom of the list, over its 16px padding and 2px past the edge, where the text would show through otherwise. */
+.creator-draft.is-latest .creator-draft-actions {
+  position: sticky;
+  bottom: -18px;
+  margin: 4px -12px -12px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--flow-border);
+  border-radius: 0 0 var(--flow-radius-md) var(--flow-radius-md);
+  background: var(--flow-surface);
 }
 
 /* Recipe creator: options panel above the message box */
@@ -721,6 +745,13 @@
 
 .creator-inline-input { display: flex; gap: 6px; }
 
+.creator-pantry {
+  align-items: center;
+  margin-top: 6px;
+  color: var(--flow-text-muted);
+  font-size: 12px;
+}
+
 .creator-inline-input input {
   flex: 1;
   min-width: 0;
@@ -757,9 +788,6 @@
 .creator-stepper button:disabled { opacity: 0.4; cursor: default; }
 
 @media (max-width: 640px) {
-  .assistant-launch-full { display: none; }
-  .assistant-launch-short { display: inline; }
-  .assistant-tab { min-height: 44px; }
   .creator-inline-input input { font-size: 16px; }
   .creator-options-body { max-height: 45vh; }
 }

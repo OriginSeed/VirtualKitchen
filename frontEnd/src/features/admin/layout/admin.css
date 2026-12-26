@@ -4,8 +4,7 @@
   align-items: center;
   gap: 0.25rem;
   max-width: 1400px;
-  margin: 0 auto;
-  padding: 0.5rem 1rem 0;
+  margin: 0 auto 1.25rem;
   border-bottom: 1px solid var(--flow-border);
   overflow-x: auto;
   font-family: var(--flow-font);
@@ -34,7 +33,7 @@
 .admin-subnav-item:hover { color: var(--flow-text); }
 .admin-subnav-item.is-active { color: var(--flow-accent-strong); border-bottom-color: var(--flow-accent); }
 
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .admin-subnav {
     padding-right: 24px;
     scrollbar-width: none;

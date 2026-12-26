@@ -6,7 +6,7 @@ export default function EmptyState({ icon, title, text, actions, compact = false
   icon?: ReactNode
   title: ReactNode
   text?: ReactNode
-  /** Buttons or links that fix the emptiness (create, shop, discover…). */
+  /** Buttons or links that fix the emptiness (create, add, discover…). */
   actions?: ReactNode
   /** Smaller padding, for a card inside a page rather than the whole page body. */
   compact?: boolean

@@ -4,6 +4,7 @@ import FilterBar from './components/FilterBar'
 import RequestDrawer from './components/RequestDrawer'
 import RequestSummary from './components/RequestSummary'
 import ResultViewer from './components/ResultViewer'
+import { PageHeader } from '../../../shared/components/page'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { emptyFilters, toQueryParams } from './model/analyticsQuery'
 import { configureDisplayCurrency } from './model/analyticsFormat'
@@ -34,12 +35,7 @@ export default function AiAnalyticsPage() {
 
   return (
     <div className="aia-root">
-      <header className="aia-header">
-        <div>
-          <h1>AI requests</h1>
-          <p className="aia-muted">Every AI request with its cost, usage and outcome, from persisted records.</p>
-        </div>
-      </header>
+      <PageHeader title="AI requests" subtitle="Every AI request, with what it used, what it cost and how it ended." />
       {!options.data && !options.error && <div className="aia-loading">Loading…</div>}
       {options.error && <div className="aia-alert aia-alert--bad" role="alert">{options.error}</div>}
       {options.data && (

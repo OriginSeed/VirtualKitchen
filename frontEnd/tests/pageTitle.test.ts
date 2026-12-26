@@ -4,23 +4,24 @@ import { pageTitle, pageTitleFor } from '../src/shared/a11y/pageTitle.ts'
 
 describe('pageTitleFor', () => {
   it('names each kitchen page', () => {
-    assert.equal(pageTitleFor('/kitchen'), 'My Kitchen · Virtual Kitchen')
-    assert.equal(pageTitleFor('/kitchen/shop'), 'Shop · Virtual Kitchen')
-    assert.equal(pageTitleFor('/kitchen/orders/'), 'Orders · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen'), 'Kitchen · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/pantry'), 'Pantry · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/pantry/equipment/'), 'Equipment · Pantry · Virtual Kitchen')
   })
 
   it('uses the app name alone on the landing page', () => {
     assert.equal(pageTitleFor('/'), 'Virtual Kitchen')
   })
 
-  it('matches admin and recipe-order pages by prefix', () => {
+  it('matches admin pages by prefix', () => {
     assert.equal(pageTitleFor('/kitchen/admin/ai-analytics/requests'), 'AI analytics · Admin · Virtual Kitchen')
-    assert.equal(pageTitleFor('/kitchen/recipe-orders/7/payment'), 'Recipe order · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/admin/users'), 'Users · Admin · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/admin/catalog'), 'Catalog · Admin · Virtual Kitchen')
   })
 
   it('leaves the Recipe Tool to set its own title from the recipe name', () => {
     assert.equal(pageTitleFor('/kitchen/recipes/22/tool/editor'), null)
-    assert.equal(pageTitleFor('/kitchen/recipes'), 'My Recipes · Virtual Kitchen')
+    assert.equal(pageTitleFor('/kitchen/recipes'), 'Recipes · Virtual Kitchen')
   })
 
   it('gives shared recipes and unknown paths a title of their own', () => {

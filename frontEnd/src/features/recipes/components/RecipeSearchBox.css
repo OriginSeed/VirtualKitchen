@@ -1,0 +1,90 @@
+/* The recipe search box and its ✨ button (Recipes and the Kitchen home). */
+
+.recipe-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.recipe-search-field {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+
+.recipe-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  color: var(--flow-text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.recipe-search-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 44px 0 42px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md);
+  outline: none;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 0.9rem;
+  box-shadow: var(--flow-shadow-card);
+}
+
+.recipe-search-input::placeholder { color: var(--flow-text-muted); }
+
+.recipe-search-input:focus {
+  border-color: var(--flow-accent);
+  box-shadow: 0 0 0 3px rgba(var(--flow-accent-rgb), 0.15);
+}
+
+.recipe-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-text-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.recipe-search-clear:hover { color: var(--flow-text); }
+.recipe-search-clear:focus-visible { outline: 2px solid var(--flow-accent); outline-offset: -4px; }
+
+.recipe-search-ai {
+  min-height: 46px;
+  flex-shrink: 0;
+  border-color: var(--flow-magic-border);
+  background: var(--flow-magic-soft);
+  color: var(--flow-magic);
+}
+
+.recipe-search-find { min-height: 46px; flex-shrink: 0; }
+
+.recipe-search-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 0.8rem;
+}
+
+.recipe-search-hint:empty { display: none; }
+
+@media (max-width: 640px) {
+  /* 16px keeps iOS from zooming the page when the box is tapped. */
+  .recipe-search-input { font-size: 16px; }
+  .recipe-search:not(.has-find) .recipe-search-ai { width: 48px; padding: 0; font-size: 1.1rem; }
+  .recipe-search:not(.has-find) .recipe-search-ai-label { display: none; }
+  /* With "Find" beside it: the box on its own line, both buttons below it. */
+  .has-find .recipe-search-field { flex-basis: 100%; }
+  .has-find .vk-btn { flex: 1; }
+}

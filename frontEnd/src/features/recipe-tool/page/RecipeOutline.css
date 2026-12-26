@@ -1,0 +1,13 @@
+/* The recipe page's outline while it loads, or while AI writes its steps (RecipeOutline). */
+
+.recipe-outline-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 0;
+}
+
+.recipe-outline-title {
+  width: min(70%, 420px);
+  height: 28px;
+}

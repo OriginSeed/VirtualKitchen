@@ -6,42 +6,31 @@ import { useShare } from '../../shared/components/share/shareContext'
 import { errorMessage } from '../../shared/errors'
 import { useApiData } from '../../shared/hooks/useApiData'
 
-/** Which list a library page shows: the user's own recipes, or other people's public ones. */
-export type RecipeScope = 'mine' | 'discover'
-
 const NO_RECIPES: Recipe[] = []
 
 /**
- * The recipe library's data and actions. The user's own recipes always load (Discover needs them too, to know
- * which public recipes were already added); the public ones only on Discover. Load failures are returned for
- * the page to show with a retry; action failures are toasts, and each action resolves to whether it succeeded.
+ * The recipe library's data and actions: the user's own recipes and other people's public ones. Load failures are
+ * returned for the page to show with a retry; action failures are toasts, and each action resolves to whether it
+ * succeeded.
  */
-export function useRecipeLibrary(userId: number, scope: RecipeScope) {
+export function useRecipeLibrary(userId: number) {
   const { notifySuccess, notifyError } = useNotifications()
   const confirm = useConfirm()
   const { shareRecipe } = useShare()
 
   const mine = useApiData(`mine-${userId}`, async () => (await RecipeApi.getRecipesByUserId(userId)) ?? [])
-  const global = useApiData(scope === 'discover' ? `global-${userId}` : null,
-    async () => (await RecipeApi.getGlobalRecipes(userId)) ?? [])
+  const others = useApiData(`public-${userId}`, async () => (await RecipeApi.getGlobalRecipes(userId)) ?? [])
 
   // The update endpoints don't resolve thumbnails, so an updated recipe keeps the one already shown.
   const replaceRecipe = (updated: Recipe) =>
     mine.mutate((recipes) => recipes.map((item) => (item.id === updated.id ? { ...item, ...updated, thumbnailUrl: item.thumbnailUrl } : item)))
-
-  /** Creates a recipe and returns its id; throws (with the backend's message) on failure. */
-  const createRecipe = async (name: string, description: string): Promise<number> => {
-    const result = await RecipeApi.createRecipe({ name, description })
-    if (!result.id) throw new Error('Recipe created but no id returned')
-    return result.id
-  }
 
   const deleteRecipe = async (recipe: Recipe) => {
     const confirmed = await confirm({
       eyebrow: 'Delete recipe',
       title: `Delete "${recipe.name}"?`,
       message:
-        'The recipe, its processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.',
+        'The recipe, its processes and step images will be permanently removed from your kitchen. This cannot be undone.',
       confirmLabel: 'Delete recipe',
     })
     if (!confirmed) return
@@ -90,10 +79,10 @@ export function useRecipeLibrary(userId: number, scope: RecipeScope) {
     try {
       const copy = await RecipeApi.copyRecipe(recipe.id)
       mine.reload()
-      notifySuccess('Recipe added to My Recipes.')
+      notifySuccess('Added to your recipes.')
       return copy.id
     } catch (error) {
-      notifyError(errorMessage(error, 'Unable to add recipe to My Recipes'))
+      notifyError(errorMessage(error, 'Unable to add this recipe'))
       return null
     }
   }
@@ -103,15 +92,8 @@ export function useRecipeLibrary(userId: number, scope: RecipeScope) {
     shareRecipe({ id: recipe.id, name: recipe.name, imageUrl: recipe.thumbnailUrl, source: 'recipe_card' })
 
   return {
-    recipes: mine.data ?? NO_RECIPES,
-    recipesLoading: mine.loading,
-    recipesError: mine.error,
-    reloadRecipes: mine.reload,
-    globalRecipes: global.data ?? NO_RECIPES,
-    globalRecipesLoading: global.loading,
-    globalRecipesError: global.error,
-    reloadGlobalRecipes: global.reload,
-    createRecipe,
+    mine: { recipes: mine.data ?? NO_RECIPES, loaded: mine.data !== null, error: mine.error, reload: mine.reload },
+    others: { recipes: others.data ?? NO_RECIPES, loaded: others.data !== null, error: others.error, reload: others.reload },
     deleteRecipe,
     saveDetails,
     toggleVisibility,

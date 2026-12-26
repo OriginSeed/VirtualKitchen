@@ -27,7 +27,7 @@ export const describeNodeDeletion = (nodes: Node[], edges: Edge[], id: string, u
       message: `This step${connectionsText} will be removed from the process, with its Action On, settings and visualization.`
         + (usedBy > 0 ? ` ${usedBy} other step${usedBy === 1 ? ' uses' : 's use'} its output — that reference will be removed too.` : '')
         + (usedByMainSteps > 0
-          ? ` ${usedByMainSteps} main step${usedByMainSteps === 1 ? ' uses' : 's use'} what it makes — ${usedByMainSteps === 1 ? 'it' : 'they'} will lose it, and the recipe will need fixing before cooking or ordering.`
+          ? ` ${usedByMainSteps} main step${usedByMainSteps === 1 ? ' uses' : 's use'} what it makes — ${usedByMainSteps === 1 ? 'it' : 'they'} will lose it, and the recipe will need fixing before cooking.`
           : '')
         + ' You can Undo this.',
       confirmLabel: 'Delete step',

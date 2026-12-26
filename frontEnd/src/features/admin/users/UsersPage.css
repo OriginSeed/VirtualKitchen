@@ -1,0 +1,88 @@
+/* Admin → Users: the search, and one user's credits and purchases. The list itself is layout/adminList.css. */
+
+.admin-users-search {
+  display: flex;
+  max-width: 560px;
+  gap: 8px;
+}
+
+.admin-users-email { overflow-wrap: anywhere; }
+
+.admin-users-credits {
+  padding: 0.75rem;
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-surface-muted);
+}
+
+.admin-users-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 0.6rem;
+}
+
+.admin-users-balance strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-users-credits form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-users-credits label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.admin-users-credits .flow-editor-input {
+  width: 110px;
+  background: var(--flow-surface);
+}
+
+.admin-users-credits > p:last-child:not(:empty) { margin-top: 0.5rem; }
+
+.admin-list-detail h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+.admin-list-detail summary {
+  min-height: 40px;
+  align-content: center;
+  color: var(--flow-accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-users-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-users-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--flow-border);
+  font-size: 0.875rem;
+}
+
+.admin-users-lines li > span:last-child {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-users-lines small {
+  display: block;
+  color: var(--flow-text-muted);
+  font-size: 0.75rem;
+}

@@ -8,19 +8,14 @@ export { default as RecipeToolPage } from './page/RecipeToolPage'
 export { default as EditRecipeDetailsModal, type RecipeDetailsDraft } from './page/EditRecipeDetailsModal'
 export { forgetRecipeLocalState } from './session/forgetRecipeLocalState'
 export { JobTrackerProvider } from './jobs/JobTrackerContext'
-export { default as AiJobIndicator } from './jobs/AiJobIndicator'
+export { default as AiNavStatus } from './jobs/AiNavStatus'
+export { default as AiWorkList } from './jobs/AiWorkList'
 export { isRecipeToolView, recipeShareUrl, recipeToolPath, type RecipeToolView } from './recipeToolRoutes'
-export { aiRecipeText, seedAiRecipeCreation, type AiRecipeExtras } from './workflow/seedAiRecipeCreation'
+export { useJobsFinishedSignal, useJobTracker } from './jobs/useJobTracker'
+export { useAiCredit } from './workflow/components/AiCreditBadge'
+export { createWorkflowTaskSelection, toTaskSelectionRequest } from './workflow/model/workflowSelection'
+export { formatCreditRange } from './workflow/model/workflowView'
 
-// Recipe files: what the editor's Export writes, and creating a recipe from one ("New recipe → Import from file").
+// Recipe files: what the editor's Export writes, and creating a recipe from one (Create recipe → Import from a file).
 export { parseFlowText as parseRecipeFile, summarizeFlow as summarizeRecipeFile, type FlowDoc as RecipeFile } from './model/recipeFlowFile.ts'
 export { createRecipeFromFile, describeMissingAssets } from './session/recipeFile'
-
-// The read-only recipe view, reused by recipe orders to show what is being cooked.
-export { default as RecipeImage } from './view/components/RecipeImage'
-export {
-  buildRecipePresentation,
-  formatTotalMinutes,
-  type RecipePresentation,
-  type RecipeTimelineStep,
-} from './view/model/recipeView'

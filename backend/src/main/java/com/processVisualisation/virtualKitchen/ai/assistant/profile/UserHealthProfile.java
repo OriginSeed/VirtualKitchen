@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A user's own diet and health notes (Account Settings → Diet &amp; health). The recipe assistant adds them to its
+ * A user's own diet and health notes (Account → Diet &amp; health). The recipe assistant adds them to its
  * prompt while {@link #useInAi} is on, so its answers and suggested improvements fit the user. Values are short
  * labels chosen from the app's presets or typed by the user; nothing here is verified medical information.
  */

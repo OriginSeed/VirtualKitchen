@@ -9,6 +9,9 @@ export const INPUT_LIMITS = {
   chatMessage: 4000,
   /** A step's longer text fields (summary, expected output). */
   stepText: 2000,
+  /** An ingredient's or a piece of equipment's name and description. */
+  catalogName: 200,
+  catalogDescription: 2000,
   /** Free notes on a step or a check. */
   notes: 1000,
   /** A feedback report's title and description (backend FeedbackDtos). */

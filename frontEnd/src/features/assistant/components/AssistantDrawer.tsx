@@ -10,10 +10,11 @@ import { useDraft } from '../../../shared/drafts/useDraft'
 import { INPUT_LIMITS, charCount, nearLimit } from '../../../shared/inputLimits'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { useKeyboardInset } from '../../../shared/hooks/useKeyboardInset'
+import { isTouchScreen } from '../../../shared/hooks/useViewport'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import AiCreditBadge from '../../recipe-tool/workflow/components/AiCreditBadge'
-import { useRunModelChoices } from '../../recipe-tool/workflow/model/runModels'
-import { runQualityOptions } from '../../../shared/format/modelOptions'
+import { creditsChanged } from '../../../shared/credits/creditSignal'
+import { accountPath } from '../../../shared/navigation/accountPaths'
 import {
   initialThreadState, isAwaitingReply, latestReply, newClientMessageId, threadReducer,
 } from '../model/threadState'
@@ -48,59 +49,86 @@ type AssistantDrawerProps = {
   }) => Promise<void>
   /** Uses a recipe card (another way to make the recipe) as the recipe's steps (RECIPE scope). */
   onApplyDraft?: (args: { message: AssistantMessage; draft: RecipeDraft; target: ApplyTarget }) => Promise<void>
-  /** Phones review applied suggestions on the recipe page. */
-  editorUnsupported?: boolean
   /** Another AI edit is already running, so applying waits. */
   applyBusy?: boolean
-  /** Opens a recipe the general assistant mentioned. */
+  /** Opens a recipe the assistant mentioned. */
   onOpenRecipe?: (recipeId: number) => void
-  /** Switches between the kitchen assistant's modes (shown as tabs in the header). */
-  tabs?: { active: KitchenAssistantMode; onChange: (mode: KitchenAssistantMode) => void }
-  /** CREATE: "Create this recipe" on a draft. RECIPE: "Create as new recipe" on a different dish. */
+  /** CREATE: "Use this recipe" on a draft. RECIPE: "Create as new recipe" on a different dish. */
   onStartCreate?: (draft: RecipeDraft) => void
+  /** Text for the message box, ready to send or change. It never replaces what the user typed; a new token offers again. */
+  prefill?: AssistantPrefill
+  /** Clear the saved conversation before showing it: the CREATE chat is one thread per user, so a new recipe starts it over. */
+  startFresh?: boolean
+  onStartedFresh?: () => void
+  /** Sits beside the page's content on wide screens instead of over it. */
+  docked?: boolean
+  /** CREATE: the user's kitchen, so the chat can be given what is in its pantry. */
+  kitchenId?: number
+  /** What to do here, above the conversation (e.g. when the page opened the chat itself). */
+  notice?: string | null
 }
 
-/** The kitchen assistant's two modes: planning a new recipe, or asking about existing ones. */
-export type KitchenAssistantMode = 'CREATE' | 'GLOBAL'
+export type AssistantPrefill = {
+  text: string
+  /** The question offered before: still untouched in the box, it gives way to `text`. */
+  previous?: string
+  token: number
+}
 
-const MODE_LABELS: Record<KitchenAssistantMode, string> = { CREATE: '🍳 Create a recipe', GLOBAL: '📚 Ask about recipes' }
-
-const REFINE_PLACEHOLDER = 'What should change? e.g. less spicy, no onion, make it for 6, use an air fryer'
+const REFINE_PLACEHOLDER = 'What should change? e.g. less spicy, no onion'
 
 /**
  * The recipe assistant chat. In a recipe it answers questions about that recipe and proposes improvements the user
- * can pick and apply; from the recipe lists it answers over every recipe the user can open and links the ones it
- * recommends. The thread is saved on the server (latest 30 messages); "New chat" clears it.
+ * can pick and apply; on the Create page it writes a recipe for the form. The thread is saved on the server (latest 30 messages); "New chat" clears it.
  */
 export default function AssistantDrawer({
-  scope, recipe, onClose, beforeSend, onApply, onApplyDraft, editorUnsupported = false, applyBusy = false, onOpenRecipe, tabs,
-  onStartCreate,
+  scope, recipe, onClose, beforeSend, onApply, onApplyDraft, applyBusy = false, onOpenRecipe,
+  onStartCreate, prefill, startFresh = false, onStartedFresh, docked = false, notice = null,
+  kitchenId,
 }: AssistantDrawerProps) {
   const recipeId = scope === 'RECIPE' ? recipe?.id ?? null : null
   const creating = scope === 'CREATE'
   const [state, dispatch] = useReducer(threadReducer, initialThreadState)
-  const draftKey = recipeId != null ? `recipe.${recipeId}.assistant` : creating ? 'assistant.create' : 'assistant.global'
+  const draftKey = recipeId != null ? `recipe.${recipeId}.assistant` : 'assistant.create'
   const { value: text, setValue: setText, clear: clearText } = useDraft(draftKey, '')
   const [focus, setFocus] = useState<string[]>([])
   // The recipe creator's options stay set for the whole chat (and survive closing the drawer).
   const creatorOptions = useDraft<CreatorOptionsState>(creating ? 'assistant.create.options' : null, EMPTY_CREATOR_OPTIONS)
   const options = useMemo(() => ({ ...EMPTY_CREATOR_OPTIONS, ...creatorOptions.value }), [creatorOptions.value])
   const [refining, setRefining] = useState(false)
-  const [quality, setQuality] = useState('')
   const [applying, setApplying] = useState(false)
   const profile = useApiData('health-profile', () => HealthProfileApi.get())
-  const choices = useRunModelChoices().data
   const confirm = useConfirm()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const drawerRef = useRef<HTMLElement>(null)
   const awaiting = isAwaitingReply(state)
 
-  // `isCurrent` says whether this chat is still the one showing: a thread that arrives after the user switched to
-  // the other mode's chat is ignored.
+  // Offered once per token. A new conversation doesn't keep the last one's unsent message.
+  const [offeredToken, setOfferedToken] = useState<number | null>(null)
+  if (prefill && prefill.token !== offeredToken) {
+    setOfferedToken(prefill.token)
+    if (startFresh || !text.trim() || text === prefill.previous) setText(prefill.text)
+  }
+
+  const freshRef = useRef(startFresh)
+  const startedFreshRef = useRef(onStartedFresh)
+  useEffect(() => { startedFreshRef.current = onStartedFresh })
+
+  // `isCurrent` says whether this chat is still the one showing: a thread that arrives after it closed is ignored.
   const load = useCallback((isCurrent: () => boolean = () => true) => {
     dispatch({ type: 'loading' })
-    AssistantApi.getThread(scope, recipeId)
-      .then((thread) => { if (isCurrent()) dispatch({ type: 'loaded', thread }) })
+    const ready = freshRef.current ? AssistantApi.clearThread(scope, recipeId) : Promise.resolve()
+    ready
+      .then(() => AssistantApi.getThread(scope, recipeId))
+      .then((thread) => {
+        if (!isCurrent()) return
+        dispatch({ type: 'loaded', thread })
+        if (freshRef.current) {
+          freshRef.current = false
+          startedFreshRef.current?.()
+        }
+      })
       .catch((error) => {
         if (isCurrent()) dispatch({ type: 'loadFailed', error: errorMessage(error, 'Unable to load the conversation') })
       })
@@ -112,20 +140,27 @@ export default function AssistantDrawer({
     return () => { current = false }
   }, [load])
 
-  // Switching chat (the kitchen assistant's mode tabs) keeps the panel open; per-message choices start fresh.
-  const [shownChat, setShownChat] = useState(draftKey)
-  if (shownChat !== draftKey) {
-    setShownChat(draftKey)
-    setFocus([])
-    setRefining(false)
-  }
-  // The message box is disabled while a chat loads, so it takes focus once that chat is ready.
+  // The message box is disabled while a chat loads, so it takes focus once that chat is ready (on a touch screen the
+  // panel does: the keyboard would cover the suggestions). A question offered in the box is sent as it is or added to,
+  // so the cursor goes after it.
   const chatReady = state.status === 'ready'
-  useEffect(() => { if (chatReady) inputRef.current?.focus() }, [draftKey, chatReady])
+  useEffect(() => {
+    if (!chatReady) return
+    if (isTouchScreen()) {
+      drawerRef.current?.focus()
+      return
+    }
+    const input = inputRef.current
+    input?.focus()
+    input?.setSelectionRange(input.value.length, input.value.length)
+  }, [draftKey, chatReady])
 
+  // The newest exchange shows from its question on, so a long answer starts at its first line.
   useEffect(() => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    if (!list) return
+    const question = [...list.querySelectorAll<HTMLElement>('.assistant-bubble.is-user')].at(-1)
+    list.scrollTop = question ? question.offsetTop - list.offsetTop - 8 : list.scrollHeight
   }, [state.messages.length, state.outgoing])
 
   useEffect(() => {
@@ -144,14 +179,14 @@ export default function AssistantDrawer({
       const exchange = await AssistantApi.send({
         scope, recipeId, text: trimmed, focus: messageFocus, clientMessageId: clientId,
         preferences: creating ? preferencesRequest(options) : undefined,
-        modelKeys: quality ? { TEXT_TO_TEXT: quality } : undefined,
       })
       dispatch({ type: 'replied', exchange })
+      creditsChanged()
       setRefining(false)
     } catch (error) {
       dispatch({ type: 'sendFailed', error: errorMessage(error, 'The assistant could not answer right now') })
     }
-  }, [awaiting, beforeSend, scope, recipeId, quality, creating, options])
+  }, [awaiting, beforeSend, scope, recipeId, creating, options])
 
   const develop = (idea: RecipeIdea, message: AssistantMessage) =>
     void send(showIdeaPrompt(idea.title, creating || Boolean(message.differentDish)), [])
@@ -219,7 +254,7 @@ export default function AssistantDrawer({
 
   /** What the message's recipe card offers: in a recipe's chat apply it, or (another dish) create a new recipe. */
   const draftCardActions = (message: AssistantMessage) => {
-    if (scope !== 'RECIPE' || !recipe) return { onCreate: onStartCreate }
+    if (scope !== 'RECIPE' || !recipe) return { onCreate: onStartCreate, createLabel: 'Use this recipe' }
     if (draftUse(message, recipe.access) === 'NEW_RECIPE') return { onCreate: onStartCreate, createLabel: 'Create as new recipe' }
     const { applied } = message
     return {
@@ -237,17 +272,16 @@ export default function AssistantDrawer({
   const keyboardInset = useKeyboardInset()
   // Desktop: drag the left edge to widen the panel (never narrower than the default).
   const resize = useDrawerResize()
-  const title = scope === 'RECIPE' ? recipe?.name ?? 'This recipe' : creating ? 'Plan a new recipe' : 'All recipes'
-  const qualityOptions = choices
-    ? runQualityOptions(choices.tiers, 'TEXT_TO_TEXT', choices.effectiveLevels.TEXT_TO_TEXT)
-    : null
+  const title = creating ? 'Write a new recipe' : recipe?.name ?? 'This recipe'
 
   return (
     <aside
-      className={`assistant-drawer${resize.dragging ? ' is-resizing' : ''}`}
+      ref={drawerRef}
+      tabIndex={-1}
+      className={`assistant-drawer${docked ? ' is-docked' : ''}${resize.dragging ? ' is-resizing' : ''}`}
       role="dialog"
       aria-modal="false"
-      aria-label={tabs ? 'AI assistant' : 'AI assistant for this recipe'}
+      aria-label={creating ? 'Ask AI to write a recipe' : 'Ask AI about this recipe'}
       style={{
         ...(keyboardInset > 0 ? { bottom: keyboardInset } : {}),
         ...(resize.width != null ? { width: resize.width } : {}),
@@ -256,11 +290,11 @@ export default function AssistantDrawer({
       {resize.handleProps && <div className="assistant-resize-handle" {...resize.handleProps} />}
       <div className="assistant-header">
         <div style={{ minWidth: 0 }}>
-          <div className="assistant-eyebrow">{tabs ? '✨ AI assistant' : '💬 AI assistant · this recipe'}</div>
+          <div className="assistant-eyebrow">✨ Ask AI</div>
           <h2 className="assistant-title" title={title}>{title}</h2>
         </div>
         <div className="assistant-header-actions">
-          <AiCreditBadge refreshSignal={state.messages.length} />
+          <AiCreditBadge />
           <button type="button" className="assistant-icon-button" onClick={() => void newChat()}
             disabled={awaiting || state.status === 'loading'} title="Start a new chat">
             ＋ New
@@ -271,27 +305,17 @@ export default function AssistantDrawer({
         </div>
       </div>
 
-      {tabs && (
-        <div className="assistant-tabs" role="tablist" aria-label="Assistant mode">
-          {(Object.keys(MODE_LABELS) as KitchenAssistantMode[]).map((mode) => (
-            <button key={mode} type="button" role="tab" aria-selected={tabs.active === mode}
-              className={`assistant-tab${tabs.active === mode ? ' is-active' : ''}`}
-              disabled={awaiting} onClick={() => tabs.onChange(mode)}>
-              {MODE_LABELS[mode]}
-            </button>
-          ))}
-        </div>
-      )}
-
       <div className="assistant-profile">
         <span aria-hidden>🩺</span>
         <span className="assistant-profile-text" title={summary ?? undefined}>
           {summary ? `Using your profile: ${summary}` : profile.data?.useInAi === false
-            ? 'Your health profile is switched off for AI.'
+            ? 'Your diet and allergies are switched off for AI.'
             : 'Add diet & health details for answers that fit you.'}
         </span>
-        <Link to="/kitchen/settings#diet-health" onClick={onClose}>{summary ? 'Edit' : 'Set up'}</Link>
+        <Link to={accountPath('diet-health')} onClick={onClose}>{summary ? 'Edit' : 'Set up'}</Link>
       </div>
+
+      {notice && <div className="assistant-notice" role="status">{notice}</div>}
 
       <div className="assistant-messages" ref={listRef} aria-live="polite">
         {state.status === 'loading' && <div className="assistant-empty" role="status">Loading the conversation…</div>}
@@ -305,11 +329,9 @@ export default function AssistantDrawer({
           <div className="assistant-empty">
             <div className="assistant-empty-icon" aria-hidden>{creating ? '👩‍🍳' : '🥗'}</div>
             <div>
-              {scope === 'RECIPE'
-                ? 'Ask anything about this recipe, how to make it healthier for you, or other ways to cook it.'
-                : creating
-                  ? 'Tell me what you feel like cooking — a dish and a style, a mood, or what’s in your kitchen. I’ll suggest ideas or write the full process, and we can refine it together until it’s just right.'
-                  : 'Ask about your recipes and the public ones: healthy picks, high-protein ideas, meal plans…'}
+              {creating
+                ? 'Tell me a dish, a mood, or what’s in your kitchen. I’ll write the full recipe, we change it until it’s right, and you put it in your form with one tap.'
+                : 'Ask anything about this recipe, how to make it healthier for you, or other ways to cook it.'}
             </div>
             <div className="assistant-starters">
               {STARTER_PROMPTS[scope].map((prompt) => (
@@ -364,7 +386,6 @@ export default function AssistantDrawer({
                 message={message}
                 canApply={onApply && recipe ? recipe.access : null}
                 busy={applying || applyBusy}
-                editorUnsupported={editorUnsupported}
                 onApply={(picked, note, target) => void apply(message, picked, note, target)}
               />
             )}
@@ -405,7 +426,8 @@ export default function AssistantDrawer({
 
       <div className="assistant-composer">
         {creating ? (
-          <CreatorOptionsPanel options={options} onChange={creatorOptions.setValue} onClear={creatorOptions.clear} disabled={awaiting} />
+          <CreatorOptionsPanel options={options} onChange={creatorOptions.setValue} onClear={creatorOptions.clear} disabled={awaiting}
+            kitchenId={kitchenId} />
         ) : (
         <div className="assistant-focus-row" role="group" aria-label="Focus for this message">
           {FOCUS_OPTIONS.map((option) => {
@@ -429,7 +451,7 @@ export default function AssistantDrawer({
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onInputKey}
             placeholder={refining ? REFINE_PLACEHOLDER : scope === 'RECIPE' ? 'e.g. I have high blood pressure, what should I change?'
-              : creating ? 'e.g. Paneer butter masala, restaurant style, mild — I have paneer, tomatoes, cream'
+              : creating ? 'e.g. Paneer butter masala, mild, for 4 people'
                 : 'e.g. Suggest a high-protein vegetarian dinner'}
             aria-label="Message to the recipe assistant"
             disabled={state.status !== 'ready'}
@@ -440,12 +462,6 @@ export default function AssistantDrawer({
         </div>
         <div className="assistant-footer">
           <span>AI suggestions aren’t medical advice.{nearLimit(text.length, INPUT_LIMITS.chatMessage) ? ` ${charCount(text.length, INPUT_LIMITS.chatMessage)}` : ''}</span>
-          {qualityOptions && (
-            <select value={quality} onChange={(event) => setQuality(event.target.value)} aria-label="AI quality for this chat"
-              title="AI quality for this chat">
-              {qualityOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          )}
         </div>
       </div>
     </aside>

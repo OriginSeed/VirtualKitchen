@@ -10,8 +10,8 @@ export interface Kitchen {
   ownerId: number
 }
 
-/** What a catalog, inventory, cart or order line refers to. */
+/** What a catalog or pantry entry is. */
 export type ItemType = 'INGREDIENT' | 'EQUIPMENT'
 
-/** The units the store, inventory and orders measure quantities in. */
+/** The units the pantry measures amounts in. */
 export type UnitType = 'KG' | 'GRAM' | 'LITER' | 'ML' | 'COUNT'

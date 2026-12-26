@@ -391,15 +391,15 @@ export const RecipeProcessVisualizationApi = {
 /**
  * A global ingredient catalog entry (store/dto/IngredientResponseDTO). This DB collection is THE
  * ingredient catalog: recipe steps reference an entry by `String(id)` (see
- * shared/catalog/ingredientCatalog.ts), and the shop sells the same entries. Distinct
- * from the looser `ShopItem` type in inventoryApi.ts, which is shared with equipment — this one is
+ * shared/catalog/ingredientCatalog.ts), and the pantry holds the same entries. Distinct
+ * from the looser `CatalogItem` type in inventoryApi.ts, which is shared with equipment — this one is
  * typed to exactly what the backend returns for an ingredient.
  */
 export interface GlobalIngredient {
   id: number
   name: string
   description?: string | null
-  /** The shop/inventory unit. */
+  /** The pantry unit. */
   defaultUnit: UnitType | null
   imageUrl?: string | null
   /** The entry's id in the original static catalog (e.g. "onion"); legacy step data may still use it. */
@@ -417,12 +417,12 @@ export interface GlobalIngredient {
 }
 
 /**
- * The global ingredient catalog (`/api/v1/ingredients`, the same endpoint `ShopApi.getIngredients`
+ * The global ingredient catalog (`/api/v1/ingredients`, the same endpoint `CatalogApi.getIngredients`
  * already calls), typed accurately for the Recipe Tool's ingredient catalog store. Recipes never
  * copy an ingredient's own data; they only reference it by id.
  */
 export const IngredientCatalogApi = {
   async list(): Promise<GlobalIngredient[]> {
-    return apiGet<GlobalIngredient[]>(API.shop.ingredients)
+    return apiGet<GlobalIngredient[]>(API.catalog.ingredients)
   },
 }

@@ -1,16 +1,15 @@
-import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import '../../../styles/flow-ui.css'
 import './RecipeToolNavbar.css'
 import '../../assistant/components/assistant.css'
 import type { RecipeDetail } from '../../../types/recipe'
 import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
-import RecipeSummarySection from './RecipeSummarySection'
 import RecipeVersionSwitcher from './RecipeVersionSwitcher'
 import AddToMyRecipesButton from './AddToMyRecipesButton'
 import type { AddToMyRecipes } from './useAddToMyRecipes'
 import ActionMenu, { type ActionMenuItem } from '../../../shared/components/ActionMenu'
-import { useReadinessGate, useRecipeReadiness } from '../session/useRecipeReadiness'
+import ToolbarMenu, { MenuItem } from '../editor/components/ToolbarMenu'
+import { useRecipeReadiness } from '../session/useRecipeReadiness'
 import { useRecipeSession } from '../session/sessionContext'
 import { useResolveConflict } from '../session/useResolveConflict'
 import RecipeSaveStatus from '../editor/components/RecipeSaveStatus'
@@ -22,29 +21,23 @@ import { downloadTextFile, exportRecipeFile } from '../session/recipeFile'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
 import { useFeedback } from '../../../shared/feedback/feedbackContext'
 import { errorMessage } from '../../../shared/errors'
-import { PHONE_MAX_WIDTH, useRecipeEditorUnsupported, useViewport } from '../../../shared/hooks/useViewport'
+import { PHONE_MAX_WIDTH, useViewport } from '../../../shared/hooks/useViewport'
+import type { MakingRecipe } from '../workflow/model/makingRecipe'
 
 const TABS: { id: RecipeToolView; label: string; icon: string }[] = [
-  { id: 'editor', label: 'Edit steps', icon: '🧩' },
   { id: 'process', label: 'Recipe', icon: '📖' },
+  { id: 'editor', label: 'Edit steps', icon: '✏️' },
 ]
 
 type RecipeToolNavbarProps = {
   recipe: RecipeDetail
   /** Someone else's recipe: no editor tab, just a "Read only" marker. */
   readOnly?: boolean
-  /** Readers of a public recipe: "Add to My Recipes" / "Open your copy". */
+  /** Readers of a public recipe: "Add to my recipes" / "Open your copy". */
   addToMyRecipes?: AddToMyRecipes | null
   onBack: () => void
-  /**
-   * Owners only: "Order". The app shows its ordering dialog; `ensureReady` (save, then refuse while the recipe has
-   * blockers) runs before a (demo) order actually starts.
-   */
-  onOrderRecipe?: (ensureReady: () => Promise<boolean>) => void
   /** Opens a readiness issue in the editor. */
   onShowIssue?: (issue: ReadinessIssue) => void
-  /** The order is being created. */
-  ordering?: boolean
   /** Owners only: publish / unpublish; `blockers` lets the confirmation warn about an unfinished recipe. */
   onToggleVisibility?: (blockers: number) => void
   /** Public recipes: share a link anyone can open (social networks, copy link). */
@@ -52,20 +45,25 @@ type RecipeToolNavbarProps = {
   /** Owners only: the ⋯ menu's other recipe actions. */
   onEditDetails?: () => void
   onDeleteRecipe?: () => void
-  /** Owners only: the tab being shown and a way to update this version's fields, for the version picker. */
-  view?: RecipeToolView
+  view: RecipeToolView
+  /** Owners only: updates this version's fields, for the version picker. */
   onRecipeChange?: (patch: Partial<RecipeDetail>) => void
-  /** Opens / closes the recipe assistant chat. */
-  onOpenAssistant?: () => void
-  assistantOpen?: boolean
+  /** Opens / closes Ask AI. */
+  onAskAi: () => void
+  assistantOpen: boolean
+  /** AI is working on this recipe (or needs the user) and its card isn't on screen: shown as a small pill. */
+  making: MakingRecipe | null
+  onOpenMakingCard: () => void
+  /** AI is still writing the steps, so what they miss is not for the user to finish yet. */
+  writing: boolean
 }
 
-/** The readiness badge: green / amber / a neutral to-do count, opening the first issue in the editor. */
+/** What is still missing before the recipe can be cooked, opening the first issue. Nothing once it is ready. */
 function ReadinessBadge({ onShowIssue }: { onShowIssue?: (issue: ReadinessIssue) => void }) {
   const readiness = useRecipeReadiness()
-  if (!readiness) return null
+  if (!readiness || readiness.blockers.length === 0) return null
   const chip = readinessChip({ blockers: readiness.blockers.length, warnings: readiness.warnings.length })
-  const firstIssue = readiness.blockers[0] ?? readiness.warnings[0]
+  const firstIssue = readiness.blockers[0]
   const clickable = Boolean(onShowIssue && firstIssue)
   return (
     <button
@@ -82,31 +80,32 @@ function ReadinessBadge({ onShowIssue }: { onShowIssue?: (issue: ReadinessIssue)
   )
 }
 
-/** The save status, from either tab (owners only: readers never save). */
-function SaveStatus() {
+/** The save status while editing (owners only); on the Recipe tab only when saving needs the user. */
+function SaveStatus({ editing }: { editing: boolean }) {
   const session = useRecipeSession()
   const resolveConflict = useResolveConflict()
   if (!session?.canEdit || session.loading) return null
+  const { status } = session.saveState
+  if (!editing && status !== 'conflict' && status !== 'failed') return null
   return (
-    <span className={`rt-save-status${session.saveState.status === 'conflict' ? ' is-conflict' : ''}`}>
+    <span className={`rt-save-status${status === 'conflict' ? ' is-conflict' : ''}`}>
       <RecipeSaveStatus saveState={session.saveState} onResolveConflict={(choice) => void resolveConflict(choice)} />
     </span>
   )
 }
 
 /**
- * The Recipe Tool's header, the one place for the recipe as a whole on both tabs:
- * - left — Back, the recipe (details on click), its readiness and save status;
- * - centre — the Editor / Process tabs (owners) or a Read-only marker, and Cook mode;
- * - right — Publish / Share, Order (owners) or Add to My Recipes (readers), and the ⋯ menu.
- * Labels collapse to icons on narrow screens (Tailwind breakpoints), keeping tooltips and accessible names.
+ * The recipe page's header, the same on both tabs:
+ * - left: Back, the recipe's name and version, and what needs attention (AI at work, things to finish, saving);
+ * - centre: Recipe / Edit steps (owners) or a Read-only marker;
+ * - right: Ask AI, Share, Add to my recipes (readers), Cook, and the ⋯ menu.
+ * Phones keep Back, the name, the version and ⋯ here; Cook, Ask AI and Edit are in the bar at the bottom
+ * (RecipePhoneBar).
  */
 export default function RecipeToolNavbar({
-  recipe, readOnly = false, addToMyRecipes, onBack, onOrderRecipe, ordering = false, onShowIssue,
-  onToggleVisibility, onShare, onEditDetails, onDeleteRecipe, view, onRecipeChange, onOpenAssistant, assistantOpen = false,
+  recipe, readOnly = false, addToMyRecipes, onBack, onShowIssue, onToggleVisibility, onShare, onEditDetails, onDeleteRecipe,
+  view, onRecipeChange, onAskAi, assistantOpen, making, onOpenMakingCard, writing,
 }: RecipeToolNavbarProps) {
-  const [showDetails, setShowDetails] = useState(false)
-  const readinessGate = useReadinessGate(onShowIssue)
   const readiness = useRecipeReadiness()
   const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
   const clip = useRecipeClip(recipe.id, recipe.name)
@@ -114,12 +113,9 @@ export default function RecipeToolNavbar({
   const session = useRecipeSession()
   const { notifySuccess, notifyError } = useNotifications()
   const { openFeedback } = useFeedback()
-  // Phones: the bar keeps Back, the version, readiness, Recipe Chat, Cook mode and the ⋯ menu; the recipe's details,
-  // Order and Publish / Share move into the menu (AI Generate and Print sit above the recipe's title).
   const compact = useViewport().width <= PHONE_MAX_WIDTH
-  const editorUnsupported = useRecipeEditorUnsupported()
 
-  // Owners only: the recipe as a file anyone can import from "New recipe". Saved first, so the file holds
+  // Owners only: the recipe as a file anyone can import on the Create page. Saved first, so the file holds
   // what is on screen.
   const exportRecipe = async () => {
     if (!session) return
@@ -127,7 +123,7 @@ export default function RecipeToolNavbar({
       await session.saveNow()
       const file = await exportRecipeFile(recipe.id, session.getProcesses())
       downloadTextFile(file.json, file.fileName)
-      notifySuccess(`Recipe exported as ${file.fileName}. Share it, or import it from New recipe.`)
+      notifySuccess(`Recipe exported as ${file.fileName}. Anyone can import it when they create a recipe.`)
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to export this recipe right now'))
     }
@@ -146,21 +142,20 @@ export default function RecipeToolNavbar({
     onBack()
   }
 
+  const publish = onToggleVisibility && (() => onToggleVisibility(readiness?.blockers.length ?? 0))
+  // Sharing: a header button with a menu, or on phones part of the ⋯ menu.
+  const shareItems: { icon: string; label: string; description: string; onSelect: () => void }[] = [
+    ...(isPublic && onShare ? [{ icon: '🔗', label: 'Share the recipe', description: 'Send a link, or post it', onSelect: onShare }] : []),
+    ...(!isPublic && publish ? [{ icon: '🌐', label: 'Publish and share', description: 'Let anyone find this recipe and add a copy', onSelect: publish }] : []),
+    ...(clip.available ? [{ icon: '🎬', label: 'Save as video', description: 'The steps, pictures and voice as a short video', onSelect: () => void clip.open() }] : []),
+  ]
+
   const menuItems: ActionMenuItem[] = [
-    ...(clip.available ? [{ label: '🎬 Watch clip', onSelect: () => void clip.open() }] : []),
-    ...(compact && onOrderRecipe
-      ? [{ label: ordering ? '🧾 Starting order…' : '🧾 Order', onSelect: () => { if (!ordering) onOrderRecipe(() => readinessGate('ordering')) } }]
-      : []),
-    ...(compact && onToggleVisibility && !isPublic
-      ? [{ label: '🌐 Publish', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
-      : []),
-    ...(compact && isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
     ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
-    ...(compact ? [{ label: showDetails ? '🍳 Hide recipe details' : '🍳 Recipe details', onSelect: () => setShowDetails((value) => !value) }] : []),
-    ...(session?.canEdit && !session.loading ? [{ label: '⤓ Export recipe', onSelect: () => void exportRecipe() }] : []),
-    ...(onToggleVisibility && isPublic
-      ? [{ label: '🔒 Make private', onSelect: () => onToggleVisibility(readiness?.blockers.length ?? 0) }]
-      : []),
+    ...(compact ? shareItems.map(({ icon, label, onSelect }) => ({ label: `${icon} ${label}`, onSelect })) : []),
+    ...(publish && isPublic ? [{ label: '🔒 Make private', onSelect: publish }] : []),
+    ...(view === 'process' ? [{ label: '🖨️ Print', onSelect: () => window.print() }] : []),
+    ...(session?.canEdit && !session.loading ? [{ label: '⬇️ Export', onSelect: () => void exportRecipe() }] : []),
     { label: '🐞 Report a problem', onSelect: () => openFeedback({ source: 'recipe_tool', type: 'BUG', recipeId: recipe.id }) },
     ...(onDeleteRecipe ? [{ label: '🗑️ Delete recipe', onSelect: onDeleteRecipe, danger: true }] : []),
   ]
@@ -168,153 +163,89 @@ export default function RecipeToolNavbar({
   return (
     <div className="recipe-tool-navbar rt-navbar">
       <div className="rt-navbar-left">
-        <button type="button" onClick={goBack} className="rt-button" title="Back to your recipes" aria-label="Back to your recipes">
-          ← <span className="hidden xl:inline">Back</span>
-        </button>
+        <button type="button" onClick={goBack} className="rt-button" title="Back to your recipes" aria-label="Back to your recipes">←</button>
 
-        {!compact && (
-        <button
-          type="button"
-          onClick={() => setShowDetails((value) => !value)}
-          className={`rt-recipe-chip${showDetails ? ' is-open' : ''}`}
-          title="View full recipe details"
-          aria-expanded={showDetails}
-        >
-          <span aria-hidden className="rt-recipe-icon">🍳</span>
-          <span className="hidden min-w-0 flex-col items-start lg:flex">
-            <span className="rt-recipe-name">{recipe.name}</span>
-            {recipe.description && <span className="rt-recipe-description hidden 2xl:inline">{recipe.description}</span>}
-          </span>
-          <span className={`rt-visibility hidden xl:inline-flex${isPublic ? ' is-public' : ''}`}>
-            {isPublic ? 'Public' : 'Private'}
-          </span>
-          <span aria-hidden className="rt-chevron">▾</span>
-        </button>
-        )}
+        <span className="rt-recipe-name" title={recipe.description || recipe.name}>{recipe.name}</span>
 
-        {compact && readOnly && (
-          <span className="rt-readonly" title="This is someone else's recipe — add it to your kitchen to edit it">
-            <span aria-hidden>👀</span> Read only
-          </span>
-        )}
-
-        {!readOnly && view && onRecipeChange && (
+        {!readOnly && onRecipeChange && (
           <RecipeVersionSwitcher recipe={recipe} view={view} onRecipeChange={onRecipeChange} />
         )}
 
-        {!readOnly && <ReadinessBadge onShowIssue={onShowIssue} />}
-        {!readOnly && <span className="rt-save-slot hidden xl:inline-flex"><SaveStatus /></span>}
+        {making && (
+          <button type="button" className={`rt-making-pill is-${making.phase}`} onClick={onOpenMakingCard} title={`${making.title}: open`}>
+            {making.pill}
+          </button>
+        )}
+        {!readOnly && !making && !writing && <ReadinessBadge onShowIssue={onShowIssue} />}
+        {!readOnly && <span className="rt-save-slot"><SaveStatus editing={view === 'editor'} /></span>}
       </div>
 
       <div className="rt-navbar-center">
         {compact ? null : readOnly ? (
-          <span className="rt-readonly" title="This is someone else's recipe — add it to your kitchen to edit it">
+          <span className="rt-readonly" title="This is another cook’s recipe: add it to your recipes to change it">
             <span aria-hidden>👀</span><span className="hidden sm:inline"> Read only</span>
           </span>
         ) : (
           <div className="rt-tabs" role="tablist" aria-label="Recipe views">
-            {TABS.map((tab) => {
-              const unavailable = tab.id === 'editor' && editorUnsupported
-              const label = unavailable ? `${tab.label} (needs a tablet or computer)` : tab.label
-              return (
+            {TABS.map((tab) => (
               <NavLink
                 key={tab.id}
                 to={recipeToolPath(recipe.id, tab.id)}
                 replace
                 role="tab"
-                className={({ isActive }) => `rt-tab${isActive ? ' is-active' : ''}${unavailable ? ' is-unavailable' : ''}`}
-                aria-label={label}
-                title={unavailable ? label : undefined}
+                className={({ isActive }) => `rt-tab${isActive ? ' is-active' : ''}`}
+                aria-label={tab.label}
               >
                 <span aria-hidden>{tab.icon}</span><span className="hidden md:inline"> {tab.label}</span>
               </NavLink>
-              )
-            })}
+            ))}
           </div>
-        )}
-        {onOpenAssistant && compact && (
-          <button
-            type="button"
-            onClick={onOpenAssistant}
-            className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
-            aria-pressed={assistantOpen}
-            title="AI assistant: ask about this recipe"
-            aria-label="AI assistant: ask about this recipe"
-          >
-            <span aria-hidden>💬</span>
-          </button>
-        )}
-        {cookMode.available && (
-          <button
-            type="button"
-            onClick={() => void cookMode.open()}
-            className="rt-button"
-            title="Cook mode: follow the whole recipe one step at a time, with narration"
-            aria-label="Cook mode"
-          >
-            <span aria-hidden>▶</span><span className="hidden xl:inline"> Cook mode</span>
-          </button>
         )}
       </div>
 
       <div className="rt-navbar-right">
-        {onOpenAssistant && !compact && (
+        {!compact && (
           <button
             type="button"
-            onClick={onOpenAssistant}
+            onClick={onAskAi}
             className={`rt-button assistant-launch${assistantOpen ? ' is-active' : ''}`}
             aria-pressed={assistantOpen}
-            title="AI assistant: ask about this recipe — questions, healthier versions, substitutions"
-            aria-label="AI assistant: ask about this recipe"
+            title="Ask AI about this recipe, or have it changed"
+            aria-label="Ask AI about this recipe"
           >
-            <span aria-hidden>💬</span>
-            <span className="hidden lg:inline xl:hidden"> Ask AI</span>
-            <span className="hidden xl:inline"> AI assistant</span>
+            <span aria-hidden>✨</span><span className="hidden lg:inline"> Ask AI</span>
           </button>
         )}
-        {!compact && onToggleVisibility && !isPublic && (
-          <button
-            type="button"
-            onClick={() => onToggleVisibility(readiness?.blockers.length ?? 0)}
-            className="rt-button"
-            title="Publish: let anyone find this recipe in Discover and add a copy to their kitchen"
-            aria-label="Publish recipe"
+        {!compact && shareItems.length > 0 && (
+          <ToolbarMenu
+            label={<><span aria-hidden>📤</span><span className="hidden lg:inline"> Share</span></>}
+            ariaLabel="Share this recipe"
+            buttonClassName="rt-button"
+            placement="bottom-end"
+            width={280}
           >
-            <span aria-hidden>🌐</span><span className="hidden xl:inline"> Publish</span>
-          </button>
-        )}
-        {!compact && isPublic && onShare && (
-          <button type="button" onClick={onShare} className="rt-button" title="Share this public recipe on social media or copy its link" aria-label="Share recipe">
-            <span aria-hidden>📤</span><span className="hidden xl:inline"> Share</span>
-          </button>
+            {shareItems.map((item) => <MenuItem key={item.label} {...item} />)}
+          </ToolbarMenu>
         )}
 
-        {addToMyRecipes && (
-          <AddToMyRecipesButton action={addToMyRecipes} compact className="rt-button is-primary" />
+        {!compact && addToMyRecipes && (
+          <AddToMyRecipesButton action={addToMyRecipes} className="rt-button" />
         )}
 
-        {onOrderRecipe && !compact && (
+        {!compact && clip.available && (
           <button
             type="button"
-            onClick={() => onOrderRecipe(() => readinessGate('ordering'))}
-            disabled={ordering}
+            onClick={() => void cookMode.open()}
             className="rt-button is-primary"
-            aria-label={ordering ? 'Starting recipe order' : 'Order'}
-            title="Order this recipe — chef-prepared delivery is coming soon; a demo is available"
+            title="Cook: follow the recipe one step at a time, with pictures and voice"
+            aria-label="Cook this recipe"
           >
-            <span aria-hidden>🧾</span>
-            <span className="hidden lg:inline"> {ordering ? 'Starting…' : 'Order'}</span>
+            <span aria-hidden>▶</span> Cook
           </button>
         )}
 
         {menuItems.length > 0 && <ActionMenu items={menuItems} label={`More actions for ${recipe.name}`} placement="down" />}
       </div>
-
-      {showDetails && (
-        <div className="rt-details-popover">
-          <RecipeSummarySection recipe={recipe} />
-        </div>
-      )}
 
       {cookMode.element}
       {clip.element}

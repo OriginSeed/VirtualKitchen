@@ -28,8 +28,20 @@
 }
 
 .app-splash-text {
+  max-width: 420px;
+  padding: 0 20px;
   font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
   color: var(--flow-text-muted);
+}
+
+.app-splash.has-problem .app-splash-logo { animation: none; }
+
+.app-splash-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 @keyframes app-splash-pulse {

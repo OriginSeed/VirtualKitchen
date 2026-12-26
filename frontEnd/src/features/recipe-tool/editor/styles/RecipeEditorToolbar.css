@@ -124,29 +124,11 @@
   .recipe-topbar-button.is-ai.is-busy { animation: none; }
 }
 
-.recipe-topbar-ai-credits {
-  padding-left: 6px;
-  border-left: 1px solid var(--flow-magic-border);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--flow-text-muted);
-}
-
-.recipe-topbar-ai-credits.is-low {
-  color: var(--flow-warning);
-}
-
 .recipe-topbar-caret {
   font-size: 10px;
   opacity: 0.7;
 }
 
-/* "✨ AI Generate" shortens to "✨ Generate" where the top bar is tight (tablets, narrow windows). */
-.recipe-topbar-label-short { display: none; }
-@media (max-width: 1100px) {
-  .recipe-topbar-label-long { display: none; }
-  .recipe-topbar-label-short { display: inline; }
-}
 .recipe-topbar-button.is-ai { white-space: nowrap; }
 
 .recipe-topbar-button.is-primary {
@@ -159,7 +141,7 @@
 .recipe-topbar-button.is-primary:hover:not(:disabled) {
   border-color: var(--flow-accent-strong);
   background: var(--flow-accent-strong);
-  color: white;
+  color: var(--flow-on-accent);
 }
 
 .recipe-topbar-button.is-primary:disabled {
@@ -481,6 +463,13 @@
   opacity: 0.6;
 }
 
+@media (pointer: coarse) {
+  .recipe-toolbar-menu-item {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
 .recipe-toolbar-menu-icon {
   width: 18px;
   flex-shrink: 0;
@@ -515,38 +504,6 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--flow-magic);
-}
-
-.recipe-toolbar-menu-status {
-  margin: 4px 8px 2px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.recipe-toolbar-menu-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px 2px;
-  font-size: 11.5px;
-  color: var(--flow-text-muted);
-}
-
-.recipe-toolbar-menu-footer strong {
-  color: var(--flow-text);
-  font-weight: 700;
-}
-
-.recipe-toolbar-menu-footer.is-low strong {
-  color: var(--flow-warning);
-}
-
-.recipe-toolbar-menu-note {
-  margin: 0;
-  padding: 0 8px 4px;
-  color: var(--flow-warning);
-  font-size: 11px;
-  line-height: 1.35;
 }
 
 /* --- process sidebar ---------------------------------------------------------------------- */

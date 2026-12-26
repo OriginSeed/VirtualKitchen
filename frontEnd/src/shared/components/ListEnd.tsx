@@ -1,11 +1,12 @@
 import type { Ref } from 'react'
+import { plural } from '../format/number'
 import './ListEnd.css'
 
 type ListEndProps = {
   hasMore: boolean
   shown: number
   total: number
-  /** Plural noun for the end message, e.g. "recipes". */
+  /** What is listed, for one of them: "recipe". */
   noun: string
   sentinelRef: Ref<HTMLDivElement>
   onShowMore: () => void
@@ -17,12 +18,13 @@ type ListEndProps = {
  */
 export default function ListEnd({ hasMore, shown, total, noun, sentinelRef, onShowMore }: ListEndProps) {
   if (total === 0) return null
+  const totalText = plural(total, noun)
   if (hasMore) {
     return (
       <div ref={sentinelRef} className="list-end list-end-loading" role="status">
         <span className="list-end-spinner" aria-hidden="true" />
         <span>
-          Showing {shown} of {total} {noun}
+          Showing {shown} of {totalText}
         </span>
         <button type="button" className="list-end-more" onClick={onShowMore}>
           Load more
@@ -34,7 +36,7 @@ export default function ListEnd({ hasMore, shown, total, noun, sentinelRef, onSh
     <div className="list-end list-end-done">
       <span className="list-end-line" aria-hidden="true" />
       <span>
-        You&apos;ve reached the end · {total} {noun}
+        You&apos;ve reached the end · {totalText}
       </span>
       <span className="list-end-line" aria-hidden="true" />
     </div>

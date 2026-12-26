@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import RecipeProcessCanvas from './RecipeProcessCanvas'
-import type { RecipeAiActions } from './AiActionsMenu'
 import '../../../../styles/flow-ui.css'
 import type { RecipeProcessBreadcrumbEntry } from '../../../../types/recipe'
 
@@ -14,7 +13,7 @@ interface RecipeProcessEditorProps {
   onBack?: () => void
   /** Passed straight through to RecipeProcessCanvas — see its own doc comments. */
   recipeName?: string
-  aiActions?: RecipeAiActions
+  onAskAi?: () => void
   sidebarHeader?: ReactNode
   onSelectedNodeChange?: (nodeId: string | null) => void
   highlightedNodeIds?: ReadonlySet<string>
@@ -35,7 +34,7 @@ export default function RecipeProcessEditor({
   onOpenSubprocess,
   onBack,
   recipeName,
-  aiActions,
+  onAskAi,
   sidebarHeader,
   onSelectedNodeChange,
   highlightedNodeIds,
@@ -52,7 +51,7 @@ export default function RecipeProcessEditor({
         onOpenSubprocess={onOpenSubprocess}
         onBack={onBack}
         recipeName={recipeName}
-        aiActions={aiActions}
+        onAskAi={onAskAi}
         sidebarHeader={sidebarHeader}
         onSelectedNodeChange={onSelectedNodeChange}
         highlightedNodeIds={highlightedNodeIds}

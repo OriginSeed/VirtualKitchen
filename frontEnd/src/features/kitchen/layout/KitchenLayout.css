@@ -18,24 +18,32 @@
   padding: 32px;
 }
 
-/* The flow/recipe editor manages its own full-bleed layout and scrolling
-   (see recipe-tool/editor/styles/RecipeProcessCanvas.css) - the shared padding would push it below the navbar
-   and force this container to grow past the space it's actually given. */
-.kitchen-body:has(.flow-canvas-container) {
-  padding: 0;
-  overflow: hidden;
-}
-
 /* Grows to fill short pages but never shrinks below its content, so on long pages the footer
    comes after everything instead of sitting mid-page at the bottom of the first screen. */
 .kitchen-content {
   flex: 1 0 auto;
 }
 
-/* The editor is the exception: it fills exactly the space below the navbar and scrolls itself. */
-.kitchen-body:has(.flow-canvas-container) .kitchen-content {
+/* Air between the end of a page and the footer. */
+.kitchen-body > .app-footer {
+  margin-top: 32px;
+}
+
+/* A recipe (with its editor) and the Create page are the exception: they fill exactly the space below the navbar and
+   scroll by themselves. So no padding around them, and no footer: it would always be on screen, taking room from the
+   page ("Send feedback" is in the account menu). */
+.kitchen-body:has(.flow-canvas-container, .create-page) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.kitchen-body:has(.flow-canvas-container, .create-page) .kitchen-content {
   flex: 1 1 0;
   min-height: 0;
+}
+
+.kitchen-body:has(.flow-canvas-container, .create-page) > .app-footer {
+  display: none;
 }
 
 @media (max-width: 768px) {

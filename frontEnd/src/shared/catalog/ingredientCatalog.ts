@@ -26,7 +26,7 @@ import type { GlobalIngredient } from '../../api/recipeApi'
  * backend's seed data now and is deliberately not read here.
  *
  * Every getter is synchronous and reads the live store, so callers need the catalog loaded first:
- * the Recipe Tool and recipe-order routes render behind IngredientCatalogGate, and components that
+ * the Recipe Tool's routes render behind IngredientCatalogGate, and components that
  * list ingredients subscribe with useIngredientCatalog() to re-render when it (re)loads.
  */
 
@@ -71,6 +71,11 @@ export const loadIngredientCatalog = (): Promise<void> => {
   return pendingLoad
 }
 
+/** Loads the catalog again after an ingredient changed; nothing to do while nobody has used it yet. */
+export const refreshIngredientCatalog = async (): Promise<void> => {
+  if (isIngredientCatalogLoaded()) setIngredientCatalog(await IngredientCatalogApi.list())
+}
+
 /** Re-renders the caller whenever the catalog is (re)loaded; returns the catalog version. */
 export const useIngredientCatalog = (): number =>
   useSyncExternalStore(subscribeIngredientCatalog, getIngredientCatalogVersion)
@@ -102,6 +107,9 @@ export const getIngredientsByCategory = (): Readonly<Record<IngredientCategory, 
 
 /** The categories that have ingredients, in display order. */
 export const getIngredientCategoryOrder = (): readonly IngredientCategory[] => groupByCategory().order
+
+/** Every category an ingredient can have, in display order. */
+export const ingredientCategoryOptions: readonly { id: IngredientCategory; label: string }[] = INGREDIENT_CATEGORIES
 
 export const getIngredientCategoryLabel = (category: IngredientCategory) => categoryById.get(category)?.label ?? category
 

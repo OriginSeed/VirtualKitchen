@@ -53,7 +53,7 @@ const CUSTOM_INGREDIENT: IngredientDefinition = {
   aliases: ['custom'],
 }
 
-/** The backend's shop/inventory UnitType, as a recipe unit id. */
+/** The backend's pantry UnitType, as a recipe unit id. */
 const RECIPE_UNIT_FOR_UNIT_TYPE: Record<string, string> = {
   KG: 'kg',
   GRAM: 'g',

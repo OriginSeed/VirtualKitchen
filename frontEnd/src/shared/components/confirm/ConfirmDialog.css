@@ -132,7 +132,7 @@
 .confirm-dialog-button.danger {
   border: 0;
   background: var(--flow-danger, #dc2626);
-  color: #fff;
+  color: var(--flow-on-accent);
 }
 
 .confirm-dialog-button.danger:hover,

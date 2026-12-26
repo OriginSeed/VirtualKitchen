@@ -2,24 +2,26 @@ import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AiAnalyticsPage from '../features/admin/ai-analytics/AiAnalyticsPage'
 import AiEvaluationPage from '../features/admin/ai-evaluation/AiEvaluationPage'
+import CatalogPage from '../features/admin/catalog/CatalogPage'
 import FeedbackInboxPage from '../features/admin/feedback/FeedbackInboxPage'
 import ConfigLayout from '../features/admin/config/ConfigLayout'
 import ConfigSectionPage from '../features/admin/config/ConfigSectionPage'
 import AddModelPage from '../features/admin/config/models/AddModelPage'
 import AdminLayout from '../features/admin/layout/AdminLayout'
 import { ADMIN_SECTIONS } from '../features/admin/layout/adminSections'
+import UsersPage from '../features/admin/users/UsersPage'
 import Auth from '../features/auth/Auth'
-import KitchenHubPage from '../features/kitchen/hub/KitchenHubPage'
-import InventoryView, { type InventoryFilter } from '../features/kitchen/inventory/InventoryView'
+import CreateRecipePage from '../features/create-recipe/CreateRecipePage'
 import KitchenLayout from '../features/kitchen/layout/KitchenLayout'
-import KitchenWorkspaceLayout from '../features/kitchen/layout/KitchenWorkspaceLayout'
-import OrderHistoryView from '../features/kitchen/orders/OrderHistoryView'
+import PantryPage from '../features/kitchen/pantry/PantryPage'
+import type { PantryKind } from '../features/kitchen/pantry/pantryModel'
+import { PANTRY_EQUIPMENT_PATH, PANTRY_PATH } from '../features/kitchen/pantry/pantryPaths'
 import PublicRecipePage from '../features/public-recipe/PublicRecipePage'
-import { AiJobIndicator } from '../features/recipe-tool'
-import AccountSettingsPage from '../features/settings/AccountSettingsPage'
-import BuyCreditsPage from '../features/credits/BuyCreditsPage'
+import { AiNavStatus } from '../features/recipe-tool'
+import AccountPage from '../features/settings/AccountPage'
 import DialogFocusManager from '../shared/a11y/DialogFocusManager'
 import RouteTitle from '../shared/a11y/RouteTitle'
+import { accountPath } from '../shared/navigation/accountPaths'
 import PageViewTracker from '../shared/analytics/PageViewTracker'
 import IngredientCatalogGate from '../shared/catalog/IngredientCatalogGate'
 import type { Kitchen } from '../types/kitchen'
@@ -27,10 +29,8 @@ import type { User } from '../types/User'
 import AppSplash from './AppSplash'
 import NotFoundPage from './NotFoundPage'
 import HomeRoute from './routes/HomeRoute'
-import OverviewRoute from './routes/OverviewRoute'
-import RecipeOrderRoute from './routes/RecipeOrderRoute'
-import { DiscoverRoute, LegacyProcessRedirect, MyRecipesRoute, RecipeToolRoute } from './routes/RecipeRoutes'
-import ShopRoute from './routes/ShopRoute'
+import KitchenHomeRoute from './routes/KitchenHomeRoute'
+import { DiscoverRedirect, LegacyProcessRedirect, RecipesRoute, RecipeToolRoute } from './routes/RecipeRoutes'
 import { authPathFor, RETURN_PARAM, returnPathOr } from './session/returnPath'
 import { SignedInContext, useSignedIn, type SignedInSession } from './session/signedIn'
 import { useAppSession } from './session/useAppSession'
@@ -44,7 +44,7 @@ function SignedInArea({ session, onLogout }: { session: SignedInSession | null; 
   if (!session) return <Navigate to={authPathFor(location.pathname + location.search + location.hash)} replace />
   return (
     <SignedInContext.Provider value={session}>
-      <KitchenLayout user={session.user} onLogout={onLogout} navbarExtras={<AiJobIndicator />} />
+      <KitchenLayout user={session.user} onLogout={onLogout} navbarExtras={<AiNavStatus userId={session.user.id} />} />
     </SignedInContext.Provider>
   )
 }
@@ -55,25 +55,22 @@ function AdminOnly({ children }: { children: ReactNode }) {
   return user.userType === 'ADMIN' ? children : <Navigate to="/kitchen" replace />
 }
 
-function InventoryRoute({ filter }: { filter: InventoryFilter }) {
+function PantryRoute({ kind }: { kind: PantryKind }) {
   const { kitchen } = useSignedIn()
-  return <InventoryView kitchenId={kitchen.id} filter={filter} />
+  return <PantryPage kitchenId={kitchen.id} kind={kind} />
 }
 
-/** The phone "Kitchen" tab: pantry, shop, cart and orders in one list. */
-function KitchenHubRoute() {
-  const { user, kitchen } = useSignedIn()
-  return <KitchenHubPage userId={user.id} kitchenId={kitchen.id} />
+function CreateRecipeRoute() {
+  const { kitchen } = useSignedIn()
+  return <CreateRecipePage kitchenId={kitchen.id} />
 }
 
-function SettingsRoute() {
+/** Addresses the pantry had before, and the shop and orders it replaced. */
+const OLD_PANTRY_PATHS = ['ingredients', 'inventory', 'hub', 'shop', 'orders', 'recipe-orders/*']
+
+function AccountRoute() {
   const { user } = useSignedIn()
-  return <AccountSettingsPage account={{ name: user.name, email: user.email }} />
-}
-
-function OrdersRoute() {
-  const { user } = useSignedIn()
-  return <OrderHistoryView userId={user.id} />
+  return <AccountPage account={{ name: user.name, email: user.email }} />
 }
 
 /** The standalone sign-in page; once signed in, it forwards to the page the user was sent here from. */
@@ -110,17 +107,19 @@ function AuthRoute({ signedIn, notice, onLoginSuccess }: {
  * The route table.
  *
  *   /                  landing page (sign-in dialog)        /auth   sign-in page (returns to ?from=)
- *   /kitchen           My Kitchen: Overview, My Recipes, Ingredients, Equipment, Shop, Orders (side nav)
- *   /kitchen/discover  public recipes
+ *   /kitchen           home
+ *   /kitchen/recipes   all recipes, or ?show=mine / ?show=discover
+ *   /kitchen/pantry    ingredients, and /equipment
+ *   /kitchen/create    create a recipe, with the AI chat (full screen)
  *   /kitchen/recipes/:id/tool/:view   Recipe Editor / Recipe Process (full screen)
- *   /kitchen/recipe-orders/:id/:view  demo recipe order (full screen)
- *   /kitchen/settings, /kitchen/admin/*
+ *   /kitchen/settings  the account: credits, diet and allergies, AI quality, privacy, help
+ *   /kitchen/admin/*   admins only
  */
 function App() {
-  const { session, restoring, notice, login, logout } = useAppSession()
+  const { session, restoring, restoreProblem, retryRestore, notice, login, logout } = useAppSession()
 
-  if (restoring) {
-    return <AppSplash />
+  if (restoring || restoreProblem) {
+    return <AppSplash problem={restoreProblem} onRetry={retryRestore} onLogout={logout} />
   }
 
   return (
@@ -135,22 +134,17 @@ function App() {
         <Route path="/r/:token" element={<PublicRecipePage signedIn={session != null} />} />
 
         <Route path="/kitchen" element={<SignedInArea session={session} onLogout={logout} />}>
-          {/* My Kitchen's own pages, around its side navigation. */}
-          <Route element={<KitchenWorkspaceLayout />}>
-            <Route index element={<OverviewRoute />} />
-            <Route path="recipes" element={<MyRecipesRoute />} />
-            <Route path="ingredients" element={<InventoryRoute filter="ingredients" />} />
-            <Route path="equipment" element={<InventoryRoute filter="equipment" />} />
-            <Route path="shop" element={<ShopRoute />} />
-            <Route path="orders" element={<OrdersRoute />} />
-            <Route path="hub" element={<KitchenHubRoute />} />
-          </Route>
-          {/* The pantry used to be one page. */}
-          <Route path="inventory" element={<Navigate to="/kitchen/ingredients" replace />} />
+          <Route index element={<KitchenHomeRoute />} />
+          <Route path="recipes" element={<RecipesRoute />} />
+          <Route path="pantry" element={<PantryRoute kind="ingredients" />} />
+          <Route path="pantry/equipment" element={<PantryRoute kind="equipment" />} />
+          {OLD_PANTRY_PATHS.map((path) => <Route key={path} path={path} element={<Navigate to={PANTRY_PATH} replace />} />)}
+          <Route path="equipment" element={<Navigate to={PANTRY_EQUIPMENT_PATH} replace />} />
 
-          <Route path="discover" element={<DiscoverRoute />} />
-          <Route path="settings" element={<SettingsRoute />} />
-          <Route path="credits" element={<BuyCreditsPage />} />
+          <Route path="create" element={<CreateRecipeRoute />} />
+          <Route path="discover" element={<DiscoverRedirect />} />
+          <Route path="settings" element={<AccountRoute />} />
+          <Route path="credits" element={<Navigate to={accountPath('credits')} replace />} />
 
           {/* Old links to a recipe (this path used to open a separate editor) land in the Recipe Tool. */}
           <Route path="recipes/:recipeId" element={<Navigate to="tool" replace />} />
@@ -159,15 +153,14 @@ function App() {
           <Route path="recipes/:recipeId/processes" element={<LegacyProcessRedirect />} />
           <Route path="recipes/:recipeId/process/:processId" element={<LegacyProcessRedirect />} />
 
-          {/* Recipe orders: confirm -> ingredients -> payment -> receipt -> track (see features/recipe-order). */}
-          <Route path="recipe-orders/:orderId/:view?" element={<IngredientCatalogGate><RecipeOrderRoute /></IngredientCatalogGate>} />
-
           {/* Admin area: one guard and the admin sub-navbar around every admin feature. */}
           <Route path="admin" element={<AdminOnly><AdminLayout /></AdminOnly>}>
             <Route index element={<Navigate to={ADMIN_SECTIONS[0].path} replace />} />
             <Route path="ai-analytics/:tab?" element={<AiAnalyticsPage />} />
             <Route path="ai-evaluation/sets/:setKey" element={<AiEvaluationPage />} />
             <Route path="ai-evaluation/:tab?" element={<AiEvaluationPage />} />
+            <Route path="users" element={<UsersPage />} />
+            <Route path="catalog" element={<CatalogPage />} />
             <Route path="feedback" element={<FeedbackInboxPage />} />
             {/* Runtime config: a side nav of every section around the selected one. */}
             <Route path="config" element={<ConfigLayout />}>

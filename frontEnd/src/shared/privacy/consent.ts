@@ -1,5 +1,5 @@
 /**
- * The visitor's privacy choice (cookie banner / Settings → Privacy), kept in this browser and, once signed in, on
+ * The visitor's privacy choice (cookie banner / Account → Privacy), kept in this browser and, once signed in, on
  * the server (see consentSync.ts) so it follows the user across devices and we can prove it.
  *
  * Opt-in everywhere: until a choice exists for the current policy version, nothing is tracked. A browser sending
@@ -99,7 +99,7 @@ export function gpcEnabled(nav: unknown = typeof navigator === 'undefined' ? und
 
 /**
  * Applies GPC on first visit: records "essential only" so no banner nags and nothing is tracked. Returns true when
- * it did so. A user who later opts in from Settings overrides it.
+ * it did so. A user who later opts in from Account overrides it.
  */
 export function applyGpcDefault(nav?: unknown): boolean {
   if (getConsent() || !gpcEnabled(nav)) return false

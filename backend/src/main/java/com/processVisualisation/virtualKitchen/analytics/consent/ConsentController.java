@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
-/** The signed-in user's privacy choice (cookie banner and Settings → Privacy). */
+/** The signed-in user's privacy choice (cookie banner and Account → Privacy). */
 @RestController
 @RequestMapping("/api/v1/users/me/consent")
 public class ConsentController {

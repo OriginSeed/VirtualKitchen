@@ -12,12 +12,6 @@ export const isRecipeToolView = (value: unknown): value is RecipeToolView =>
 export const recipeToolPath = (recipeId: number, view?: RecipeToolView) =>
   view ? `/kitchen/recipes/${recipeId}/tool/${view}` : `/kitchen/recipes/${recipeId}/tool`
 
-/**
- * The view where the owner works on a recipe's steps, and so where AI changes are reviewed: the editor, or on phones
- * (which have no editor) the Recipe Process.
- */
-export const recipeWorkView = (editorUnsupported: boolean): RecipeToolView => (editorUnsupported ? 'process' : 'editor')
-
 /** The link to share a (public) recipe: its Recipe Process. Signed-out visitors sign in first and land on it. */
 export const recipeShareUrl = (recipeId: number, origin: string = globalThis.location?.origin ?? '') =>
   `${origin}${recipeToolPath(recipeId, 'process')}`

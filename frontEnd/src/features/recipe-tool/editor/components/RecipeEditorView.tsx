@@ -1,42 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../../../../styles/flow-ui.css'
-import { ProcessApi, RecipeProcessGenerationApi, RecipeDetailApi } from '../../../../api'
-import type { RecipeProcessBreadcrumbEntry, RecipeProcessEditResult } from '../../../../types/recipe'
+import { ProcessApi, RecipeDetailApi } from '../../../../api'
+import type { RecipeProcessBreadcrumbEntry } from '../../../../types/recipe'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
 import RecipeProcessEditor from './RecipeProcessEditor'
 import RecipeProcessSidebar, { type ProcessIssueCounts } from './RecipeProcessSidebar'
 import RecipeReadinessPanel from './RecipeReadinessPanel'
-import type { PendingProcessEdit } from './RecipeProcessGenerationModal'
-import AiFlowDialog, { type AiFlowTab } from './AiFlowDialog'
 import { useRecipeSession } from '../../session/sessionContext'
 import { useRecipeReadiness } from '../../session/useRecipeReadiness'
 import type { ReadinessIssue } from '../../model/recipeReadiness'
-import { applyProcessEdit, describeProcessEdit, ProcessEditConflictError } from '../adapters/recipeProcessEditApplier'
-import { serializeProcessForEdit } from '../adapters/recipeProcessEditSerializer'
-import { normalizeConditionNodeData } from '../../model/recipeConditionData'
-import { normalizeRecipeStepNodeData } from '../../model/recipeStepData'
 import { mergePreparations, PREPARATION_NAME } from '../../model/mergePreparations'
 import { getPreparationProcess } from '../../model/preparationFlows'
-import { generationJobKey, isTrackedJobActive, isWorkflowOpen, storyboardJobKey, workflowJobKey } from '../../jobs/jobTracker'
-import { useJobTracker, useTrackedJob } from '../../jobs/useJobTracker'
-import RecipeAiCreationModal from '../../workflow/components/RecipeAiCreationModal'
-import { useGeneratedProcessApplier } from '../../workflow/useGeneratedProcessApplier'
-import { EDIT_STAGE_LABELS, GENERATION_STAGE_LABELS } from '../../workflow/useAiProcessEdit'
-import RecipeStoryboardDialog from './RecipeStoryboardDialog'
-import RefineReviewDialog from './RefineReviewDialog'
-import { storyboardProgressBadge } from '../../model/storyboardView'
-import type { RunModels } from '../../workflow/model/workflowSelection'
-import { clearDraft, draftKeys, writeDraft } from '../../../../shared/drafts/draftStore'
-import { workflowBadge, workflowChipLabel, workflowHeadline } from '../../workflow/model/workflowView'
-import type { RecipeAiTaskType } from '../../../../types/recipeAiWorkflow'
-import type { RecipeAiActions } from './AiActionsMenu'
 import { errorMessage } from '../../../../shared/errors'
-import { friendlyJobError } from '../../../../shared/errors'
-
+import type { AiStepsChanged } from '../../page/RecipeAiHost'
 
 /** How long the nodes an applied AI edit touched stay highlighted on the canvas. */
 const EDIT_HIGHLIGHT_MS = 4000
-
 
 type RecipeEditorViewProps = {
   recipeId: number
@@ -48,19 +27,14 @@ type RecipeEditorViewProps = {
   /** The recipe's default preparation guidance (null = the standard text), shown from the Preparation heading. */
   preparationNotes?: string | null
   onSavePreparationNotes?: (notes: string | null) => Promise<void>
-  /** An issue to show, asked for from outside the editor (a blocked order's "Show me"); a new token repeats it. */
+  /** An issue to show, asked for from outside the editor (a check's "Show me"); a new token repeats it. */
   issueFocusRequest?: { issue: ReadinessIssue; token: number } | null
   /** A step to open (from the Recipe Process page): its process is shown with the step selected and centred. */
   stepFocusRequest?: { processId: number; nodeId: string; token: number } | null
-  /** Open AI Recipe Creation right away (a recipe just created with "Describe it for AI"). */
-  openAiCreationOnStart?: boolean
-  /**
-   * Improvements from the recipe assistant: run as an AI edit of the main process and reviewed like any other.
-   * A new token asks again.
-   */
-  aiEditRequest?: { instruction: string; token: number } | null
-  /** That edit was applied (not discarded). */
-  onAiEditApplied?: () => void
+  /** Steps AI has just written or changed: their process is shown with them highlighted for a moment. */
+  aiStepsChanged?: AiStepsChanged | null
+  /** Opens Ask AI, offered while the recipe has no steps. */
+  onAskAi?: () => void
 }
 
 /**
@@ -77,7 +51,7 @@ type RecipeEditorViewProps = {
  */
 export default function RecipeEditorView({
   recipeId, recipeName, isOwner, onMainProcessChanged, preparationNotes = null, onSavePreparationNotes, issueFocusRequest = null, stepFocusRequest = null,
-  openAiCreationOnStart = false, aiEditRequest = null, onAiEditApplied,
+  aiStepsChanged = null, onAskAi,
 }: RecipeEditorViewProps) {
   const { notifyError, notifySuccess } = useNotifications()
   const session = useRecipeSession()
@@ -85,38 +59,6 @@ export default function RecipeEditorView({
   const [selectedProcessId, setSelectedProcessId] = useState<number | null>(null)
   const [ancestorTrail, setAncestorTrail] = useState<RecipeProcessBreadcrumbEntry[]>([])
   const [creatingMainProcess, setCreatingMainProcess] = useState(false)
-  // "Create or edit flow with AI" (AiFlowDialog): which of its tabs is open, or null when it's closed.
-  const [aiFlowTab, setAiFlowTab] = useState<AiFlowTab | null>(null)
-  // AI generation state lives in the app-level JobTracker (keyed by recipe), so it survives
-  // leaving the recipe tool and reloads; only the start request itself is local.
-  const jobTracker = useJobTracker()
-  const generationJob = useTrackedJob(generationJobKey(recipeId))
-  // AI Recipe Creation (process → review/approval → visuals + narration), followed by the same tracker.
-  const workflow = useTrackedJob(workflowJobKey(recipeId))?.job ?? null
-  const [showAiCreation, setShowAiCreation] = useState(openAiCreationOnStart && isOwner)
-  const storyboardJob = useTrackedJob(storyboardJobKey(recipeId))
-  const [showStoryboard, setShowStoryboard] = useState(false)
-  // What the AI menu item that opened AI Recipe Creation pre-ticks (undefined: the user's last selection).
-  const [aiCreationTasks, setAiCreationTasks] = useState<RecipeAiTaskType[] | undefined>(undefined)
-  const openAiCreation = useCallback((tasks?: RecipeAiTaskType[]) => {
-    setAiCreationTasks(tasks)
-    setShowAiCreation(true)
-  }, [])
-  // A generated process waiting for review opens the approval card by itself — once per workflow,
-  // also when the user comes back to a recipe whose workflow is still waiting.
-  const awaitingReviewId = workflow?.status === 'WAITING_FOR_APPROVAL' && workflow.selectedTasks.includes('PROCESS') && workflow.generationApplied
-    ? workflow.workflowId : null
-  const [openedReviewFor, setOpenedReviewFor] = useState<string | null>(null)
-  if (awaitingReviewId && awaitingReviewId !== openedReviewFor) {
-    setOpenedReviewFor(awaitingReviewId)
-    // Already on show in the combined dialog's "Override with new flow" tab.
-    if (aiFlowTab !== 'create') setShowAiCreation(true)
-  }
-  const [startingGeneration, setStartingGeneration] = useState<'CREATE' | 'EDIT' | null>(null)
-  const generating = startingGeneration != null || isTrackedJobActive(generationJob)
-  const runningMode = startingGeneration ?? (isTrackedJobActive(generationJob) ? (generationJob?.job.mode ?? 'CREATE') : null)
-  // The canvas's selected node (so "this step" in an edit instruction can be resolved) and the nodes
-  // a just-applied AI edit touched (highlighted briefly).
   const [canvasSelectedNodeId, setCanvasSelectedNodeId] = useState<string | null>(null)
   // A node the canvas should select (a readiness issue the user opened), and when the readiness list should open by itself.
   const [focusNodeRequest, setFocusNodeRequest] = useState<{ nodeId: string; token: number } | null>(null)
@@ -139,32 +81,6 @@ export default function RecipeEditorView({
     const timer = window.setTimeout(() => setHighlightedNodeIds(undefined), EDIT_HIGHLIGHT_MS)
     return () => window.clearTimeout(timer)
   }, [highlightedNodeIds])
-  const generationProgress = useMemo(() => {
-    if (startingGeneration && !isTrackedJobActive(generationJob)) return { percent: 0, stageLabel: GENERATION_STAGE_LABELS.QUEUED }
-    if (!generationJob || !isTrackedJobActive(generationJob)) return null
-    const { job } = generationJob
-    const stageLabel = (job.mode === 'EDIT' ? EDIT_STAGE_LABELS : GENERATION_STAGE_LABELS)[job.stage] ?? job.stage
-    return { percent: job.progressPercent, stageLabel: generationJob.connectionLost ? `${stageLabel} (connection lost, retrying…)` : stageLabel }
-  }, [startingGeneration, generationJob])
-  // A finished AI edit is never applied unseen: it stays pending (the tracked job is kept) until the
-  // user applies or discards it in the modal, which opens by itself when one arrives — also for an
-  // edit that finished while the user was away (rediscovered on load).
-  const pendingEdit: { jobId: string; edit: RecipeProcessEditResult } | null = useMemo(() => {
-    const job = generationJob?.job
-    if (!job || job.status !== 'COMPLETED' || !job.result?.edit) return null
-    return job.result.mode === 'EDIT' || job.mode === 'EDIT' ? { jobId: job.jobId, edit: job.result.edit } : null
-  }, [generationJob])
-  const [openedForEditJobId, setOpenedForEditJobId] = useState<string | null>(null)
-  if (pendingEdit && pendingEdit.jobId !== openedForEditJobId) {
-    setOpenedForEditJobId(pendingEdit.jobId)
-    setAiFlowTab('edit')
-  }
-
-  const generationError = generationJob && !isTrackedJobActive(generationJob)
-    ? (generationJob.pollError ?? (generationJob.job.status === 'FAILED'
-      ? friendlyJobError(generationJob.job.errorMessage, generationJob.job.mode === 'EDIT' ? 'Unable to apply that change right now.' : 'Unable to generate this recipe right now.')
-      : null))
-    : null
 
   // Defaults the selection to MAIN (or the first process) once the session has loaded, and keeps
   // it pinned to whatever's currently selected otherwise — including across every later session
@@ -283,150 +199,6 @@ export default function RecipeEditorView({
     if (issue.processId != null) focusNode(issue.processId, issue.nodeId)
   }, [focusNode])
 
-  const existingMain = processes.find((process) => process.type === 'MAIN') ?? null
-
-  // The process an AI edit would change: the one open on the canvas, once it has something to edit.
-  const editTarget = selectedProcessId != null ? (session?.getProcess(selectedProcessId) ?? null) : null
-  const editableTarget = editTarget && editTarget.nodes.length > 0 ? editTarget : null
-
-  /**
-   * Asks the AI to change the open process. Only the instruction, the process (as it is right now)
-   * and the selected node are sent; the AI answers with the smallest set of changes, which the
-   * effect below offers for review once the background job finishes.
-   */
-  const runEdit = useCallback(async (instruction: string, modelKeys: RunModels) => {
-    if (generating || !session || !editableTarget) return
-    setStartingGeneration('EDIT')
-    try {
-      await jobTracker.startGeneration(recipeId, {
-        mode: 'EDIT',
-        recipeText: instruction,
-        modelKeys,
-        targetProcess: serializeProcessForEdit(editableTarget, session.getProcesses()),
-        selectedNodeId: canvasSelectedNodeId,
-      })
-    } finally {
-      setStartingGeneration(null)
-    }
-  }, [generating, session, editableTarget, jobTracker, recipeId, canvasSelectedNodeId])
-
-  // Improvements picked in the recipe assistant: the main process is opened, the instruction is shown in the
-  // "Edit with AI" dialog and run there, and the result waits for review like any AI edit.
-  // The dialog opens with the instruction already typed, so if the edit can't start right away (another AI change
-  // is running) the user can simply run it from there later.
-  const [handledAiEditToken, setHandledAiEditToken] = useState<number | null>(null)
-  const [queuedAiEdit, setQueuedAiEdit] = useState<{ instruction: string; token: number } | null>(null)
-  const startedAiEditTokenRef = useRef<number | null>(null)
-  const assistantEditRef = useRef(false)
-  if (aiEditRequest && aiEditRequest.token !== handledAiEditToken && session && !session.loading) {
-    setHandledAiEditToken(aiEditRequest.token)
-    const main = session.getProcesses().find((process) => process.type === 'MAIN')
-    if (main) {
-      setAncestorTrail([])
-      setSelectedProcessId(main.id)
-    }
-    writeDraft(draftKeys.aiEdit(recipeId), aiEditRequest.instruction)
-    setQueuedAiEdit({ instruction: aiEditRequest.instruction, token: aiEditRequest.token })
-    setAiFlowTab('edit')
-  }
-  useEffect(() => {
-    if (!queuedAiEdit || startedAiEditTokenRef.current === queuedAiEdit.token || !session || session.loading) return
-    const main = session.getProcesses().find((process) => process.type === 'MAIN')
-    const problem = generating
-      ? 'Another AI change is still running. Run the improvements from this dialog once it has finished.'
-      : !main || main.nodes.length === 0 ? 'This recipe has no steps to improve yet.' : null
-    if (!problem && editableTarget?.id !== main?.id) return // the main process opens on the next render
-    startedAiEditTokenRef.current = queuedAiEdit.token
-    if (problem) {
-      notifyError(problem)
-      return
-    }
-    assistantEditRef.current = true
-    // Started after this commit, like a click would: runEdit updates the editor's own state as it starts the job.
-    const instruction = queuedAiEdit.instruction
-    queueMicrotask(() => { void runEdit(instruction, {}) })
-  }, [queuedAiEdit, session, generating, editableTarget, runEdit, notifyError])
-
-  // A completed AI generation is loaded into the session (one undoable step) by the shared applier — the same one the
-  // Recipe Tool page runs on phones, where this editor never mounts. Here it also shows the result on the canvas.
-  const { pendingRefine, applyRefine, keepOwnFlow } = useGeneratedProcessApplier({
-    recipeId,
-    enabled: true,
-    onApplied: ({ mainProcessId, createdMain }) => {
-      setAncestorTrail([])
-      setSelectedProcessId(mainProcessId)
-      if (createdMain) onMainProcessChanged(mainProcessId)
-      // The "Override with new flow" tab stays open: it goes on to show the workflow's review and approval.
-      setAiFlowTab((tab) => (tab === 'edit' ? null : tab))
-    },
-  })
-
-  /** Ends the review of an AI edit (applied or not), so the finished job isn't offered again. */
-  const finishPendingEdit = useCallback((jobId: string) => {
-    jobTracker.dismiss(generationJobKey(recipeId))
-    RecipeProcessGenerationApi.markApplied(recipeId, jobId)
-      .catch((error) => console.error('Unable to mark the AI edit as handled:', error))
-  }, [jobTracker, recipeId])
-
-  /**
-   * Applies the reviewed AI edit to its process as one undoable step: only the nodes the edit names
-   * change; everything else keeps its id, position and data. If the process changed in a way the
-   * edit can't follow (e.g. a step it changes was deleted meanwhile), nothing is applied.
-   */
-  const handleApplyEdit = useCallback(() => {
-    if (!session || !pendingEdit) return
-    const { jobId, edit } = pendingEdit
-    const processId = session.resolveProcessId(edit.targetProcessId)
-    const target = session.getProcess(processId)
-    if (!target) {
-      notifyError('The process this change was for no longer exists.')
-      finishPendingEdit(jobId)
-      return
-    }
-    try {
-      const applied = applyProcessEdit(target, edit.operations)
-      session.recordHistory({ focusProcessId: processId })
-      session.addProcess(applied.process)
-      setAncestorTrail([])
-      setSelectedProcessId(processId)
-      setHighlightedNodeIds(new Set(applied.changedNodeIds))
-      setAiFlowTab(null)
-      clearDraft(draftKeys.aiEdit(recipeId))
-      notifySuccess(`${edit.summary} Use Undo to revert it.`)
-      if (assistantEditRef.current) {
-        assistantEditRef.current = false
-        onAiEditApplied?.()
-      }
-    } catch (error) {
-      notifyError(error instanceof ProcessEditConflictError ? error.message : errorMessage(error, 'Unable to apply this change.'))
-      if (!(error instanceof ProcessEditConflictError)) console.error('Unable to apply the AI edit:', error)
-    }
-    finishPendingEdit(jobId)
-  }, [session, pendingEdit, finishPendingEdit, notifySuccess, notifyError, recipeId, onAiEditApplied])
-
-  const handleDiscardEdit = useCallback(() => {
-    assistantEditRef.current = false
-    if (pendingEdit) finishPendingEdit(pendingEdit.jobId)
-  }, [pendingEdit, finishPendingEdit])
-
-  const pendingEditReview = useMemo<PendingProcessEdit | null>(() => {
-    if (!pendingEdit || !session) return null
-    const target = session.getProcess(session.resolveProcessId(pendingEdit.edit.targetProcessId))
-    return {
-      summary: pendingEdit.edit.summary,
-      clarification: pendingEdit.edit.clarification ?? null,
-      changes: target ? describeProcessEdit(target, pendingEdit.edit.operations ?? []) : [],
-    }
-  }, [pendingEdit, session])
-
-  const selectedStepLabel = useMemo(() => {
-    const node = editableTarget?.nodes.find((candidate) => candidate.id === canvasSelectedNodeId)
-    if (!node) return null
-    if (node.kind === 'CONDITION') return `Check “${normalizeConditionNodeData(node.data).title}”`
-    const stepNumber = editableTarget!.nodes.filter((candidate) => candidate.kind === 'STEP').indexOf(node) + 1
-    return `Step ${stepNumber} · ${normalizeRecipeStepNodeData(node.data).title}`
-  }, [editableTarget, canvasSelectedNodeId])
-
   const handleSelectFromSidebar = useCallback((processId: number) => {
     setAncestorTrail([])
     setSelectedProcessId(processId)
@@ -462,7 +234,7 @@ export default function RecipeEditorView({
     }
   }, [])
 
-  // An issue asked for from outside (a blocked order's "Show me"): open it, and the readiness list with it.
+  // An issue asked for from outside (a check's "Show me"): open it, and the readiness list with it.
   const [handledIssueToken, setHandledIssueToken] = useState<number | null>(null)
   if (issueFocusRequest && issueFocusRequest.token !== handledIssueToken && session && !session.loading) {
     setHandledIssueToken(issueFocusRequest.token)
@@ -473,6 +245,13 @@ export default function RecipeEditorView({
   if (stepFocusRequest && stepFocusRequest.token !== handledStepToken && session && !session.loading) {
     setHandledStepToken(stepFocusRequest.token)
     focusNode(stepFocusRequest.processId, stepFocusRequest.nodeId)
+  }
+  const [handledAiToken, setHandledAiToken] = useState<number | null>(null)
+  if (aiStepsChanged && aiStepsChanged.token !== handledAiToken && session && !session.loading) {
+    setHandledAiToken(aiStepsChanged.token)
+    setAncestorTrail([])
+    setSelectedProcessId(aiStepsChanged.processId)
+    if (aiStepsChanged.nodeIds.length > 0) setHighlightedNodeIds(new Set(aiStepsChanged.nodeIds))
   }
   // The canvas has selected the requested node: nothing left to ask for (and switching back later won't reselect it).
   if (focusNodeRequest && canvasSelectedNodeId === focusNodeRequest.nodeId) setFocusNodeRequest(null)
@@ -495,11 +274,6 @@ export default function RecipeEditorView({
     )
   }
 
-  // Shown while AI Recipe Creation is in progress, waiting for approval, or has failed tasks to retry.
-  const aiStatus = workflow && (isWorkflowOpen(workflow) || workflow.status === 'PARTIALLY_COMPLETED' || workflow.status === 'FAILED')
-    ? { label: workflowChipLabel(workflow), badge: workflowBadge(workflow), title: workflowHeadline(workflow).title }
-    : null
-
   // Inside the canvas, the sidebar also gets the canvas's "+ Add" actions and collapse (ProcessSidebarActionsContext).
   const processListSidebar = (
     <RecipeProcessSidebar
@@ -519,70 +293,6 @@ export default function RecipeEditorView({
     />
   )
 
-  // Every AI action lives in the top bar's "✨ AI" menu (AiActionsMenu); the canvas adds its own
-  // per-process "Generate Step Visuals". Readers get none of the recipe-level ones, as before.
-  // The combined dialog opens on whatever is in progress; otherwise on editing when there is a flow to edit.
-  const defaultAiFlowTab: AiFlowTab = pendingEdit || runningMode === 'EDIT'
-    ? 'edit'
-    : (workflow && isWorkflowOpen(workflow)) || generating || !editableTarget ? 'create' : 'edit'
-  const aiActions: RecipeAiActions | undefined = isOwner
-    ? {
-      onOpenAiCreation: openAiCreation,
-      onOpenAiFlow: () => setAiFlowTab(defaultAiFlowTab),
-      status: aiStatus && { badge: aiStatus.badge, title: aiStatus.title },
-      generationProgress,
-      storyboard: {
-        onOpen: () => setShowStoryboard(true),
-        progress: isTrackedJobActive(storyboardJob) && storyboardJob ? storyboardProgressBadge(storyboardJob.job) : null,
-      },
-    }
-    : undefined
-
-  const refineReview = pendingRefine && isOwner && (
-    <RefineReviewDialog
-      result={pendingRefine.result}
-      currentStepCount={processes.reduce((count, process) => count + process.nodes.filter((node) => node.kind === 'STEP').length, 0)}
-      onApply={() => applyRefine(pendingRefine.jobId)}
-      onKeep={() => keepOwnFlow(pendingRefine.jobId)}
-    />
-  )
-
-  const storyboardDialog = showStoryboard && isOwner && (
-    <RecipeStoryboardDialog recipeId={recipeId} onClose={() => setShowStoryboard(false)} />
-  )
-
-  const aiCreationModal = showAiCreation && (
-    <RecipeAiCreationModal
-      recipeId={recipeId}
-      onClose={() => setShowAiCreation(false)}
-      willReplaceMain={existingMain != null && existingMain.nodes.length > 0}
-      initialTasks={aiCreationTasks}
-    />
-  )
-
-  const generationModal = aiFlowTab && (
-    <AiFlowDialog
-      recipeId={recipeId}
-      tab={aiFlowTab}
-      onTabChange={setAiFlowTab}
-      onClose={() => setAiFlowTab(null)}
-      willReplaceMain={existingMain != null && existingMain.nodes.length > 0}
-      edit={{
-        onEdit: runEdit,
-        isGenerating: generating,
-        runningMode,
-        progress: generationProgress,
-        jobError: generationError,
-        editTargetName: editableTarget?.name ?? null,
-        selectedStepLabel,
-        pendingEdit: pendingEditReview,
-        onApplyEdit: handleApplyEdit,
-        onDiscardEdit: handleDiscardEdit,
-        draftKey: draftKeys.aiEdit(recipeId),
-      }}
-    />
-  )
-
   // Normally RecipeProcessEditor/RecipeProcessCanvas hosts the process list itself (as `sidebarHeader`, split
   // 50/50 with Tool Options in one combined column — see RecipeProcessCanvas.tsx). Without a process to
   // open yet, there's no RecipeProcessCanvas to host it in, so this is the one place the list still needs
@@ -595,26 +305,16 @@ export default function RecipeEditorView({
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3" style={{ color: 'var(--flow-text-muted)', fontSize: 13 }}>
           <div>{isOwner ? 'Create a main process to get started.' : 'This recipe has no processes yet.'}</div>
-          {isOwner && (
-            <button
-              type="button"
-              onClick={() => openAiCreation()}
-              style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid var(--flow-accent)', background: 'var(--flow-accent)', color: 'white', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
-            >
-              {aiStatus ? aiStatus.label : '✨ AI Recipe Creation'}
-            </button>
+          {isOwner && onAskAi && (
+            <button type="button" className="vk-btn vk-btn-primary" onClick={onAskAi}>✨ Ask AI to write the steps</button>
           )}
         </div>
-        {generationModal}
-        {aiCreationModal}
-        {refineReview}
       </div>
     )
   }
 
   return (
-    <>
-      {/* Not keyed by the selection: switching processes is navigation within one editing session —
+    <>{/* Not keyed by the selection: switching processes is navigation within one editing session —
           the canvas content itself remounts per process, the panel layout around it stays. */}
       <RecipeProcessEditor
         recipeId={recipeId}
@@ -624,16 +324,12 @@ export default function RecipeEditorView({
         onNavigateToAncestor={handleNavigateToAncestor}
         onOpenSubprocess={handleOpenSubprocess}
         recipeName={recipeName}
-        aiActions={aiActions}
+        onAskAi={isOwner ? onAskAi : undefined}
         sidebarHeader={processListSidebar}
         onSelectedNodeChange={setCanvasSelectedNodeId}
         highlightedNodeIds={highlightedNodeIds}
         focusNodeRequest={focusNodeRequest}
       />
-      {generationModal}
-      {aiCreationModal}
-      {storyboardDialog}
-      {refineReview}
     </>
   )
 }

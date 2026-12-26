@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AssistantApi, RecipeApi, RecipeDetailApi, RecipeVersionApi } from '../../../api'
 import type { DerivedNutrition, NutritionInfo, RecipeDetail } from '../../../types/recipe'
 import { RecipeSessionProvider } from '../session/RecipeSessionProvider'
@@ -8,7 +8,7 @@ import '../editor/styles/RecipeProcessCanvas.css'
 import RecipeToolNavbar from './RecipeToolNavbar'
 import RecipeEditorView from '../editor/components/RecipeEditorView'
 import RecipeViewPage from '../view/components/RecipeViewPage'
-import { recipeToolPath, recipeWorkView, type RecipeToolView } from '../recipeToolRoutes'
+import { recipeToolPath, type RecipeToolView } from '../recipeToolRoutes'
 import { useAddToMyRecipes } from './useAddToMyRecipes'
 import EditRecipeDetailsModal, { type RecipeDetailsDraft } from './EditRecipeDetailsModal'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
@@ -19,76 +19,59 @@ import { useShare } from '../../../shared/components/share/shareContext'
 import { ErrorState } from '../../../shared/components/page'
 import type { ReadinessIssue } from '../model/recipeReadiness'
 import '../../../shared/components/page/page.css'
-import { useRecipeEditorUnsupported } from '../../../shared/hooks/useViewport'
+import { PHONE_MAX_WIDTH, useRecipeEditorUnsupported, useViewport } from '../../../shared/hooks/useViewport'
 import { pageTitle } from '../../../shared/a11y/pageTitle'
 import EditorNotSupportedNotice from './EditorNotSupportedNotice'
 import ReadinessIssuesSheet from './ReadinessIssuesSheet'
 import StepListEditor from './StepListEditor'
-import PhoneAiCreation, { type PhoneAiRequest } from './PhoneAiCreation'
-import PhoneAiMenu from './PhoneAiMenu'
-import RecipeStoryboardDialog from '../editor/components/RecipeStoryboardDialog'
-import type { RecipeAiTaskType } from '../../../types/recipeAiWorkflow'
+import RecipeAiHost, { type AiStepsChanged } from './RecipeAiHost'
+import RecipeOutline from './RecipeOutline'
+import RecipePhoneBar from './RecipePhoneBar'
+import { RecipeAiWorkflowApi } from '../../../api/recipeAiWorkflowApi'
+import { workflowJobKey } from '../jobs/jobTracker'
+import { useJobTracker, useTrackedJob } from '../jobs/useJobTracker'
+import { isMakingCardOpen, makingRecipe, type ClosedMakingCard } from '../workflow/model/makingRecipe'
 import RecipeAssistantPanel from '../../assistant/components/RecipeAssistantPanel'
 import { clearPendingAiEdit, peekPendingAiEdit, type PendingAiEdit } from '../../assistant/model/pendingAiEdit'
 
-export type OrderRecipeRequest = {
-  recipeId: number
-  recipeName: string
-  servings?: number | null
-  ensureReady: () => Promise<boolean>
-}
+/** The "Making your recipe" cards the user closed, kept while the app is open so coming back doesn't reopen them. */
+const closedCards = new Map<number, ClosedMakingCard>()
 
 type RecipeToolPageProps = {
   recipeId: number
   currentUserId: number
   /** From the route; undefined on the bare `/tool` URL, which lands on the Recipe Process (read mode). */
   view?: RecipeToolView
-  /** Leaves the tool: owners back to My Recipes, readers back to Discover. */
-  onBack: (isOwner: boolean) => void
-  /**
-   * "Order" (owners only); supplied by the app, since ordering is its own feature. `ensureReady` saves and checks
-   * readiness — the app runs it before an order actually starts.
-   */
-  onOrderRecipe?: (order: OrderRecipeRequest) => void
-  /** Id of the recipe an order is currently being started for, so the button can show progress. */
-  orderingRecipeId?: number | null
-  /** Opened right after "New recipe → Describe it for AI": the editor opens AI Recipe Creation straight away. */
-  startAiCreation?: boolean
+  /** Leaves the recipe, back to the list it was opened from. */
+  onBack: () => void
 }
 
 /**
- * The Recipe Tool page: an internal navbar (compact recipe metadata + the
- * two tool tabs) above a full-height content area showing one of two views
- * of the same recipe, each its own route (see recipeToolRoutes.ts):
- * - Recipe Editor — the React Flow process editor (RecipeEditorView), where
- *   the recipe is built and saved;
- * - Recipe Process — the human-readable recipe (ingredients, steps,
- *   nutrition) derived from that same process data (RecipeViewPage).
- * Both read the one RecipeSessionProvider below, so there's a single source
- * of truth and the Recipe Process always reflects the editor's latest content.
+ * The recipe page: one header above one of two views of the same recipe, each its own route (see recipeToolRoutes.ts):
+ * - Recipe: the recipe to read and cook from (RecipeViewPage), with the "Making your recipe" card while AI works;
+ * - Edit steps: the canvas (RecipeEditorView), or a list of steps on phones (StepListEditor).
+ * Both read the one RecipeSessionProvider below, so the Recipe always shows the latest steps. AI results land in
+ * RecipeAiHost, whichever view is open.
  */
-export default function RecipeToolPage({
-  recipeId, currentUserId, view, onBack, onOrderRecipe, orderingRecipeId, startAiCreation = false,
-}: RecipeToolPageProps) {
-  // Latched: the route drops `?start=ai` from the address straight away, before the editor has mounted.
-  const [openAiCreationOnStart] = useState(startAiCreation)
+export default function RecipeToolPage({ recipeId, currentUserId, view, onBack }: RecipeToolPageProps) {
   const [recipe, setRecipe] = useState<RecipeDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const confirm = useConfirm()
-  const { notifySuccess, notifyError, notifyInfo } = useNotifications()
+  const { notifySuccess, notifyError } = useNotifications()
   const { shareRecipe } = useShare()
   const [editingDetails, setEditingDetails] = useState(false)
-  // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe
-  // Process), so switching tabs never loses its canvas state — undo history, selection, the open
-  // process. Not mounted up front: React Flow shouldn't initialise inside a hidden container.
-  // Phones get a notice instead of the editor, which then never mounts there. If a wider window narrows to phone
-  // size after the editor mounted, it just hides, so nothing is lost when it widens again.
+  // The editor mounts on first visit and then stays mounted (hidden while reading the Recipe), so switching tabs
+  // never loses its canvas state — undo history, selection, the open process. Not mounted up front: React Flow
+  // shouldn't initialise inside a hidden container. Phones edit the steps as a list instead, and the editor never
+  // mounts there. If a wider window narrows to phone size after the editor mounted, it just hides.
   const editorUnsupported = useRecipeEditorUnsupported()
   const [editorMounted, setEditorMounted] = useState(view === 'editor' && !editorUnsupported)
   if (view === 'editor' && !editorMounted && !editorUnsupported) setEditorMounted(true)
-  // An issue that blocked ordering or cook mode, opened in the editor from the dialog's "Show me".
+  const phone = useViewport().width <= PHONE_MAX_WIDTH
   const navigate = useNavigate()
+  const location = useLocation()
+  // Something to finish, opened in the editor from a "Show me".
   const [issueFocusRequest, setIssueFocusRequest] = useState<{ issue: ReadinessIssue; token: number } | null>(null)
   const showIssue = useCallback((issue: ReadinessIssue) => {
     setIssueFocusRequest({ issue, token: Date.now() })
@@ -96,15 +79,39 @@ export default function RecipeToolPage({
   }, [navigate, recipeId])
   // Phones have no editor to show an issue in, so the readiness badge and "Show me" open the issue list instead.
   const [issuesSheetOpen, setIssuesSheetOpen] = useState(false)
-  // Phones (no canvas): the step-list editor, over the Recipe Process.
-  const [stepListOpen, setStepListOpen] = useState(false)
   const openIssuesSheet = useCallback(() => setIssuesSheetOpen(true), [])
-  // Phones (no canvas): AI Recipe Creation and the recipe's visuals, opened from the AI menu or the status bar.
-  const [aiRequest, setAiRequest] = useState<PhoneAiRequest | null>(null)
-  const openPhoneAi = useCallback((tasks?: RecipeAiTaskType[]) => setAiRequest({ tasks, token: Date.now() }), [])
-  const openPhoneFlow = useCallback(() => setAiRequest({ flow: true, token: Date.now() }), [])
-  const [visualsOpen, setVisualsOpen] = useState(false)
-  const openVisuals = useCallback(() => setVisualsOpen(true), [])
+  // `fromRecipe`: closing the phone's step list then goes back, instead of leaving a second copy in the history.
+  const editSteps = useCallback(() => navigate(recipeToolPath(recipeId, 'editor'), { state: { fromRecipe: true } }), [navigate, recipeId])
+  const closeStepList = () => {
+    if ((location.state as { fromRecipe?: boolean } | null)?.fromRecipe) navigate(-1)
+    else navigate(recipeToolPath(recipeId, 'process'), { replace: true })
+  }
+
+  // --- the AI run for this recipe ---
+
+  const jobTracker = useJobTracker()
+  const making = makingRecipe(useTrackedJob(workflowJobKey(recipeId))?.job)
+  const [closedCard, setClosedCard] = useState<ClosedMakingCard | null>(() => closedCards.get(recipeId) ?? null)
+  const makingCardOpen = isMakingCardOpen(making, closedCard)
+  const closeMakingCard = () => {
+    if (!making) return
+    const closed = { workflowId: making.workflowId, phase: making.phase }
+    closedCards.set(recipeId, closed)
+    setClosedCard(closed)
+  }
+  const openMakingCard = () => {
+    closedCards.delete(recipeId)
+    setClosedCard(null)
+    navigate(recipeToolPath(recipeId, 'process'))
+  }
+  // Finished behind a closed card: the toast has said so, and there is nothing left to show.
+  const finishedUnseen = making?.phase === 'done' && !makingCardOpen ? making.workflowId : null
+  useEffect(() => {
+    if (!finishedUnseen) return
+    jobTracker.dismiss(workflowJobKey(recipeId))
+    RecipeAiWorkflowApi.dismiss(recipeId, finishedUnseen).catch(() => {})
+  }, [finishedUnseen, jobTracker, recipeId])
+  const [aiStepsChanged, setAiStepsChanged] = useState<AiStepsChanged | null>(null)
 
   // A step picked on the Recipe Process page: the editor opens on it (selected and centred).
   const [stepFocusRequest, setStepFocusRequest] = useState<{ processId: number; nodeId: string; token: number } | null>(null)
@@ -113,9 +120,10 @@ export default function RecipeToolPage({
     navigate(recipeToolPath(recipeId, 'editor'))
   }, [navigate, recipeId])
 
-  // The recipe assistant, and improvements it asked for: either here (this version) or handed over from the version
-  // they came from (a new version or a copy). The editor runs and reviews them, or PhoneAiCreation on phones.
+  // Ask AI, and changes picked there: for this version, or handed over from the version they came from (a new version
+  // or a copy). RecipeAiHost has them worked out and checked.
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const askAi = useCallback(() => setAssistantOpen(true), [])
   const [aiEditRequest, setAiEditRequest] = useState<(PendingAiEdit & { token: number }) | null>(() => {
     const handedOver = peekPendingAiEdit(recipeId)
     return handedOver ? { ...handedOver, token: Date.now() } : null
@@ -124,21 +132,10 @@ export default function RecipeToolPage({
   // The tab title names the recipe and the view (WCAG 2.4.2); App's RouteTitle leaves recipe routes to this page.
   const recipeName = recipe?.name
   useEffect(() => {
-    const page = view === 'editor' && !editorUnsupported ? 'Edit steps' : 'Recipe'
+    const page = view === 'editor' ? 'Edit steps' : 'Recipe'
     document.title = pageTitle(recipeName ? `${recipeName} · ${page}` : page)
-  }, [recipeName, view, editorUnsupported])
-  const editThisVersion = useCallback((edit: PendingAiEdit): boolean => {
-    // The editor is open but hidden (its window was narrowed to phone size): its review couldn't be seen.
-    if (editorUnsupported && editorMounted) {
-      notifyInfo('Widen the window to apply this: the steps are open in the editor, which needs more room.')
-      return false
-    }
-    setAiEditRequest({ ...edit, token: Date.now() })
-    navigate(recipeToolPath(recipeId, recipeWorkView(editorUnsupported)))
-    return true
-  }, [navigate, recipeId, editorUnsupported, editorMounted, notifyInfo])
-  // A request the phone page has taken must not run again if the window widens and the editor mounts.
-  const [phoneAiEditToken, setPhoneAiEditToken] = useState<number | null>(null)
+  }, [recipeName, view])
+  const editThisVersion = useCallback((edit: PendingAiEdit) => setAiEditRequest({ ...edit, token: Date.now() }), [])
   const handleAiEditApplied = useCallback(() => {
     const source = aiEditRequest?.source
     if (!source) return
@@ -237,8 +234,8 @@ export default function RecipeToolPage({
       eyebrow: makingPublic ? 'Publish recipe' : 'Make private',
       title: makingPublic ? 'Publish this recipe?' : 'Make this recipe private?',
       message: makingPublic
-        ? `Anyone browsing Discover will be able to view this recipe and add a copy of it to their own kitchen. You can make it private again at any time.${unfinished}`
-        : 'This recipe will be removed from Discover and other users will no longer be able to find or add it. Copies already added to other kitchens will not be affected.',
+        ? `Anyone will be able to find this recipe and add a copy of it to their own recipes. You can make it private again at any time.${unfinished}`
+        : 'Other people will no longer be able to find or add this recipe. Copies they already added stay theirs.',
       confirmLabel: makingPublic ? (blockers > 0 ? 'Publish anyway' : 'Publish') : 'Make private',
       tone: 'default',
     })
@@ -251,7 +248,7 @@ export default function RecipeToolPage({
           id: recipeId,
           name: recipe?.name ?? updated.name,
           source: 'published',
-          intro: 'Recipe published: others can now find it in Discover. Share it with friends too?',
+          intro: 'Recipe published: others can now find it. Share it with friends too?',
         })
       } else {
         notifySuccess('Recipe is now private. Its share link no longer works.')
@@ -272,7 +269,7 @@ export default function RecipeToolPage({
       eyebrow: 'Delete recipe',
       title: `Delete "${recipe.name}"?`,
       message:
-        `${versionNote} processes and step images will be permanently removed from your kitchen. Orders already placed keep their own copy. This cannot be undone.`,
+        `${versionNote} steps, pictures and voice will be permanently removed. This cannot be undone.`,
       confirmLabel: 'Delete recipe',
     })
     if (!confirmed) return
@@ -281,7 +278,7 @@ export default function RecipeToolPage({
       // Unsaved Recipe Tool changes left on this device for a deleted recipe can never be recovered.
       for (const id of new Set([recipeId, ...versionIds])) forgetRecipeLocalState(id)
       notifySuccess('Recipe deleted.')
-      onBack(true)
+      onBack()
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to delete recipe'))
     }
@@ -292,11 +289,17 @@ export default function RecipeToolPage({
   }
 
   if (loading) {
+    // The Create page hands the name over, so a new recipe is named from the first moment.
+    const known = location.state as { recipeName?: string; recipeDescription?: string } | null
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: 'var(--flow-text-muted)' }}>
-        <span role="status">Loading recipe…</span>
-        {/* Phones hide the kitchen bars here: keep a way back while the recipe loads. */}
-        <button type="button" className="vk-btn vk-btn-ghost vk-btn-sm" onClick={() => onBack(true)}>← Back to recipes</button>
+      <div className="flow-canvas-container flex h-full w-full flex-col" style={{ background: 'var(--flow-surface-muted)' }}>
+        <div className="rt-navbar">
+          <div className="rt-navbar-left">
+            <button type="button" className="rt-button" onClick={onBack} aria-label="Back to recipes">←</button>
+            {known?.recipeName && <span className="rt-recipe-name">{known.recipeName}</span>}
+          </div>
+        </div>
+        <RecipeOutline name={known?.recipeName} description={known?.recipeDescription} />
       </div>
     )
   }
@@ -310,7 +313,7 @@ export default function RecipeToolPage({
             message={loadError ?? 'It may have been deleted, or made private by its author.'}
           />
           <div className="mt-4 flex justify-center">
-            <button type="button" className="vk-btn vk-btn-secondary" onClick={() => onBack(true)}>← Back to My Recipes</button>
+            <button type="button" className="vk-btn vk-btn-secondary" onClick={onBack}>← Back to recipes</button>
           </div>
         </div>
       </div>
@@ -333,11 +336,7 @@ export default function RecipeToolPage({
           recipe={recipe}
           readOnly={!isOwner}
           addToMyRecipes={addToMyRecipes}
-          onBack={() => onBack(isOwner)}
-          onOrderRecipe={isOwner && onOrderRecipe
-            ? (ensureReady) => onOrderRecipe({ recipeId: recipe.id, recipeName: recipe.name, servings: recipe.nutrition?.servings, ensureReady })
-            : undefined}
-          ordering={orderingRecipeId === recipe.id}
+          onBack={onBack}
           onShowIssue={isOwner ? (editorUnsupported ? openIssuesSheet : showIssue) : undefined}
           onEditDetails={isOwner ? () => setEditingDetails(true) : undefined}
           onToggleVisibility={isOwner ? (blockers) => void toggleVisibility(blockers) : undefined}
@@ -345,9 +344,24 @@ export default function RecipeToolPage({
           onDeleteRecipe={isOwner ? () => void deleteRecipe() : undefined}
           view={view}
           onRecipeChange={isOwner ? patchRecipe : undefined}
-          onOpenAssistant={() => setAssistantOpen((open) => !open)}
+          onAskAi={() => setAssistantOpen((open) => !open)}
           assistantOpen={assistantOpen}
+          making={isOwner && making?.pill && !(view === 'process' && makingCardOpen) ? making : null}
+          onOpenMakingCard={openMakingCard}
+          writing={making?.phase === 'writing'}
         />
+
+        {isOwner && (
+          <RecipeAiHost
+            recipeId={recipeId}
+            onMainProcessChanged={handleMainProcessChanged}
+            aiEditRequest={aiEditRequest}
+            onAiEditApplied={handleAiEditApplied}
+            onStepsChanged={setAiStepsChanged}
+            onAskAi={askAi}
+            offerUndo={view === 'process'}
+          />
+        )}
 
         {assistantOpen && (
           <RecipeAssistantPanel
@@ -364,32 +378,10 @@ export default function RecipeToolPage({
           onClose={() => setEditingDetails(false)}
         />
 
-        {/* A phone: the editor isn't offered (it needs a tablet or computer screen). */}
-        {view === 'editor' && isOwner && editorUnsupported && (
-          <EditorNotSupportedNotice
-            processPath={recipeToolPath(recipeId, 'process')}
-            onEditDetails={() => setEditingDetails(true)}
-            onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
-          />
-        )}
-
-        {/* Without the editor (phones, or before it is first opened), AI Recipe Creation runs from here: the draft is
-            loaded into the recipe and reviewed as the Recipe Process list. The editor has its own once mounted. */}
-        {isOwner && !editorMounted && (
-          <PhoneAiCreation
-            recipeId={recipeId}
-            openOnStart={openAiCreationOnStart && editorUnsupported}
-            request={aiRequest}
-            onOpenVisuals={openVisuals}
-            onMainProcessChanged={handleMainProcessChanged}
-            aiEditRequest={editorUnsupported ? aiEditRequest : null}
-            onAiEditTaken={setPhoneAiEditToken}
-            onAiEditApplied={handleAiEditApplied}
-          />
-        )}
-
-        {visualsOpen && isOwner && !editorMounted && (
-          <RecipeStoryboardDialog recipeId={recipeId} onClose={() => setVisualsOpen(false)} />
+        {/* A window narrowed to phone size while the canvas is open: the canvas keeps its own copy of the steps, so the
+            list below can't edit them at the same time. */}
+        {view === 'editor' && editorUnsupported && editorMounted && (
+          <EditorNotSupportedNotice processPath={recipeToolPath(recipeId, 'process')} />
         )}
 
         {editorMounted && isOwner && (
@@ -406,9 +398,8 @@ export default function RecipeToolPage({
               onSavePreparationNotes={isOwner ? savePreparationNotes : undefined}
               issueFocusRequest={issueFocusRequest}
               stepFocusRequest={stepFocusRequest}
-              openAiCreationOnStart={openAiCreationOnStart}
-              aiEditRequest={aiEditRequest?.token === phoneAiEditToken ? null : aiEditRequest}
-              onAiEditApplied={handleAiEditApplied}
+              aiStepsChanged={aiStepsChanged}
+              onAskAi={askAi}
             />
           </div>
         )}
@@ -417,35 +408,41 @@ export default function RecipeToolPage({
           <RecipeViewPage
             recipe={recipe}
             isOwner={isOwner}
-            addToMyRecipes={addToMyRecipes}
             onNutritionSaved={handleNutritionSaved}
             onOwnerNotesSaved={(ownerNotes) => patchRecipe({ ownerNotes })}
             onOpenStep={editorUnsupported ? undefined : openStep}
-            editorAvailable={!editorUnsupported}
-            onEditSteps={isOwner && !editorMounted ? () => setStepListOpen(true) : undefined}
-            aiMenu={isOwner && editorUnsupported && !editorMounted
-              ? <PhoneAiMenu recipeId={recipeId} onOpenAi={openPhoneAi} onOpenVisuals={openVisuals} onOpenFlow={openPhoneFlow} />
-              : undefined}
-            onCreateWithAi={isOwner && editorUnsupported && !editorMounted ? () => openPhoneAi(['PROCESS']) : undefined}
+            onEditSteps={editSteps}
+            onAskAi={askAi}
+            making={isOwner ? making : null}
+            makingCardOpen={makingCardOpen}
+            onCloseMakingCard={closeMakingCard}
+            onShowIssue={editorUnsupported ? openIssuesSheet : showIssue}
+          />
+        )}
+
+        {phone && view === 'process' && (
+          <RecipePhoneBar
+            recipe={recipe}
+            onAskAi={askAi}
+            onEditSteps={isOwner ? editSteps : undefined}
+            addToMyRecipes={addToMyRecipes}
           />
         )}
 
         {issuesSheetOpen && (
           <ReadinessIssuesSheet
             onClose={() => setIssuesSheetOpen(false)}
-            onEditSteps={isOwner && !editorMounted ? () => { setIssuesSheetOpen(false); setStepListOpen(true) } : undefined}
+            onEditSteps={() => { setIssuesSheetOpen(false); editSteps() }}
           />
         )}
 
         {/* Only while the canvas isn't mounted: both edit the same processes, and the canvas keeps its own copy. */}
-        {stepListOpen && isOwner && !editorMounted && (
+        {view === 'editor' && editorUnsupported && !editorMounted && (
           <StepListEditor
             recipeId={recipeId}
-            onClose={() => setStepListOpen(false)}
+            onClose={closeStepList}
             onMainProcessChanged={handleMainProcessChanged}
-            onOpenAi={openPhoneAi}
-            onOpenVisuals={openVisuals}
-            onOpenFlow={openPhoneFlow}
+            onAskAi={() => { closeStepList(); askAi() }}
           />
         )}
       </div>

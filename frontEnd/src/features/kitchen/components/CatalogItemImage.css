@@ -1,12 +1,7 @@
-/* Fills the card's fixed-height image band (.shop-card-icon / .inventory-card-image). */
+/* Fills the box it is put in; that box sets the size and clips it. */
 .catalog-item-image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.shop-card-icon,
-.inventory-card-image {
-  overflow: hidden;
 }

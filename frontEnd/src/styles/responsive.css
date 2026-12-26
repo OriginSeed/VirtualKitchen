@@ -25,18 +25,6 @@
   overscroll-behavior: contain;
 }
 
-/* ---------- Horizontal strip with a fade at the edges that can scroll ---------- */
-.vk-scroll-x-fade {
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-}
-
-.vk-scroll-x-fade::-webkit-scrollbar {
-  display: none;
-}
-
 /* ---------- Phone density ----------
    Phones get a tighter page gutter and card gap; compact phone layouts read these instead of fixed values. */
 @media (max-width: 640px) {
@@ -44,23 +32,6 @@
     --vk-page-gutter: 12px;
     --vk-card-gap: 8px;
   }
-}
-
-/* Single-row strip of filter chips that scrolls sideways instead of wrapping onto more lines. */
-.vk-chip-row {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.vk-chip-row::-webkit-scrollbar {
-  display: none;
-}
-
-.vk-chip-row > * {
-  flex: 0 0 auto;
 }
 
 /* ---------- Touch screens ---------- */

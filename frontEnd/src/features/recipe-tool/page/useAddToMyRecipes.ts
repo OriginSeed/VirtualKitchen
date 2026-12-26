@@ -17,7 +17,7 @@ export type AddToMyRecipes = {
 }
 
 /**
- * "Add to My Recipes" for a reader of someone else's public recipe: whether they already have a copy
+ * "Add to my recipes" for a reader of someone else's public recipe: whether they already have a copy
  * (recipes record the one they were copied from), and adding one. Null for the owner, and for a recipe
  * that can't be copied (not public).
  */
@@ -51,7 +51,7 @@ export function useAddToMyRecipes(recipe: RecipeDetail | null, isOwner: boolean,
       notifySuccess('Recipe added to your kitchen — it\'s yours to edit now.')
       navigate(recipeToolPath(copy.id, 'process'))
     } catch (error) {
-      notifyError(errorMessage(error, 'Unable to add recipe to My Recipes'))
+      notifyError(errorMessage(error, 'Unable to add this recipe'))
       setAdding(false)
     }
   }, [recipeId, adding, notifySuccess, notifyError, navigate])

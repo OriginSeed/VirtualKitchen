@@ -16,7 +16,6 @@
     0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
-
 /* =========================================================
    Brand
    ========================================================= */
@@ -76,7 +75,6 @@
   font-weight: 800;
   white-space: nowrap;
 }
-
 
 /* =========================================================
    Main navigation
@@ -142,7 +140,6 @@
   content: '';
 }
 
-
 /* =========================================================
    Profile trigger
    ========================================================= */
@@ -156,60 +153,11 @@
   gap: 8px;
 }
 
-.navbar-icon-button {
-  position: relative;
-  display: flex;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-
-  border: 1px solid transparent;
-  border-radius: var(--flow-radius-md);
-
-  background: transparent;
-
-  font-size: 16px;
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    transform 0.18s ease;
-}
-
-.navbar-icon-button:hover {
-  border-color: var(--flow-border);
-  background: var(--flow-surface-muted);
-  transform: translateY(-1px);
-}
-
-.navbar-icon-button:focus-visible,
 .navbar-nav-item:focus-visible,
 .navbar-new-recipe:focus-visible,
 .profile-trigger:focus-visible {
   outline: 2px solid var(--flow-accent);
   outline-offset: 2px;
-}
-
-.navbar-cart-badge {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border: 2px solid var(--flow-surface);
-  border-radius: 999px;
-  background: var(--flow-accent);
-  color: var(--flow-on-accent);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 13px;
-  text-align: center;
 }
 
 .navbar-new-recipe {
@@ -282,7 +230,7 @@
       var(--flow-accent-secondary)
     );
 
-  color: white;
+  color: var(--flow-on-accent);
 
   font-size: 12px;
   font-weight: 800;
@@ -309,19 +257,6 @@
   white-space: nowrap;
 }
 
-.profile-trigger-kitchen {
-  max-width: 130px;
-  overflow: hidden;
-
-  color: var(--flow-text-muted);
-
-  font-size: 10px;
-  font-weight: 600;
-
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .profile-trigger-chevron {
   color: var(--flow-text-muted);
   font-size: 12px;
@@ -334,7 +269,6 @@
   transform: rotate(180deg);
 }
 
-
 /* =========================================================
    Profile menu
    ========================================================= */
@@ -345,7 +279,7 @@
   right: 0;
 
   width: 290px;
-  /* On phones it also holds the area links: keep it on screen (landscape phones are short) and let it scroll. */
+  /* Keep it on screen in a short window and let it scroll. */
   max-height: calc(100vh - 80px);
   max-height: calc(100dvh - 80px);
 
@@ -377,7 +311,6 @@
   }
 }
 
-
 /* =========================================================
    Profile menu header
    ========================================================= */
@@ -407,7 +340,7 @@
       var(--flow-accent-secondary)
     );
 
-  color: white;
+  color: var(--flow-on-accent);
 
   font-size: 14px;
   font-weight: 800;
@@ -447,24 +380,12 @@
   background: var(--flow-border);
 }
 
-
 /* =========================================================
    Profile menu sections
    ========================================================= */
 
 .profile-menu-section {
   padding: 8px;
-}
-
-.profile-menu-section-label {
-  padding: 5px 8px 6px;
-
-  color: var(--flow-text-muted);
-
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .profile-menu-item {
@@ -543,7 +464,6 @@
   line-height: 14px;
 }
 
-
 /* =========================================================
    Buy credits: highlighted as an action, not a plain row
    ========================================================= */
@@ -592,8 +512,7 @@
    ========================================================= */
 
 .profile-menu-logout {
-  margin: 8px 0;
-  padding: 9px 16px;
+  margin-top: 8px;
 }
 
 .profile-menu-logout .profile-menu-item-icon {
@@ -604,13 +523,12 @@
   color: var(--flow-danger);
 }
 
-
 /* =========================================================
    Responsive
    ========================================================= */
 
-/* Small laptops and tablets in landscape: the equal side columns (220px minimum) can't hold the actions, cart,
-   theme, avatar and name, so the right side spilled over the centre links. Size the sides to their content and
+/* Small laptops and tablets in landscape: the equal side columns (220px minimum) can't hold the actions,
+   avatar and name, so the right side spilled over the centre links. Size the sides to their content and
    drop the name (it is in the account menu). */
 @media (max-width: 1100px) {
   .kitchen-navbar {
@@ -647,9 +565,8 @@
   }
 }
 
-/* Touch: icon buttons and the avatar grow to a finger-sized target. */
+/* Touch: the Create button grows to a finger-sized target. */
 @media (pointer: coarse) {
-  .navbar-icon-button,
   .navbar-new-recipe {
     min-width: 40px;
     min-height: 40px;
@@ -660,8 +577,8 @@
   }
 }
 
-/* Phones: the bottom tab bar (MobileTabBar) takes over navigation and "+ New recipe" (its Create tab), so the
-   bar keeps the brand, background-AI status, cart, theme and account. */
+/* Phones: the bottom tab bar (MobileTabBar) takes over the links, Create and the account ("Me"), so the bar keeps
+   the brand, background AI work and the credit balance. */
 @media (max-width: 640px) {
   .kitchen-navbar {
     grid-template-columns: auto 1fr;
@@ -677,12 +594,8 @@
     gap: 6px;
   }
 
-  .navbar-new-recipe {
+  .navbar-new-recipe,
+  .profile-trigger {
     display: none;
-  }
-
-  .profile-menu {
-    right: -4px;
-    width: min(290px, calc(100vw - 24px));
   }
 }

@@ -1,5 +1,7 @@
 /* App-wide design tokens (light + dark). Shared by the public home page, auth modal and every /kitchen view. */
 :root {
+  /* The browser's own parts (scrollbars, checkboxes, open dropdowns) follow the theme too. */
+  color-scheme: light;
   --flow-bg: #f8fafc;
   --flow-surface: #ffffff;
   --flow-surface-muted: #f8fafc;
@@ -68,6 +70,7 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --flow-bg: #0f1115;
   --flow-surface: #171a21;
   --flow-surface-muted: #1d212b;
@@ -114,8 +117,9 @@
   --flow-accent-strong-rgb: 165, 180, 252;
   --flow-text-muted-rgb: 148, 163, 184;
 
-  /* Re-theme React Flow's own chrome (Controls panel, MiniMap) for dark mode. */
+  /* Re-theme React Flow's own chrome (Controls panel, MiniMap, its name) for dark mode. */
   --xy-background-color: var(--flow-canvas-bg);
+  --xy-attribution-background-color: transparent;
   --xy-controls-button-background-color: var(--flow-surface);
   --xy-controls-button-background-color-hover: var(--flow-surface-muted);
   --xy-controls-button-color: var(--flow-text-muted);

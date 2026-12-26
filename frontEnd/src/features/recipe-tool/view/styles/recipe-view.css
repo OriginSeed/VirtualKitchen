@@ -83,59 +83,6 @@
   text-align: center;
 }
 
-.rp-draft-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: var(--flow-radius-md);
-  border: 1px solid var(--rp-check-border);
-  background: var(--rp-check-soft);
-  color: var(--rp-check);
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: -20px;
-}
-
-/* Someone else's recipe: read-only until the reader adds a copy to their kitchen. */
-.rp-readonly-banner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: var(--flow-radius-md);
-  border: 1px solid var(--rp-accent-border);
-  background: var(--rp-accent-soft);
-  color: var(--flow-text);
-  font-size: 13.5px;
-  line-height: 1.5;
-  margin-bottom: -20px;
-}
-
-.rp-readonly-banner-icon {
-  font-size: 20px;
-  flex-shrink: 0;
-}
-
-.rp-readonly-banner-text {
-  flex: 1 1 260px;
-  min-width: 0;
-  color: var(--flow-text-muted);
-}
-
-.rp-readonly-banner-text strong {
-  color: var(--flow-text);
-}
-
-.rp-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: -28px;
-}
-
 .rp-button:disabled {
   opacity: 0.65;
   cursor: progress;
@@ -314,12 +261,6 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-.rp-section-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .rp-section-title {
@@ -947,7 +888,7 @@ button.rp-continuation:hover {
   justify-content: center;
   font-size: 16px;
   font-weight: 800;
-  color: #fff;
+  color: var(--flow-on-accent);
   background: var(--rp-yes);
 }
 
@@ -1030,6 +971,7 @@ button.rp-continuation:hover {
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--flow-text);
+  white-space: nowrap;
 }
 
 .rp-nutrient dd small {
@@ -1176,10 +1118,6 @@ button.rp-continuation:hover {
     gap: 18px;
   }
 
-  .rp-page-actions {
-    margin-bottom: -10px;
-  }
-
   .rp-hero {
     gap: 12px;
     padding: 12px;
@@ -1187,6 +1125,7 @@ button.rp-continuation:hover {
   }
 
   .rp-hero-media {
+    width: 100%;
     aspect-ratio: 16 / 9;
     max-height: 200px;
     border-radius: 12px;
@@ -1431,6 +1370,15 @@ button.rp-continuation:hover {
     padding: 8px;
   }
 
+  .rp-nutrient dt {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .rp-nutrient dd {
+    font-size: 22px;
+  }
+
   .rp-macro-legend {
     gap: 8px 12px;
     font-size: 12px;
@@ -1621,6 +1569,7 @@ button.rp-continuation:hover {
 @media print {
   :root,
   :root[data-theme='dark'] {
+    color-scheme: light;
     --flow-bg: #fff;
     --flow-surface: #fff;
     --flow-surface-muted: #f8fafc;
@@ -1639,9 +1588,6 @@ button.rp-continuation:hover {
   .kitchen-navbar,
   .app-footer,
   .recipe-tool-navbar,
-  .rp-draft-banner,
-  .rp-readonly-banner,
-  .rp-page-actions,
   .rp-jump-nav,
   .rp-stage-overview,
   .rp-section-header .rp-button,
@@ -1702,7 +1648,3 @@ button.rp-continuation:hover {
 }
 
 /* Phones: no editor link in the empty state, just where to add steps. */
-.rp-editor-hint {
-  color: var(--flow-text-muted);
-  font-size: 13px;
-}

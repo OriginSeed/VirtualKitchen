@@ -22,7 +22,7 @@ const chip = (color: string, text: string, title?: string) => (
   </span>
 )
 
-const linkButton = { border: 'none', background: 'transparent', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--flow-accent)', cursor: 'pointer', textDecoration: 'underline' } as const
+const linkButton = { border: 'none', background: 'transparent', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--flow-accent)', cursor: 'pointer', textDecoration: 'underline', whiteSpace: 'nowrap' } as const
 
 /**
  * The Recipe Editor's unobtrusive persistence indicator (see RecipeSessionContext's autosave):

@@ -57,7 +57,7 @@ public class CreditPacksConfigSection implements ConfigSection {
             String group = pack.label() + " (" + pack.id() + ")";
             String prefix = PREFIX + pack.id() + ".";
             fields.add(Fields.toggle(prefix + "enabled", "On sale", group, pack.enabled(), overrides,
-                    "Shown on the Buy credits page."));
+                    "Offered under Buy credits on the Account page."));
             fields.add(Fields.select(prefix + "credits", "Credits", group, CREDITS, pack.credits(), overrides,
                     "Credits added to the balance when paid."));
             fields.add(Fields.select(prefix + "pricePaise", "Price (paise)", group, PRICES, pack.pricePaise(),

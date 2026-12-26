@@ -11,7 +11,7 @@ export default function NotFoundPage({ signedIn }: { signedIn: boolean }) {
         text="This page doesn’t exist or has moved. Check the address, or head back to somewhere familiar."
         actions={
           <>
-            {signedIn && <Link className="vk-btn vk-btn-primary" to="/kitchen">Go to My Kitchen</Link>}
+            {signedIn && <Link className="vk-btn vk-btn-primary" to="/kitchen">Go to your kitchen</Link>}
             <Link className={`vk-btn ${signedIn ? 'vk-btn-secondary' : 'vk-btn-primary'}`} to="/">Home page</Link>
           </>
         }

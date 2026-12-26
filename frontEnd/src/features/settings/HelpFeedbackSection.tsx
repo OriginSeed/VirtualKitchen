@@ -18,7 +18,7 @@ function takePendingError(): string | undefined {
 }
 
 /**
- * Settings → Help & feedback: send a report, and follow the ones already sent (status and our reply).
+ * Account → Help & feedback: send a report, and follow the ones already sent (status and our reply).
  * `?feedback=<TYPE|open>` opens the dialog on arrival (used by the crash screen and after signing in).
  */
 export default function HelpFeedbackSection() {

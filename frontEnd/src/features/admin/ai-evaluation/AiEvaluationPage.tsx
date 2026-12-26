@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 import { AiAnalyticsApi } from '../ai-analytics/api/aiAnalyticsApi'
 import { configureDisplayCurrency } from '../ai-analytics/model/analyticsFormat'
+import { PageHeader } from '../../../shared/components/page'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { AiEvaluationApi } from './api/aiEvaluationApi'
 import EvaluationFilterBar from './components/EvaluationFilterBar'
@@ -51,15 +52,7 @@ export default function AiEvaluationPage() {
 
   return (
     <div className="aia-root">
-      <header className="aia-header">
-        <div>
-          <h1>AI evaluation</h1>
-          <p className="aia-muted">
-            Score generated step images, then compare models on quality, cost and time. Cost and time are recorded
-            automatically; quality comes from your scores.
-          </p>
-        </div>
-      </header>
+      <PageHeader title="AI evaluation" subtitle="Score generated step images, then compare models on quality, cost and time. Cost and time are recorded automatically; quality comes from your scores." />
       <nav className="aia-tabs" aria-label="AI evaluation views">
         <NavLink end to="/kitchen/admin/ai-evaluation" className={({ isActive }) => `aia-tab ${isActive || view === 'set' ? 'is-active' : ''}`}>
           Image sets

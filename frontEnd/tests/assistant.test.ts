@@ -6,7 +6,6 @@ import { initialThreadState, isAwaitingReply, latestReply, threadReducer, MAX_TH
 import { leavePendingAiEdit, takePendingAiEdit } from '../src/features/assistant/model/pendingAiEdit.ts'
 import { profileSummary } from '../src/features/assistant/model/prompts.ts'
 import { draftGenerationText, draftUse, draftVersionLabel, showIdeaPrompt } from '../src/features/assistant/model/applyDraft.ts'
-import { recipeToolPath, recipeWorkView } from '../src/features/recipe-tool/recipeToolRoutes.ts'
 import type { AssistantMessage, AssistantSuggestion, HealthProfile, RecipeDraft } from '../src/api/assistantApi.ts'
 
 const suggestion = (id: string, title: string, rationale: string | null = null): AssistantSuggestion =>
@@ -81,7 +80,7 @@ describe('threadReducer', () => {
   })
 
   it('keeps a failed message for retry and caps the thread', () => {
-    let state = threadReducer(initialThreadState, { type: 'loaded', thread: { scope: 'GLOBAL', recipeId: null,
+    let state = threadReducer(initialThreadState, { type: 'loaded', thread: { scope: 'CREATE', recipeId: null,
       messages: Array.from({ length: MAX_THREAD_MESSAGES }, (_, i) => message(`m${i}`, 'USER')), updatedAt: null } })
     state = threadReducer(state, { type: 'sending', message: { clientId: 'c1', text: 'hi', focus: ['Low fat'] } })
     state = threadReducer(state, { type: 'sendFailed', error: 'offline' })
@@ -98,13 +97,6 @@ describe('pendingAiEdit', () => {
     leavePendingAiEdit(5, { instruction: 'x', source: { recipeId: 1, messageId: 'm', suggestionIds: ['s1'] } })
     assert.equal(takePendingAiEdit(5)?.instruction, 'x')
     assert.equal(takePendingAiEdit(5), null)
-  })
-})
-
-describe('recipeWorkView', () => {
-  it('reviews AI changes on the recipe page on phones, which have no editor', () => {
-    assert.equal(recipeToolPath(7, recipeWorkView(true)), '/kitchen/recipes/7/tool/process')
-    assert.equal(recipeToolPath(7, recipeWorkView(false)), '/kitchen/recipes/7/tool/editor')
   })
 })
 

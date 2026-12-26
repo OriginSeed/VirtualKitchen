@@ -21,6 +21,16 @@ export const RecipeAiWorkflowApi = {
     return apiPost<RecipeAiWorkflowEstimate>(API.recipeAiWorkflows.estimate(recipeId), selection, { signal })
   },
 
+  /** What a complete new recipe (steps, pictures and voice) would cost, before the recipe exists. */
+  async estimateNewRecipe(): Promise<RecipeAiWorkflowEstimate> {
+    return apiGet<RecipeAiWorkflowEstimate>(API.ai.newRecipeEstimate)
+  },
+
+  /** The recipes AI is still making for the user (running, or waiting for their check), newest run first. */
+  async getOpenRecipeIds(): Promise<number[]> {
+    return apiGet<number[]>(API.ai.openWorkflows)
+  },
+
   async create(recipeId: number, request: RecipeAiWorkflowCreateRequest): Promise<RecipeAiWorkflowResponse> {
     return apiPost<RecipeAiWorkflowResponse>(API.recipeAiWorkflows.list(recipeId), request)
   },

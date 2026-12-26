@@ -30,7 +30,7 @@ export function useFeedback(): FeedbackContextValue {
 
 /**
  * Where to send someone to report a problem when the app's providers aren't available (e.g. the crash screen):
- * Settings opens the dialog from `?feedback=`, picking up an error saved under {@link PENDING_ERROR_KEY}.
+ * Account opens the dialog from `?feedback=`, picking up an error saved under {@link PENDING_ERROR_KEY}.
  */
 export const FEEDBACK_SETTINGS_PATH = '/kitchen/settings'
 export const FEEDBACK_PARAM = 'feedback'

@@ -7,6 +7,7 @@ import '../../shared/components/page/page.css'
 import { useShare } from '../../shared/components/share/shareContext'
 import { recipeShareText } from '../../shared/components/share/shareTargets'
 import { errorMessage } from '../../shared/errors'
+import { recipesPath } from '../recipes/recipesMemory'
 import './PublicRecipePage.css'
 
 type LoadState =
@@ -55,7 +56,7 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
   }, [recipeName])
 
   const cta = signedIn
-    ? <Link className="vk-btn vk-btn-primary" to="/kitchen/discover">Find it in Discover</Link>
+    ? <Link className="vk-btn vk-btn-primary" to={recipesPath('discover')}>See more recipes</Link>
     : <Link className="vk-btn vk-btn-primary" to={SIGN_UP_PATH}>Cook it step by step: sign up free</Link>
 
   return (
@@ -76,8 +77,8 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
             icon="🔒"
             title="This recipe isn’t shared any more"
             text="Its author may have made it private or deleted it."
-            actions={<Link className="vk-btn vk-btn-primary" to={signedIn ? '/kitchen/discover' : '/'}>
-              {signedIn ? 'Browse Discover' : 'Explore Virtual Kitchen'}
+            actions={<Link className="vk-btn vk-btn-primary" to={signedIn ? recipesPath('discover') : '/'}>
+              {signedIn ? 'See more recipes' : 'Explore Virtual Kitchen'}
             </Link>}
           />
         )}
@@ -154,7 +155,7 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
             <section className="public-recipe-card public-recipe-cta">
               <h2>Cook it in Virtual Kitchen</h2>
               <p className="public-recipe-muted">
-                Follow each step hands-free with pictures and narration, adjust it to your taste, and order the ingredients.
+                Follow each step hands-free with pictures and narration, and adjust it to your taste.
               </p>
               {cta}
             </section>

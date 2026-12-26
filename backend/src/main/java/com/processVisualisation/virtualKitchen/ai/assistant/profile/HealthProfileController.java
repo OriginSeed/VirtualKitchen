@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** The current user's diet and health profile (Account Settings → Diet &amp; health). */
+/** The current user's diet and health profile (Account → Diet &amp; health). */
 @RestController
 @RequestMapping("/api/v1/users/me/health-profile")
 public class HealthProfileController {

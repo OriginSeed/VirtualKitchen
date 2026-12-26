@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
+import { PageHeader } from '../../../shared/components/page'
 import { errorMessage } from '../../../shared/errors'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { AdminConfigApi, AdminModelApi, type ConfigField } from './api/adminConfigApi'
-import GrantCreditsCard from './components/GrantCreditsCard'
 import QualityLevelsCard from './components/QualityLevelsCard'
 import { changedValues, displayValue, groupFields, isDirty, optionLabel, type ConfigDraft } from './model/configForm'
 import { modelKeyOfField } from './models/addModelForm'
@@ -143,13 +143,11 @@ export default function ConfigSectionPage() {
 
   return (
     <div className="aia-root">
-      <header className="aia-header acf-header">
-        <div>
-          <h1>{view?.label ?? 'Settings'}</h1>
-          {view && <p className="aia-muted">{view.description}</p>}
-        </div>
-        {view?.available && (
-          <div className="acf-actions">
+      <PageHeader
+        title={view?.label ?? 'Config'}
+        subtitle={view?.description}
+        actions={view?.available && (
+          <>
             {isModels && <Link to="/kitchen/admin/config/models/new" className="aia-button">+ Add model</Link>}
             <button type="button" className="aia-button" disabled={!editable || overriddenCount === 0} onClick={reset}>
               Reset to defaults
@@ -160,9 +158,9 @@ export default function ConfigSectionPage() {
             <button type="button" className="aia-button aia-button--primary" disabled={!dirty || !editable} onClick={save}>
               {saving ? 'Saving…' : 'Save & apply'}
             </button>
-          </div>
+          </>
         )}
-      </header>
+      />
 
       {section.error && <div className="aia-alert aia-alert--bad" role="alert">{section.error}</div>}
       {section.loading && !view && <div className="aia-loading">Loading…</div>}
@@ -172,7 +170,6 @@ export default function ConfigSectionPage() {
 
       {view && (
         <div className="acf-groups">
-          {sectionId === 'models' && view.available && <GrantCreditsCard />}
           {sectionId === 'models' && view.available && <QualityLevelsCard />}
           {groupFields(fields).map(group => {
             const modelKey = isModels ? modelKeyOfField(group.fields[0]?.key ?? '') : null

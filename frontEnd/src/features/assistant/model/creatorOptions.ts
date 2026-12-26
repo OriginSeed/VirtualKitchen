@@ -86,8 +86,12 @@ export function optionsSummary(options: CreatorOptionsState): string[] {
 
 /** Splits typed text ("rice, chicken; curd") into ingredients and adds the new ones. */
 export function addHaveIngredients(current: string[], typed: string): string[] {
-  const added = typed.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)
-  return uniqueClean([...current, ...added]).slice(0, MAX_HAVE_INGREDIENTS)
+  return mergeHaveIngredients(current, typed.split(/[,;\n]/))
+}
+
+/** Adds whole names (e.g. from the pantry) to the ingredients the user has, as far as there is room. */
+export function mergeHaveIngredients(current: string[], names: string[]): string[] {
+  return uniqueClean([...current, ...names]).slice(0, MAX_HAVE_INGREDIENTS)
 }
 
 /** True when the user listed this ingredient as one they have (loose match: "chicken" covers "chicken thighs"). */

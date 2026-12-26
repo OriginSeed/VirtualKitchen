@@ -6,7 +6,7 @@ import FeedbackDialog from './FeedbackDialog'
 
 /**
  * Hosts the app's single feedback dialog; components call {@link useFeedback}. Feedback needs an account (so
- * people can follow up on their reports), so a signed-out visitor is sent to sign in and comes back to Settings,
+ * people can follow up on their reports), so a signed-out visitor is sent to sign in and comes back to Account,
  * where the dialog opens.
  */
 export function FeedbackProvider({ children }: { children: ReactNode }) {

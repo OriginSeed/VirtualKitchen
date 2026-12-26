@@ -1,0 +1,204 @@
+/* The AI cards at the top of a recipe (MakingRecipeCard, UpdateMediaCard) and the strip under its header (AiChanges). */
+
+.making-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--flow-magic-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+}
+
+.making-card.is-failed {
+  border-color: var(--flow-warning-border);
+}
+
+.making-card.is-done {
+  border-color: var(--flow-success-border);
+}
+
+.making-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.making-card h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.making-card-close {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin: -6px -8px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--flow-text-muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.making-card-close:hover {
+  background: var(--flow-surface-muted);
+}
+
+.making-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--flow-text-muted);
+  font-size: 14px;
+}
+
+.making-stages li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.making-stages .is-now {
+  color: var(--flow-text);
+  font-weight: 750;
+}
+
+.making-stages .is-done .making-stage-icon {
+  color: var(--flow-success-strong);
+}
+
+.making-stages .is-now .making-stage-icon {
+  color: var(--flow-magic);
+}
+
+.making-stages .is-failed,
+.making-stages .is-failed .making-stage-icon {
+  color: var(--flow-warning);
+  font-weight: 750;
+}
+
+.making-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--flow-surface-muted);
+}
+
+.making-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--flow-magic);
+  transition: width 0.4s ease;
+}
+
+.making-card-message,
+.making-card-error {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.making-card-error {
+  color: var(--flow-danger);
+}
+
+.making-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.making-cost {
+  margin-left: 8px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+/* ---------- The strip under the header: changes from Ask AI being prepared, ready, applied or failed ---------- */
+
+.ai-changes-strip {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--flow-border);
+  background: var(--flow-magic-soft);
+  color: var(--flow-text);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.ai-changes-strip.is-done {
+  background: var(--flow-success-soft);
+}
+
+.ai-changes-strip.is-failed {
+  background: var(--flow-warning-soft);
+}
+
+.ai-changes-strip > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-changes-strip .vk-btn {
+  flex-shrink: 0;
+}
+
+.ai-changes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 640px) {
+  .making-card {
+    padding: 14px;
+  }
+
+  .making-stages {
+    gap: 6px 16px;
+  }
+
+  .making-card-actions .vk-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .ai-changes-strip {
+    padding: 8px 12px;
+  }
+
+  .ai-changes-strip .vk-btn {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .making-progress > span {
+    transition: none;
+  }
+}
+
+@media print {
+  .making-card,
+  .ai-changes-strip {
+    display: none !important;
+  }
+}

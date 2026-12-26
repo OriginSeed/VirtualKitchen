@@ -33,7 +33,7 @@ export default function ConsentBanner() {
         <p>
           We use essential storage to keep you signed in. With your permission we also record how the app is used
           (which features, where people get stuck) to improve it. We never sell your data, and you can change your
-          mind any time in Settings → Privacy.
+          mind any time in Account → Privacy.
         </p>
 
         {customizing && (

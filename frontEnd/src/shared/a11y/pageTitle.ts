@@ -8,25 +8,24 @@ export const pageTitle = (page?: string | null) => (page ? `${page} · ${APP_NAM
 const EXACT: Record<string, string> = {
   '/': '',
   '/auth': 'Sign in',
-  '/kitchen': 'My Kitchen',
-  '/kitchen/recipes': 'My Recipes',
-  '/kitchen/discover': 'Discover recipes',
-  '/kitchen/ingredients': 'Ingredients',
-  '/kitchen/equipment': 'Equipment',
-  '/kitchen/shop': 'Shop',
-  '/kitchen/orders': 'Orders',
-  '/kitchen/hub': 'Kitchen',
-  '/kitchen/settings': 'Account settings',
-  '/kitchen/credits': 'Buy credits',
+  '/kitchen': 'Kitchen',
+  '/kitchen/recipes': 'Recipes',
+  '/kitchen/create': 'Create a recipe',
+  '/kitchen/discover': 'Recipes',
+  '/kitchen/pantry': 'Pantry',
+  '/kitchen/pantry/equipment': 'Equipment · Pantry',
+  '/kitchen/settings': 'Account',
+  '/kitchen/credits': 'Account',
 }
 
 const PREFIXES: [string, string][] = [
   ['/kitchen/admin/ai-analytics', 'AI analytics · Admin'],
   ['/kitchen/admin/ai-evaluation', 'AI evaluation · Admin'],
+  ['/kitchen/admin/users', 'Users · Admin'],
+  ['/kitchen/admin/catalog', 'Catalog · Admin'],
   ['/kitchen/admin/feedback', 'Feedback · Admin'],
   ['/kitchen/admin/config', 'Configuration · Admin'],
   ['/kitchen/admin', 'Admin'],
-  ['/kitchen/recipe-orders/', 'Recipe order'],
 ]
 
 /**

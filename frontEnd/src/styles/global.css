@@ -1,3 +1,8 @@
 @import "tailwindcss";
 @import "./theme-tokens.css";
 @import "./responsive.css";
+
+/* The CSS reset gives headings the weight of normal text; a rule that wants another weight still wins. */
+@layer base {
+  h1, h2, h3, h4 { font-weight: 700; }
+}

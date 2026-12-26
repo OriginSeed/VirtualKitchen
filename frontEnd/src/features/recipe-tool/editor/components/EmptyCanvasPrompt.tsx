@@ -2,14 +2,14 @@ import '../styles/EmptyCanvasPrompt.css'
 
 /**
  * Shown over an empty canvas, so a first-time user knows how to begin: add a step, add a check (condition),
- * or let AI draft the whole flow.
+ * or ask AI to write the steps.
  */
-export default function EmptyCanvasPrompt({ isPreparation, onAddStep, onAddCondition, onGenerateWithAi }: {
+export default function EmptyCanvasPrompt({ isPreparation, onAddStep, onAddCondition, onAskAi }: {
   isPreparation: boolean
   onAddStep: () => void
   onAddCondition: () => void
-  /** Omitted where AI can't help (the Preparation, which AI Recipe Creation fills together with Main). */
-  onGenerateWithAi?: () => void
+  /** Omitted in the Preparation, which AI writes together with the main steps. */
+  onAskAi?: () => void
 }) {
   return (
     <div className="empty-canvas-prompt" role="region" aria-label="Start building this process">
@@ -22,12 +22,12 @@ export default function EmptyCanvasPrompt({ isPreparation, onAddStep, onAddCondi
             : 'Each step is one action — chop, boil, mix. Add a condition when the cook has to check something, like “Is the pasta al dente?”.'}
         </p>
         <div className="empty-canvas-actions">
-          {onGenerateWithAi && (
-            <button type="button" className="empty-canvas-button is-primary" onClick={onGenerateWithAi}>
-              ✨ Generate with AI
+          {onAskAi && (
+            <button type="button" className="empty-canvas-button is-primary" onClick={onAskAi}>
+              ✨ Ask AI to write them
             </button>
           )}
-          <button type="button" className={`empty-canvas-button${onGenerateWithAi ? '' : ' is-primary'}`} onClick={onAddStep}>
+          <button type="button" className={`empty-canvas-button${onAskAi ? '' : ' is-primary'}`} onClick={onAddStep}>
             ▭ Add first step
           </button>
           <button type="button" className="empty-canvas-button" onClick={onAddCondition}>

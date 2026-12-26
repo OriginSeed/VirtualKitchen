@@ -77,90 +77,31 @@
 }
 
 .rt-button.is-primary:hover:not(:disabled) {
-  filter: brightness(1.05);
+  border-color: transparent;
+  background: var(--flow-accent-strong);
 }
 
 .rt-button:focus-visible,
-.rt-recipe-chip:focus-visible,
+.rt-making-pill:focus-visible,
+.rt-phone-bar button:focus-visible,
 .rt-tab:focus-visible,
 .rt-readiness:focus-visible {
   outline: 2px solid var(--flow-accent);
   outline-offset: 2px;
 }
 
-/* ---------- Recipe chip ---------- */
+/* ---------- Recipe name ---------- */
 
-.rt-recipe-chip {
-  display: flex;
-  /* A squeezed chip let its icon, badge and chevron spill under the version chip: it keeps its size instead, and
-     the recipe name inside is capped (.rt-recipe-name). */
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.rt-recipe-chip:hover,
-.rt-recipe-chip.is-open {
-  background: var(--flow-surface-muted);
-}
-
-.rt-recipe-icon {
-  display: flex;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: var(--flow-accent);
-  font-size: 14px;
-}
-
-/* The name column clips its text when the bar is tight (it used to spill over the readiness badge). */
-.rt-recipe-chip > span:nth-child(2) {
-  overflow: hidden;
-}
-
+/* The name gives way before anything else in the left group. */
 .rt-recipe-name {
-  max-width: 220px;
+  min-width: 48px;
+  flex-shrink: 1000;
   overflow: hidden;
   color: var(--flow-text);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 750;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.rt-recipe-description {
-  max-width: 260px;
-  overflow: hidden;
-  color: var(--flow-text-muted);
-  font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rt-visibility {
-  flex-shrink: 0;
-  padding: 2px 7px;
-  border: 1px solid var(--flow-border);
-  border-radius: 999px;
-  background: var(--flow-surface-muted);
-  color: var(--flow-text-muted);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.rt-visibility.is-public {
-  border-color: var(--flow-success-border);
-  background: var(--flow-success-soft);
-  color: var(--flow-success-strong);
 }
 
 .rt-chevron {
@@ -169,8 +110,68 @@
   font-size: 11px;
 }
 
-.rt-recipe-chip.is-open .rt-chevron {
-  transform: rotate(180deg);
+/* ---------- AI at work (its card is closed or on the other tab) ---------- */
+
+.rt-making-pill {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--flow-magic-border);
+  border-radius: 999px;
+  background: var(--flow-magic-soft);
+  color: var(--flow-magic);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rt-making-pill.is-failed {
+  border-color: var(--flow-warning-border);
+  background: var(--flow-warning-soft);
+  color: var(--flow-warning);
+}
+
+/* ---------- Phones: Cook, Ask AI and Edit at the bottom (RecipePhoneBar) ---------- */
+
+.rt-phone-bar {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+}
+
+.rt-phone-bar button {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 46px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--flow-border);
+  border-radius: 12px;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rt-phone-bar button.is-primary {
+  border-color: transparent;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
+}
+
+.rt-phone-bar button:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 /* ---------- Version chip ---------- */
@@ -226,10 +227,24 @@
 
 /* ---------- Status: readiness + save ---------- */
 
-/* The save status is the one item in the left group that gives way (clips) when the bar is tight. */
+/* Clips once the recipe's name has given way as far as it can. */
 .rt-save-slot {
   min-width: 0;
   overflow: hidden;
+}
+
+/* A conflict needs an answer: where the bar has no room for it, it gets a row of its own under the bar. */
+@media (max-width: 1279px) {
+  .rt-save-slot:has(.is-conflict) {
+    position: absolute;
+    z-index: 30;
+    top: 100%;
+    right: 0;
+    left: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--flow-border);
+    background: var(--flow-surface);
+  }
 }
 
 .rt-readiness {
@@ -326,18 +341,6 @@
   white-space: nowrap;
 }
 
-/* ---------- Details popover ---------- */
-
-.rt-details-popover {
-  position: absolute;
-  top: 100%;
-  left: 12px;
-  z-index: 30;
-  width: min(420px, calc(100vw - 24px));
-  margin-top: 6px;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
-}
-
 /* ---------- Narrow screens ---------- */
 
 /* Below 1536px the three groups can't all sit around a centred middle: the centre and right groups take what
@@ -346,10 +349,6 @@
 @media (max-width: 1535px) {
   .rt-navbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
-  }
-
-  .rt-recipe-name {
-    max-width: 140px;
   }
 }
 
@@ -386,13 +385,14 @@
 }
 
 /* Phones: the bar's buttons are drawn 26–34px tall to fit; on touch screens each gets an invisible tap area reaching
-   the bar's full height (and a little sideways, never into its neighbour's 4px gap). */
+   the bar's full height (and a little sideways, never into its neighbour's 4px gap). Not the rows of the menus that
+   open from the bar: those sit directly under each other. */
 @media (max-width: 640px) and (pointer: coarse) {
-  .rt-navbar button {
+  .rt-navbar button:not([role='menuitem']) {
     position: relative;
   }
 
-  .rt-navbar button::after {
+  .rt-navbar button:not([role='menuitem'])::after {
     content: '';
     position: absolute;
     inset: -8px -2px;
@@ -400,8 +400,7 @@
 }
 
 @media (max-width: 640px) {
-  /* Equal side columns left ~100px each on a phone: the actions spilled over Cook mode. The left side (recipe,
-     readiness) takes what is left and clips; the centre and right keep their size. */
+  /* The left side (name, version, status) takes what is left and clips; ⋯ keeps its size. */
   .rt-navbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 6px;
@@ -458,7 +457,7 @@
     transform: rotate(180deg);
   }
 
-  /* The recipe chip and the tabs aren't on the phone bar, so the right group holds Chat, Cook mode and ⋯. */
+  /* The tabs aren't in the phone header, and the right group holds only ⋯. */
   .rt-navbar-center:empty {
     display: none;
   }
@@ -467,12 +466,6 @@
   .rt-navbar-center .rt-button {
     min-width: 38px;
     justify-content: center;
-  }
-
-  .rt-details-popover {
-    left: 8px;
-    right: 8px;
-    width: auto;
   }
 
   .rt-readiness-label {
@@ -489,7 +482,7 @@
   }
 }
 
-/* ---------- Phone, editor tab: "editing isn't available on phones" (EditorNotSupportedNotice) ---------- */
+/* ---------- The canvas in a window that became too narrow (EditorNotSupportedNotice) ---------- */
 
 .rt-editor-unsupported {
   display: flex;
@@ -537,20 +530,10 @@
   text-decoration: none;
 }
 
-/* Phones: the editor tab is still a link (it leads to the notice above), dimmed to show it isn't available. */
-.rt-tab.is-unavailable:not(.is-active) {
-  opacity: 0.5;
-}
-
 /* ---------- Tablets and short windows, editing: the height goes to the canvas ----------
-   The kitchen navbar and footer step aside (Back and the recipe's menus are in the Recipe Tool's own bar). */
+   The kitchen navbar steps aside (Back and the recipe's menus are in the Recipe Tool's own bar). */
 @media (max-width: 1024px), (orientation: landscape) and (max-height: 500px) {
   .kitchen-page:has(.rt-editor-active) .kitchen-navbar {
-    display: none;
-  }
-
-  .kitchen-page:has(.rt-editor-active) .kitchen-body > .app-footer,
-  .kitchen-page:has(.rt-editor-active) .kitchen-body > footer {
     display: none;
   }
 }
@@ -567,11 +550,10 @@
 }
 
 /* ---------- Phones: the recipe is a full-screen page ----------
-   The Recipe Tool's own bar has Back and the recipe's actions, so the kitchen navbar and footer step aside on every tab
+   The Recipe Tool's own bar has Back and the recipe's actions, so the kitchen navbar steps aside on every tab
    (the bottom tab bar is already hidden here, see kitchenSections.isFullScreenFlow). */
 @media (max-width: 640px) {
-  .kitchen-page:has(.flow-canvas-container) .kitchen-navbar,
-  .kitchen-page:has(.flow-canvas-container) .kitchen-body > .app-footer {
+  .kitchen-page:has(.flow-canvas-container) .kitchen-navbar {
     display: none;
   }
 }

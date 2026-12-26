@@ -1,0 +1,157 @@
+/* The Kitchen home: search box, AI in progress, and two rows of recipes. */
+
+.kitchen-home {
+  display: flex;
+  max-width: 1100px;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.kitchen-home-ask {
+  width: 100%;
+  max-width: 760px;
+  margin: 24px auto 0;
+  text-align: center;
+}
+
+.kitchen-home-ask p {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 0.95rem;
+}
+
+.kitchen-home-ask h1 {
+  margin: 4px 0 20px;
+  color: var(--flow-text);
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.kitchen-home-row-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.kitchen-home-row-header h2,
+.kitchen-home-first h2 {
+  margin: 0;
+  color: var(--flow-text);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.kitchen-home-row-header a {
+  color: var(--flow-accent);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kitchen-home-row-header a:hover { text-decoration: underline; }
+
+.kitchen-home-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kitchen-home-tile {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--flow-shadow-card);
+  cursor: pointer;
+}
+
+.kitchen-home-tile:hover { border-color: var(--flow-accent-soft-border); }
+.kitchen-home-tile:focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; }
+
+.kitchen-home-tile-image {
+  display: grid;
+  /* The picture is cropped to this shape around its middle; it never stretches the card. */
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  background: var(--flow-surface-muted);
+  font-size: 2.2rem;
+}
+
+.kitchen-home-tile-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kitchen-home-tile-name {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 10px 12px 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.kitchen-home-tile-loading {
+  aspect-ratio: 4 / 3.7;
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-skeleton);
+  animation: vk-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.kitchen-home-first {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  border: 1px solid var(--flow-accent-soft-border);
+  border-radius: var(--flow-radius-xl);
+  background: linear-gradient(135deg, var(--flow-accent-soft), var(--flow-surface));
+}
+
+.kitchen-home-first p {
+  margin: 6px 0 0;
+  color: var(--flow-text-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.kitchen-home-first .vk-btn { flex-shrink: 0; }
+
+@media (max-width: 900px) {
+  .kitchen-home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .kitchen-home { gap: 20px; }
+  .kitchen-home-ask { margin-top: 8px; text-align: left; }
+  .kitchen-home-ask p { font-size: 0.85rem; }
+  .kitchen-home-ask h1 { margin: 2px 0 12px; font-size: 1.4rem; }
+  .kitchen-home-row-header { margin-bottom: 8px; }
+  .kitchen-home-row-header h2 { font-size: 1rem; }
+  .kitchen-home-tiles { gap: 10px; }
+  .kitchen-home-tile { border-radius: 12px; box-shadow: none; }
+  .kitchen-home-tile-name { margin: 8px 10px 10px; font-size: 0.84rem; }
+  .kitchen-home-first { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; border-radius: var(--flow-radius-lg); }
+}

@@ -26,10 +26,22 @@ export const summarizeActiveJobs = (jobs: ActiveJobInfo[]): ActiveJobsSummary =>
   const target = waiting ?? jobs[jobs.length - 1]
   const recipeCount = new Set(jobs.map((job) => job.recipeId)).size
   let label: string
-  if (waiting) label = 'AI draft ready for review'
+  if (waiting) label = 'Steps ready to check'
   else if (recipeCount > 1) label = `AI working on ${recipeCount} recipes`
   else label = 'AI working…'
   return { count: jobs.length, recipeId: target.recipeId, needsReview: Boolean(waiting), label }
+}
+
+export type RecipeAiWork = { recipeId: number; waitingForApproval: boolean }
+
+/** The recipes AI is working on, one entry each: those waiting for the user's check first, then the newest started. */
+export const recipesWithAiWork = (jobs: ActiveJobInfo[]): RecipeAiWork[] => {
+  const waiting = new Set(jobs.filter((job) => job.waitingForApproval).map((job) => job.recipeId))
+  const running = jobs.map((job) => job.recipeId).filter((recipeId) => !waiting.has(recipeId)).reverse()
+  return [
+    ...[...waiting].map((recipeId) => ({ recipeId, waitingForApproval: true })),
+    ...[...new Set(running)].map((recipeId) => ({ recipeId, waitingForApproval: false })),
+  ]
 }
 
 /** A stable string for `useSyncExternalStore`: changes only when the summary would. */

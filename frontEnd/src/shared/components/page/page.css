@@ -66,11 +66,14 @@
   .vk-page-subtitle { margin-top: 2px; font-size: 13px; line-height: 18px; }
   .vk-page-actions { gap: 8px; }
   .vk-page-actions .vk-btn { min-height: 2.25rem; padding: 0.4rem 0.75rem; font-size: 0.78rem; }
+  /* A single action stays beside the title. */
+  .vk-page-header:has(.vk-page-actions > :only-child) { flex-wrap: nowrap; align-items: flex-start; }
+  .vk-page-actions:has(> :only-child) { flex-shrink: 0; }
   .vk-state { min-height: 200px; padding: 1.75rem 1rem; }
 }
 
 @media (max-width: 480px) {
-  .vk-page-actions { width: 100%; }
+  .vk-page-actions:not(:has(> :only-child)) { width: 100%; }
 }
 
 /* ---------- Phone back link (PhoneBackLink) ---------- */
@@ -284,7 +287,7 @@
   50% { opacity: 0.55; }
 }
 
-/* Phones: compact 2-up placeholders (the shop grid's own 3-up rule is in ShopView.css). */
+/* Phones: compact 2-up placeholders. */
 @media (max-width: 640px) {
   .vk-skeleton-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -317,30 +320,6 @@
   font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
-}
-
-.vk-chip-demo {
-  border-color: var(--flow-magic-border);
-  background: var(--flow-magic-soft);
-  color: var(--flow-magic);
-}
-
-.vk-chip-success {
-  border-color: var(--flow-success-border);
-  background: var(--flow-success-soft);
-  color: var(--flow-success-strong);
-}
-
-.vk-chip-warning {
-  border-color: var(--flow-warning-border);
-  background: var(--flow-warning-soft);
-  color: var(--flow-warning);
-}
-
-.vk-chip-danger {
-  border-color: var(--flow-danger-border);
-  background: var(--flow-danger-soft);
-  color: var(--flow-danger);
 }
 
 /* Screen-reader-only text. */

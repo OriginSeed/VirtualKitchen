@@ -1,0 +1,286 @@
+/* The Pantry: two tabs over one list of rows, and the sheets that add to it. */
+
+.pantry-page {
+  max-width: 820px;
+}
+
+/* ---------- Tabs ---------- */
+
+.pantry-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--flow-border);
+}
+
+.pantry-tab {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-bottom: 2px solid transparent;
+  color: var(--flow-text-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pantry-tab:hover { color: var(--flow-text); }
+
+.pantry-tab.active {
+  border-bottom-color: var(--flow-accent);
+  color: var(--flow-accent);
+}
+
+.pantry-tab:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: -2px;
+}
+
+.pantry-tab-count {
+  color: var(--flow-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.pantry-search { margin-bottom: 14px; }
+
+/* ---------- Rows ---------- */
+
+.pantry-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+  list-style: none;
+}
+
+.pantry-row {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.pantry-row + .pantry-row { border-top: 1px solid var(--flow-border); }
+
+.pantry-thumb {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--flow-surface-muted);
+  font-size: 1.2rem;
+}
+
+.pantry-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pantry-row-name {
+  min-width: 0;
+  flex: 1;
+  color: var(--flow-text);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.pantry-stepper,
+.pantry-amount-fields {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.pantry-step {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--flow-border);
+  border-radius: 10px;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pantry-step:hover:not(:disabled) { background: var(--flow-surface-muted); }
+.pantry-step:disabled { cursor: default; opacity: 0.45; }
+
+.pantry-amount {
+  min-width: 76px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pantry-amount:hover { background: var(--flow-surface-muted); }
+
+.pantry-step:focus-visible,
+.pantry-amount:focus-visible,
+.pantry-result:focus-visible,
+.pantry-link:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 1px;
+}
+
+/* ---------- Adding and changing ---------- */
+
+.pantry-add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px;
+}
+
+.pantry-change {
+  display: flex;
+  justify-content: center;
+  padding: 16px 4px;
+}
+
+.pantry-picked,
+.pantry-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pantry-picked li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--flow-border);
+}
+
+.pantry-picked strong {
+  min-width: 100px;
+  flex: 1;
+  font-size: 0.9rem;
+}
+
+.pantry-unpick { border-color: transparent; }
+
+/* The shared input fills its row; these sit side by side. */
+.pantry-amount-fields .pantry-amount-input {
+  width: 72px;
+  height: 40px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.pantry-amount-fields .pantry-unit-select {
+  width: 70px;
+  height: 40px;
+  padding: 0 6px;
+}
+
+.pantry-unit-fixed {
+  padding: 0 8px;
+  color: var(--flow-text-muted);
+  font-size: 0.85rem;
+}
+
+.pantry-results {
+  height: min(42vh, 340px);
+  overflow-y: auto;
+}
+
+.pantry-result {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pantry-result:hover { background: var(--flow-surface-muted); }
+
+.pantry-result-name {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.pantry-result-name small { color: var(--flow-text-muted); }
+
+.pantry-result-add {
+  color: var(--flow-accent);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.pantry-missing {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 0.82rem;
+}
+
+.pantry-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--flow-accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pantry-add-submit { width: 100%; }
+
+.pantry-add-error {
+  margin: 0 0 8px;
+  color: var(--flow-danger);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  /* Narrower controls, so a row stays one line with room for the name. */
+  .pantry-row { gap: 6px; padding: 8px; }
+  .pantry-row .pantry-thumb { width: 36px; height: 36px; }
+  .pantry-row .pantry-stepper { gap: 0; }
+  .pantry-row .pantry-step { width: 36px; }
+  .pantry-tab { flex: 1; justify-content: center; }
+  .pantry-amount { min-width: 54px; padding: 0 2px; }
+  .pantry-results { height: 38vh; }
+}
+
+/* Very narrow phones: the name gets its own line. */
+@media (max-width: 340px) {
+  .pantry-row { flex-wrap: wrap; }
+  .pantry-row-name { flex-basis: calc(100% - 100px); }
+}

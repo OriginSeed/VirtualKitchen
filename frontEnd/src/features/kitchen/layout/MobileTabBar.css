@@ -5,7 +5,7 @@
 }
 
 @media (max-width: 640px) {
-  /* Fixed things near the bottom (toasts, the shop's floating cart, the consent banner) read this to sit above
+  /* Fixed things near the bottom (toasts, the consent banner) read this to sit above
      the tab bar. Set only while the bar is on the page, so full-screen flows keep the whole height. */
   :root:has(.mobile-tab-bar) {
     --vk-bottom-nav-height: calc(60px + env(safe-area-inset-bottom, 0px));

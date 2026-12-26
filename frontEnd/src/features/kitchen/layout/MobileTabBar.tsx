@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { User } from '../../../types/User'
-import { useFeedback } from '../../../shared/feedback/feedbackContext'
-import { useTheme } from '../../../shared/theme/themeContext'
 import BottomSheet from '../../../shared/components/BottomSheet'
+import AccountItemButton from './AccountItemButton'
 import { MOBILE_TABS, mobileTabOf } from './kitchenSections'
+import { useAccountItems } from './useAccountItems'
 import './MobileTabBar.css'
 
 interface MobileTabBarProps {
@@ -12,56 +12,9 @@ interface MobileTabBarProps {
   onLogout: () => void
 }
 
-type SheetItem = {
-  key: string; icon: string; label: string; hint: string; onSelect: () => void; danger?: boolean; highlight?: boolean
-}
-
-/** "Me": the account menu as a bottom sheet — settings, credits, theme, feedback, admin and log out. */
+/** "Me": the account menu as a bottom sheet. */
 function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => void; onLogout: () => void }) {
-  const navigate = useNavigate()
-  const { openFeedback } = useFeedback()
-  const { theme, toggleTheme } = useTheme()
-
-  const go = (to: string) => {
-    onClose()
-    navigate(to)
-  }
-
-  const items: SheetItem[] = [
-    { key: 'credits', icon: '⚡', label: 'Buy AI credits', hint: 'See your balance and top up', highlight: true, onSelect: () => go('/kitchen/credits') },
-    { key: 'settings', icon: '⚙️', label: 'Account settings', hint: 'AI quality, narration voice, diet and privacy', onSelect: () => go('/kitchen/settings') },
-    {
-      key: 'theme',
-      icon: theme === 'dark' ? '☀️' : '🌙',
-      label: theme === 'dark' ? 'Light mode' : 'Dark mode',
-      hint: 'Switch the app theme',
-      onSelect: toggleTheme,
-    },
-    {
-      key: 'feedback',
-      icon: '💬',
-      label: 'Send feedback',
-      hint: 'Report a bug or suggest an idea',
-      onSelect: () => {
-        onClose()
-        openFeedback({ source: 'mobile_account_sheet' })
-      },
-    },
-    ...(user.userType === 'ADMIN'
-      ? [{ key: 'admin', icon: '🛠️', label: 'Admin', hint: 'Best on a computer', onSelect: () => go('/kitchen/admin') }]
-      : []),
-    {
-      key: 'logout',
-      icon: '🚪',
-      label: 'Log out',
-      hint: 'Sign out of Virtual Kitchen',
-      danger: true,
-      onSelect: () => {
-        onClose()
-        onLogout()
-      },
-    },
-  ]
+  const items = useAccountItems({ user, feedbackSource: 'mobile_account_sheet', onClose, onLogout })
 
   return (
     <BottomSheet
@@ -74,30 +27,16 @@ function AccountSheet({ user, onClose, onLogout }: { user: User; onClose: () => 
         </div>
       )}
     >
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          className={`profile-menu-item mobile-sheet-item${item.danger ? ' profile-menu-logout' : ''}${item.highlight ? ' profile-menu-buy' : ''}`}
-          onClick={item.onSelect}
-        >
-          <span className="profile-menu-item-icon" aria-hidden="true">{item.icon}</span>
-          <span>
-            <strong>{item.label}</strong>
-            <small>{item.hint}</small>
-          </span>
-          {item.highlight && <span className="profile-menu-buy-cta" aria-hidden="true">Buy</span>}
-        </button>
-      ))}
+      {items.map((item) => <AccountItemButton key={item.key} item={item} className="mobile-sheet-item" />)}
     </BottomSheet>
   )
 }
 
-/** Phone navigation (≤640px, CSS-gated): Home · Recipes · Create · Kitchen · Me. */
+/** Phone navigation (≤640px, CSS-gated): Home · Recipes · Create · Pantry · Me. */
 export default function MobileTabBar({ user, onLogout }: MobileTabBarProps) {
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
   const [accountOpen, setAccountOpen] = useState(false)
-  const active = accountOpen ? 'me' : mobileTabOf(pathname, search)
+  const active = accountOpen ? 'me' : mobileTabOf(pathname)
 
   return (
     <>

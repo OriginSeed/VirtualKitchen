@@ -6,7 +6,6 @@
   color-scheme: light;
   max-width: 1400px;
   margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
   color: var(--flow-text);
   font-family: var(--flow-font);
 }
@@ -23,8 +22,6 @@
   color-scheme: dark;
 }
 
-.aia-header h1 { margin: 0; font-size: 1.5rem; }
-.aia-header p { margin: 0.25rem 0 0; }
 .aia-muted { color: var(--flow-text-muted); }
 .aia-small { font-size: 0.8rem; }
 .aia-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }
@@ -47,7 +44,7 @@
 }
 .aia-button:hover:not(:disabled) { border-color: var(--flow-accent); }
 .aia-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.aia-button--primary { background: var(--flow-accent); border-color: var(--flow-accent); color: #fff; }
+.aia-button--primary { background: var(--flow-accent); border-color: var(--flow-accent); color: var(--flow-on-accent); }
 .aia-button--primary:hover:not(:disabled) { background: var(--flow-accent-strong); }
 .aia-link {
   background: none; border: none; padding: 0 0.25rem; color: var(--flow-accent-strong); cursor: pointer; font: inherit; font-size: 0.875rem;
@@ -284,7 +281,8 @@
 .aia-attempt-errors ul { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; }
 
 @media (max-width: 640px) {
-  .aia-root { padding: 1rem 1rem 2rem; }
+  .aia-segmented { display: flex; flex-wrap: nowrap; }
+  .aia-segmented button { flex: 1 1 auto; padding-inline: 0.3rem; font-size: 0.8rem; white-space: nowrap; }
   .aia-stat-value { font-size: 1.1rem; }
   .aia-bar-row { grid-template-columns: minmax(70px, 38%) 1fr auto; }
   .aia-bar-value { min-width: 3.5rem; }
@@ -292,10 +290,8 @@
   .aia-modal { padding: 1rem; }
 }
 
-/* Tablets and phones: the kitchen page already has side padding, so the admin pages don't add their own, and
-   the small text controls get finger-sized targets. */
+/* Tablets and phones: the small text controls get finger-sized targets. */
 @media (max-width: 768px) {
-  .aia-root { padding-inline: 0; }
   .aia-link { min-height: 36px; padding: 0.4rem 0.5rem; }
   .aia-chip { min-height: 36px; padding: 0.35rem 0.8rem; }
   .aia-segmented button { min-height: 36px; }
