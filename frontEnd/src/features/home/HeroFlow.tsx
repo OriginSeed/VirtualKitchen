@@ -2,14 +2,13 @@ import type { CSSProperties } from 'react'
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
-/** Static mock of the Recipe Tool editor: nodes pop in and edges draw on load (CSS-driven). */
+/** A drawing of a recipe's steps: nodes pop in and edges draw on load (CSS-driven). */
 export default function HeroFlow() {
   return (
-    <div className="home-canvas" role="img" aria-label="Example recipe steps in the step editor">
+    <div className="home-canvas" role="img" aria-label="Example of a recipe's steps">
       <div className="home-canvas-bar">
         <span className="home-canvas-dots" aria-hidden="true"><i /><i /><i /></span>
         <b>Spicy egg fried rice</b>
-        <span className="home-chip">Editor</span>
         <span className="home-chip is-magic">✦ AI drafted</span>
       </div>
 
@@ -33,7 +32,7 @@ export default function HeroFlow() {
       <div className="home-canvas-player" style={order(7)}>
         <span className="home-play" aria-hidden="true">▶</span>
         <div>
-          <b>Narrated walkthrough</b>
+          <b>Cook along</b>
           <small>Step 2 of 6 · “Heat the oil over a medium flame…”</small>
         </div>
         <span className="home-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>

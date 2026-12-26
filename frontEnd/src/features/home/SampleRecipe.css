@@ -1,0 +1,108 @@
+/* The landing page's sample recipe: ingredients beside one step at a time. */
+
+.sample-recipe {
+  display: grid;
+  max-width: 920px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-xl);
+  background: var(--flow-surface);
+  box-shadow: var(--flow-shadow-panel);
+}
+
+.sample-recipe-ingredients { padding: 28px; }
+
+.sample-recipe h3 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.sample-recipe-servings {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sample-recipe-servings span { min-width: 84px; text-align: center; }
+
+.sample-recipe-servings button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--flow-border);
+  border-radius: 50%;
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.sample-recipe-servings button:disabled { cursor: default; opacity: 0.4; }
+
+.sample-recipe ul {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sample-recipe li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--flow-border);
+  font-size: 14px;
+}
+
+.sample-recipe-step {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px;
+  background: var(--flow-surface-muted);
+}
+
+.sample-recipe-count {
+  color: var(--flow-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sample-recipe-picture {
+  display: grid;
+  height: 140px;
+  margin: 12px 0 16px;
+  place-items: center;
+  border-radius: var(--flow-radius-lg);
+  background: linear-gradient(135deg, var(--flow-accent-soft), var(--flow-surface));
+  font-size: 60px;
+}
+
+.sample-recipe h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.sample-recipe-step p {
+  min-height: 3.2em;
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.sample-recipe-controls { display: flex; gap: 10px; }
+.sample-recipe-controls .home-btn { flex: 1; justify-content: center; }
+.sample-recipe-controls .home-btn:disabled { cursor: default; opacity: 0.45; }
+
+@media (max-width: 760px) {
+  .sample-recipe { grid-template-columns: minmax(0, 1fr); }
+  .sample-recipe-ingredients, .sample-recipe-step { padding: 18px; }
+  .sample-recipe-picture { height: 110px; font-size: 48px; }
+}

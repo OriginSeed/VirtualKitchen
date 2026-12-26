@@ -26,15 +26,6 @@
   scroll-margin-top: 76px;
 }
 
-.home-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 /* =========================================================
    Nav (mirrors KitchenNavbar)
    ========================================================= */
@@ -163,7 +154,7 @@
 
 .home-btn-primary {
   background: var(--home-gradient);
-  color: #fff;
+  color: var(--flow-on-accent);
   box-shadow: 0 4px 12px rgba(var(--flow-accent-rgb), 0.22);
 }
 
@@ -232,8 +223,7 @@
   text-align: center;
 }
 
-.home-heading h2,
-.home-split-copy h2 {
+.home-heading h2 {
   margin: 14px 0 0;
   color: var(--flow-text);
   font-size: clamp(30px, 3.6vw, 44px);
@@ -242,8 +232,7 @@
   letter-spacing: -0.03em;
 }
 
-.home-heading p,
-.home-split-copy > p {
+.home-heading p {
   margin: 16px 0 0;
   color: var(--flow-text-muted);
   font-size: 17px;
@@ -296,6 +285,9 @@
 
 .home-hero-copy h1 em {
   display: block;
+  /* The gradient is only painted inside the box, and the line is lower than a "y" or "p". */
+  margin-bottom: -0.16em;
+  padding-bottom: 0.16em;
   background: var(--home-gradient);
   background-clip: text;
   color: transparent;
@@ -540,7 +532,7 @@
   padding-left: 2px;
   border-radius: 50%;
   background: var(--home-gradient);
-  color: #fff;
+  color: var(--flow-on-accent);
   font-size: 12px;
 }
 
@@ -580,17 +572,11 @@
 
 /* ---------- Feature grid ---------- */
 
-/* Eight cards: four per row on wide screens, two per row below that (see the media queries). */
+/* Three cards in a row; one per row on narrow screens (see the media queries). */
 .home-feature-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
-}
-
-@media (max-width: 1180px) {
-  .home-feature-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .home-card {
@@ -632,357 +618,6 @@
   font-size: 14px;
   line-height: 1.6;
 }
-
-/* ---------- How it works ---------- */
-
-.home-steps {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Progress line joining the step numbers. */
-.home-steps::before {
-  position: absolute;
-  top: 22px;
-  right: 12.5%;
-  left: 12.5%;
-  height: 2px;
-  background: var(--home-gradient);
-  content: '';
-  transform-origin: left;
-}
-
-.home-step {
-  text-align: center;
-}
-
-.home-step-number {
-  position: relative;
-  display: grid;
-  width: 46px;
-  height: 46px;
-  margin: 0 auto;
-  place-items: center;
-  border: 2px solid var(--flow-accent-soft-border);
-  border-radius: 50%;
-  background: var(--flow-surface);
-  color: var(--flow-accent-strong);
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.home-step h3 {
-  margin: 18px 0 8px;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-.home-step p {
-  max-width: 240px;
-  margin: 0 auto;
-  color: var(--flow-text-muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-/* ---------- Split layouts (AI, ordering) ---------- */
-
-.home-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 56px;
-}
-
-.home-split.is-reversed > :first-child {
-  order: 2;
-}
-
-.home-ai {
-  border-top: 1px solid var(--flow-accent-soft-border);
-  border-bottom: 1px solid var(--flow-accent-soft-border);
-  background:
-    radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--flow-accent) 14%, transparent), transparent 40%),
-    radial-gradient(circle at 90% 85%, color-mix(in srgb, var(--flow-accent-secondary) 14%, transparent), transparent 40%),
-    var(--flow-bg);
-}
-
-.home-checklist {
-  display: grid;
-  gap: 16px;
-  margin: 28px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.home-checklist li {
-  position: relative;
-  padding-left: 34px;
-  color: var(--flow-text-muted);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.home-checklist li::before {
-  position: absolute;
-  top: 1px;
-  left: 0;
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--flow-accent-soft);
-  color: var(--flow-accent-strong);
-  content: '✓';
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.home-checklist b {
-  display: block;
-  color: var(--flow-text);
-  font-size: 15px;
-}
-
-/* ---------- AI chat mock ---------- */
-
-.home-ai-panel {
-  padding: 22px;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-xl);
-  background: var(--flow-surface);
-  box-shadow: var(--flow-shadow-panel);
-}
-
-.home-ai-msg {
-  padding: 14px 16px;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-lg);
-  transition: opacity 0.45s ease, transform 0.45s ease;
-}
-
-.home-ai-msg + .home-ai-msg {
-  margin-top: 12px;
-}
-
-.home-ai-msg small {
-  color: var(--flow-text-subtle);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.home-ai-msg p {
-  min-height: 1.55em;
-  margin: 6px 0 0;
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-
-.home-ai-msg.is-user {
-  margin-left: 14%;
-  background: var(--flow-surface-muted);
-}
-
-.home-ai-msg.is-ai {
-  margin-right: 6%;
-  border-color: var(--flow-accent-soft-border);
-  background: var(--flow-accent-soft);
-}
-
-.home-ai-msg.is-ai small {
-  color: var(--flow-magic);
-}
-
-.home-ai-plan {
-  margin: 10px 0 0;
-  padding-left: 18px;
-  color: var(--flow-text-muted);
-  font-size: 13.5px;
-  line-height: 1.7;
-}
-
-.home-ai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.home-mini-btn {
-  padding: 6px 12px;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  background: var(--flow-surface);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.home-mini-btn.is-primary {
-  border-color: transparent;
-  background: var(--home-gradient);
-  color: #fff;
-}
-
-.home-ai-note {
-  display: block;
-  margin-top: 14px;
-  color: var(--flow-text-subtle);
-  font-size: 12px;
-  text-align: center;
-}
-
-.home-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 2px;
-  background: var(--flow-accent);
-  vertical-align: text-bottom;
-}
-
-/* ---------- Ordering ---------- */
-
-.home-roadmap {
-  margin: 24px 0 0;
-  padding: 12px 16px;
-  border-left: 3px solid var(--flow-accent);
-  border-radius: var(--flow-radius-sm);
-  background: var(--flow-accent-soft);
-  color: var(--flow-text-muted);
-  font-size: 14px;
-}
-
-.home-order-card {
-  padding: 24px;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-xl);
-  background: var(--flow-surface);
-  box-shadow: var(--flow-shadow-panel);
-}
-
-.home-order-track {
-  position: relative;
-  display: flex;
-  margin: 0 0 22px;
-  padding: 0;
-  list-style: none;
-}
-
-.home-order-track::before,
-.home-order-track::after {
-  position: absolute;
-  top: 15px;
-  left: 10%;
-  height: 2px;
-  content: '';
-}
-
-.home-order-track::before {
-  right: 10%;
-  background: var(--flow-border);
-}
-
-/* Filled part of the track: stage 1 → stage 2 is a quarter of the line. */
-.home-order-track::after {
-  width: 20%;
-  background: var(--home-gradient);
-  transform-origin: left;
-}
-
-.home-order-track li {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: var(--flow-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.home-order-dot {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 2px solid var(--flow-border);
-  border-radius: 50%;
-  background: var(--flow-surface);
-  color: var(--flow-text-subtle);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.home-order-track li.is-done .home-order-dot {
-  border-color: var(--flow-success);
-  background: var(--flow-success);
-  color: #fff;
-}
-
-.home-order-track li.is-current {
-  color: var(--flow-text);
-}
-
-.home-order-track li.is-current .home-order-dot {
-  border-color: var(--flow-accent);
-  background: var(--flow-accent-soft);
-  color: var(--flow-accent-strong);
-}
-
-.home-order-items {
-  display: grid;
-  gap: 10px;
-}
-
-.home-order-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  background: var(--flow-surface-muted);
-}
-
-.home-order-item b,
-.home-order-item small {
-  display: block;
-}
-
-.home-order-item b {
-  font-size: 14px;
-}
-
-.home-order-item small {
-  margin-top: 2px;
-  color: var(--flow-text-muted);
-  font-size: 12px;
-}
-
-.home-pill {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.home-pill.is-success { border-color: var(--flow-success-border); background: var(--flow-success-soft); color: var(--flow-success); }
-.home-pill.is-info { border-color: var(--flow-info-border); background: var(--flow-info-soft); color: var(--flow-info); }
-.home-pill.is-warning { border-color: var(--flow-warning-border); background: var(--flow-warning-soft); color: var(--flow-warning); }
 
 /* ---------- FAQ ---------- */
 
@@ -1149,10 +784,6 @@
   .home-wave i:nth-child(4) { animation-delay: 0.45s; }
   .home-wave i:nth-child(5) { animation-delay: 0.6s; }
 
-  .home-caret {
-    animation: home-blink 1s steps(1) infinite;
-  }
-
   /* Primary-button shimmer on hover. */
   .home-btn-primary::after {
     position: absolute;
@@ -1188,54 +819,6 @@
     transform: translateY(-3px);
     transition-delay: 0s;
   }
-
-  /* Steps: the list stays put, its line draws and each step rises in turn. */
-  .home-page .home-steps[data-reveal] {
-    opacity: 1;
-    transform: none;
-  }
-
-  .home-steps::before {
-    transform: scaleX(0);
-    transition: transform 1.2s cubic-bezier(0.65, 0, 0.35, 1) 0.2s;
-  }
-
-  .home-steps.is-visible::before {
-    transform: scaleX(1);
-  }
-
-  .home-step {
-    opacity: 0;
-    transform: translateY(16px);
-    transition:
-      opacity 0.5s ease calc(var(--i, 0) * 0.25s + 0.2s),
-      transform 0.5s ease calc(var(--i, 0) * 0.25s + 0.2s);
-  }
-
-  .home-steps.is-visible .home-step {
-    opacity: 1;
-    transform: none;
-  }
-
-  /* Ordering: the track fills and the current stage pulses. */
-  .home-order-track::after {
-    transform: scaleX(0);
-    transition: transform 0.8s ease 0.5s;
-  }
-
-  .home-order-card.is-visible .home-order-track::after {
-    transform: scaleX(1);
-  }
-
-  .home-order-track li.is-current .home-order-dot {
-    animation: home-pulse 2.4s ease-in-out infinite;
-  }
-
-  /* AI reply waits for the prompt to finish typing. */
-  .home-ai-msg.is-ai:not(.is-shown) {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 @keyframes home-rise {
@@ -1261,10 +844,6 @@
 @keyframes home-wave {
   from { transform: scaleY(0.35); }
   to { transform: scaleY(1); }
-}
-
-@keyframes home-blink {
-  50% { opacity: 0; }
 }
 
 @keyframes home-drift {
@@ -1319,27 +898,32 @@
     display: inline-flex;
   }
 
-  .home-hero,
-  .home-split {
+  .home-hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 40px;
   }
+}
 
-  .home-split.is-reversed > :first-child {
-    order: 0;
-  }
-
+/* Tablets and phones: one feature per row, its icon beside the text. */
+@media (max-width: 860px) {
   .home-feature-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 
-  .home-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 36px;
+  .home-feature-grid .home-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 18px;
   }
 
-  .home-steps::before {
-    display: none;
+  .home-feature-grid .home-card-icon {
+    grid-row: span 2;
+  }
+
+  .home-feature-grid .home-card h3 {
+    margin: 0 0 4px;
   }
 }
 
@@ -1367,55 +951,6 @@
     padding-bottom: 40px;
   }
 
-  /* Features: two compact cards side by side (one on very narrow phones, below). */
-  .home-feature-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .home-card {
-    padding: 12px;
-    border-radius: 12px;
-  }
-
-  .home-feature-grid .home-card-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    font-size: 16px;
-  }
-
-  .home-feature-grid .home-card h3 {
-    margin: 10px 0 4px;
-    font-size: 14px;
-    line-height: 1.25;
-  }
-
-  .home-feature-grid .home-card p {
-    font-size: 12.5px;
-    line-height: 1.45;
-  }
-
-  /* The four steps as a 2 × 2 grid; the joining line only works on one row. */
-  .home-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 12px;
-  }
-
-  .home-steps::before {
-    display: none;
-  }
-
-  .home-order-track li {
-    font-size: 10px;
-  }
-
-  .home-ai-msg.is-user,
-  .home-ai-msg.is-ai {
-    margin-right: 0;
-    margin-left: 0;
-  }
-
   .home-cta-card {
     padding: 48px 20px;
   }
@@ -1433,13 +968,6 @@
 
   .home-card:hover {
     box-shadow: var(--flow-shadow-card);
-  }
-}
-
-/* Very narrow phones: one feature card per row so the descriptions stay readable. */
-@media (max-width: 339px) {
-  .home-feature-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
