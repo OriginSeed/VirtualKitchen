@@ -76,15 +76,13 @@ const CUSTOM_ID = 'custom'
 const instructionOf = (fields: Record<string, unknown>) =>
   (typeof fields.actionDescription === 'string' ? toPlainText(fields.actionDescription).trim() : '')
 
-/** "“Fry the onions”", or the step's position when it has no description yet. */
+/** "“Fry the onions”", or what kind of step it is while it has no description. Starts a sentence. */
 const describeNode = (process: Process, node: ProcessNode) => {
   const description = instructionOf(stepFieldsOf(node)) || asText((node.data ?? {}).title)
   if (description) return `“${description.length > 48 ? `${description.slice(0, 45)}…` : description}”`
-  const index = process.nodes.filter((candidate) => candidate.kind === node.kind).indexOf(node)
-  return node.kind === 'CONDITION' ? `check ${index + 1}` : `step ${index + 1}`
+  if (node.kind === 'CONDITION') return 'A check'
+  return process.type === 'MAIN' ? 'A cooking step' : 'A preparation step'
 }
-
-const processLabel = (process: Process) => (process.type === 'MAIN' ? 'the main process' : 'Preparation')
 
 /** Every component except the main one (the largest; the earliest on a tie). */
 const strayComponents = (process: Process): ProcessNode[][] => {
@@ -126,27 +124,27 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
     processRefsOf(stepFieldsOf(node)).forEach((reference) => usedAnywhere.add(reference.processId))))
 
   if (!main) {
-    add('MAIN_MISSING', 'BLOCKER', null, null, 'The recipe has no main process.')
+    add('MAIN_MISSING', 'BLOCKER', null, null, 'The recipe has no cooking steps yet.')
   } else {
     if (stepsOf(main).length === 0) {
-      add('MAIN_EMPTY', 'BLOCKER', main.id, null, 'The main process has no steps yet.')
+      add('MAIN_EMPTY', 'BLOCKER', main.id, null, 'The recipe has no cooking steps yet.')
     }
     const stray = strayComponents(main)
     stray.forEach((component) => {
       const first = component[0]
       add('MAIN_DISCONNECTED', 'BLOCKER', main.id, first.id,
-        `${describeNode(main, first)}${component.length > 1 ? ` (and ${component.length - 1} more)` : ''} is not connected to the rest of the main process. Connect it, or move it into Preparation.`)
+        `${describeNode(main, first)}${component.length > 1 ? ` (and ${component.length - 1} more)` : ''} is not connected to the other cooking steps. Connect it, or move it to Preparation.`)
     })
     const starts = startNodesOf(main)
     if (stray.length === 0 && starts.length > 1) {
       add('MAIN_MULTIPLE_STARTS', 'WARNING', main.id, starts[1].id,
-        `The main process starts in ${starts.length} places. Work done independently before cooking belongs in Preparation.`)
+        `The cooking starts in ${starts.length} places. What you make ready before cooking belongs in Preparation.`)
     }
   }
 
   preparations.slice(1).forEach((extra) => {
     add('PREP_MULTIPLE_PROCESSES', 'WARNING', extra.id, null,
-      `“${extra.name.trim() || 'Untitled'}” is a separate preparation process; a recipe has one Preparation with several flows.`)
+      `“${extra.name.trim() || 'Untitled'}” is a second Preparation. A recipe has one, and everything you make ready first goes there.`)
   })
 
   preparations.forEach((preparation) => {
@@ -160,16 +158,18 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
       const anchor = flow.output ?? flow.nodes[0]
       if (!flow.outputName) {
         add('PREP_OUTPUT_MISSING', 'BLOCKER', preparation.id, anchor.id,
-          `A preparation flow has no named output: give ${flow.output ? describeNode(preparation, flow.output) : 'its last step'} an Expected Output (e.g. “Chopped Onions”).`)
+          flow.output
+            ? `${describeNode(preparation, flow.output)} needs a name for what it makes, like “Chopped onions” (its Expected Output).`
+            : 'A preparation has a check but no step.')
       }
       if (flow.endSteps.length > 1) {
         add('PREP_MULTIPLE_ENDS', 'WARNING', preparation.id, flow.endSteps[1].id,
-          `A preparation flow ends in ${flow.endSteps.length} steps; it should end in the one step that makes its output.`)
+          `A preparation ends in ${flow.endSteps.length} steps. It should end in one, the step that finishes it.`)
       }
       const used = wholeUsedByMain.has(preparation.id)
         || flow.nodes.some((node) => stepsUsedByMain.has(`${preparation.id}:${node.id}`))
       if (main && flow.outputName && !used) {
-        add('PREP_OUTPUT_UNUSED', 'WARNING', preparation.id, anchor.id, `No main step uses “${flow.outputName}” yet.`)
+        add('PREP_OUTPUT_UNUSED', 'WARNING', preparation.id, anchor.id, `“${flow.outputName}” is prepared, but no cooking step uses it yet.`)
       }
     })
   })
@@ -181,43 +181,43 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
     process.nodes.forEach((node) => {
       if (node.kind !== 'STEP') return
       const fields = stepFieldsOf(node)
-      const label = `${describeNode(process, node)} in ${processLabel(process)}`
+      const label = describeNode(process, node)
 
       const action = asText(fields.action)
       if (!action) {
-        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} has no action.`)
+        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} has no action yet.`)
       } else if (action === CUSTOM_ID && !asText(fields.customActionName)) {
-        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} uses a custom action without a name.`)
+        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} has its own action, but the action has no name.`)
       } else if (action !== CUSTOM_ID && options.isKnownAction && !options.isKnownAction(action)) {
         add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} has an unknown action “${action}”.`)
       } else if (process.type === 'MAIN' && !instructionOf(fields)) {
-        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} has no instruction (Action Description).`)
+        add('STEP_INCOMPLETE', 'BLOCKER', process.id, node.id, `${label} doesn’t say what to do yet: add its Action Description.`)
       }
 
       processRefsOf(fields).forEach((reference) => {
         const target = byId.get(reference.processId)
         // A process can't use itself whole; a Preparation step using another of its steps is only a warning (below).
         if (!target || target.type !== 'SUBPROCESS' || (target.id === process.id && !reference.stepId)) {
-          add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses a prepared component that no longer exists.`)
+          add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses something prepared that no longer exists.`)
           return
         }
         if (reference.stepId) {
           const source = target.nodes.find((candidate) => candidate.id === reference.stepId)
           if (!source || source.kind !== 'STEP' || !expectedOutputOf(source)) {
-            add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses a prepared component whose preparation step is gone or has no Expected Output.`)
+            add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses something prepared, but the step that made it is gone or has no Expected Output.`)
             return
           }
         }
         if (process.type === 'SUBPROCESS') {
           add('PREP_REFERENCES_PROCESS', 'WARNING', process.id, node.id,
-            `${label} uses a prepared component. Preparation flows are independent: only main steps use their outputs.`)
+            `${label} uses something else you prepare. Only cooking steps can do that.`)
         }
       })
 
       stepRefsOf(fields).forEach((stepId) => {
         const source = nodesById.get(stepId)
         if (!source || source.kind !== 'STEP' || source.id === node.id || !expectedOutputOf(source)) {
-          add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses the output of a step that no longer provides one.`)
+          add('REF_DANGLING', 'BLOCKER', process.id, node.id, `${label} uses the result of a step that is gone or has no Expected Output.`)
         }
       })
 
@@ -230,7 +230,7 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
         : []
       if (unbacked.length > 0) {
         add('ANNOTATION_DANGLING', 'WARNING', process.id, node.id,
-          `${label} mentions ${unbacked.map((annotation) => `“${annotation.label}”`).join(', ')}, which the step no longer uses.`)
+          `${label} mentions ${unbacked.map((annotation) => `“${annotation.label}”`).join(', ')}, which is no longer among what it uses.`)
       }
 
       ingredientsOf(fields).forEach((ingredient) => {
@@ -240,7 +240,7 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
           if (!customIngredients.has(key)) {
             customIngredients.add(key)
             add('CUSTOM_INGREDIENT', 'WARNING', process.id, node.id,
-              `“${ingredientName || 'Unnamed ingredient'}” isn't in the ingredient catalog; it will need matching to a shop item when ordering.`)
+              `“${ingredientName || 'Unnamed ingredient'}” isn’t in the ingredient list, so it is left out of the nutrition.`)
           }
         }
         if (asText(ingredient.unit) === CUSTOM_ID) {
@@ -249,7 +249,7 @@ export const evaluateRecipeReadiness = (processes: readonly Process[], options: 
           if (!customUnits.has(key)) {
             customUnits.add(key)
             add('CUSTOM_UNIT', 'WARNING', process.id, node.id,
-              `The unit “${unitName || 'custom'}” can't be converted for ordering; give an amount in a standard unit when you order.`)
+              `The unit “${unitName || 'custom'}” can’t be converted, so what is measured with it is left out of the nutrition.`)
           }
         }
       })
