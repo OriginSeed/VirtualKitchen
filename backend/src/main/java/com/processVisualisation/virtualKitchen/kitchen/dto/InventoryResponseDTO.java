@@ -24,6 +24,8 @@ public class InventoryResponseDTO {
     private String itemName;
     /** The catalog ingredient/equipment image, or null until one is generated. */
     private String imageUrl;
+    /** The catalog item's emoji, shown while it has no image. */
+    private String icon;
     private double quantity;
     private UnitType unit;
     /** Held for recipe orders awaiting payment or being prepared. */

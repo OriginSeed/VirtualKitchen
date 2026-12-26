@@ -107,6 +107,7 @@ class InventoryServiceTest {
         com.processVisualisation.virtualKitchen.store.model.Ingredient flourItem = new com.processVisualisation.virtualKitchen.store.model.Ingredient();
         flourItem.setId(101L);
         flourItem.setName("Flour");
+        flourItem.setIcon("F");
         when(ingredients.findAllById(any())).thenReturn(java.util.List.of(flourItem));
 
         java.util.List<com.processVisualisation.virtualKitchen.kitchen.dto.InventoryResponseDTO> pantry = service.getByKitchen(70L);
@@ -114,6 +115,7 @@ class InventoryServiceTest {
         verify(ingredients).findAllById(java.util.Set.of(101L, 102L));
         verify(ingredients, never()).findById(any());
         assertEquals("Flour", pantry.get(0).getItemName());
+        assertEquals("F", pantry.get(0).getIcon());
         assertEquals(null, pantry.get(1).getItemName());
     }
 
