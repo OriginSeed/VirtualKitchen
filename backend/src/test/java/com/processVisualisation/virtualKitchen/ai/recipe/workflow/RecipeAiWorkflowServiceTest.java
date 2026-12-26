@@ -11,6 +11,9 @@ import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.Recipe
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationStage;
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.StepNarrationService;
 import com.processVisualisation.virtualKitchen.ai.recipe.narration.dto.StepNarrationResponseDTO;
+import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.RecipeStoryboardJobService;
+import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.RecipeStoryboardRepository;
+import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.dto.RecipeStoryboardResponseDTO;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.RecipeProcessVisualizationJobService;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.RecipeProcessVisualizationService;
 import com.processVisualisation.virtualKitchen.ai.recipe.visualization.VisualizationJobRepository;
@@ -573,6 +576,50 @@ class RecipeAiWorkflowServiceTest {
         assertEquals(2, kept.getExistingNarrations());
         assertEquals(1, pricedCounts.get(0).maxNarrationSteps(), "only the failed step is narrated");
         assertEquals(3, pricedCounts.get(1).maxNarrationSteps(), "every step is narrated again");
+    }
+
+    @Test
+    void estimate_countsTheStoryboard_whenItIsOutdatedAlthoughEveryStepHasAnImage() {
+        RecipeStoryboardJobService storyboards = mock(RecipeStoryboardJobService.class);
+        service.setStoryboard(storyboards, mock(RecipeStoryboardRepository.class), null);
+        Process main = readyMain();
+        main.getNodes().forEach(node -> node.setData(new HashMap<>(Map.of("imageUrl", "https://store/" + node.getId() + ".png"))));
+        when(processRepository.findById(MAIN)).thenReturn(Optional.of(main));
+        RecipeAiTaskSelectionDTO visuals = new RecipeAiTaskSelectionDTO(List.of(VISUALS), false);
+
+        when(storyboards.findLatest(USER, RECIPE)).thenReturn(Optional.of(storyboard(false)));
+        service.estimate(USER, RECIPE, visuals);
+        when(storyboards.findLatest(USER, RECIPE)).thenReturn(Optional.of(storyboard(true)));
+        service.estimate(USER, RECIPE, visuals);
+
+        assertEquals(0, pricedCounts.get(0).maxVisualSteps(), "the pictures still match the steps");
+        assertEquals(1, pricedCounts.get(1).maxVisualSteps(), "the recipe changed, so the picture is drawn again");
+    }
+
+    private static RecipeStoryboardResponseDTO storyboard(boolean outdated) {
+        return RecipeStoryboardResponseDTO.builder().outdated(outdated).build();
+    }
+
+    @Test
+    void estimateNewRecipe_pricesEveryTask_withoutARecipe() {
+        RecipeAiWorkflowEstimator.StepCounts assumed = new RecipeAiWorkflowEstimator.StepCounts(4, 8, 4, 8, false, true);
+        when(estimator.assumedStepCounts()).thenReturn(assumed);
+
+        service.estimateNewRecipe(USER);
+
+        verify(estimator).estimate(USER, List.of(PROCESS, VISUALS, NARRATION), assumed);
+        verifyNoInteractions(recipeRepository, processRepository, workflowRepository);
+    }
+
+    @Test
+    void findOpenRecipeIds_listsTheUsersOpenRuns_newestFirst() {
+        RecipeAiWorkflow newest = new RecipeAiWorkflow();
+        newest.setRecipeId(12L);
+        RecipeAiWorkflow older = new RecipeAiWorkflow();
+        older.setRecipeId(4L);
+        when(workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(USER)).thenReturn(List.of(newest, older));
+
+        assertEquals(List.of(12L, 4L), service.findOpenRecipeIds(USER));
     }
 
     @Test

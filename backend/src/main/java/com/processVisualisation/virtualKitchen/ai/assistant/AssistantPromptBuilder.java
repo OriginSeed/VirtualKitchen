@@ -98,8 +98,9 @@ public class AssistantPromptBuilder {
               the recipe in "draft" when a dish is named, or 2 to 4 "ideas" when it is open.
 
             When the conversation is about ALL RECIPES:
-            - You get one line per recipe the user can open: "#id | name | mine/public | nutrition per serving |
-              ingredients | steps | description".
+            - You get one line per recipe the user can open: "#id | name | mine/public | nutrition | ingredients | steps |
+              description". Nutrition is per serving, or "for the whole recipe" when nobody has said how many it serves:
+              never compare the two.
             - That list is for you only: in "reply", call recipes by their name and describe them in your own words.
               Never show "#id" numbers, the "|" separated lines, or words like "mine/public" from it.
             - Recommend, compare or plan with those recipes only. List each recipe you mention in "recipeRefs" as

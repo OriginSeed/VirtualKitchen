@@ -137,7 +137,7 @@ class AssistantServiceTest {
     @Test
     void globalReply_dropsInventedRecipes_andSuggestions() {
         when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("#1 | Dal tadka | mine",
-                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, List.of(), 3)), 1));
+                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, false, List.of(), 3)), 1));
         scripted.add("""
                 {"reply":"Try these.","suggestions":[{"title":"x","kind":"ADD","rationale":"","impact":""}],
                  "recipeRefs":[{"recipeId":1,"reason":"High protein"},{"recipeId":99,"reason":"made up"},{"recipeId":1,"reason":"dup"}],
@@ -231,7 +231,7 @@ class AssistantServiceTest {
     @Test
     void creatorIdeas_keepOnlyListedRecipesAsExisting_andSendPreferences() {
         when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("#1 | Dal tadka | mine",
-                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, List.of(), 3)), 1));
+                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, false, List.of(), 3)), 1));
         scripted.add("""
                 {"reply":"Three cosy ideas.","offTopic":false,"draft":[],"followUps":["Make the first one"],
                  "ideas":[{"title":"Dal tadka","summary":"Lentils.","whyItFits":"Warm.","source":"EXISTING","recipeId":1},

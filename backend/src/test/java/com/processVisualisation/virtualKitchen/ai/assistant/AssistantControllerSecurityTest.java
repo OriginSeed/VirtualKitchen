@@ -5,6 +5,8 @@ import com.processVisualisation.virtualKitchen.ai.assistant.model.AssistantThrea
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileController;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.HealthProfileService;
 import com.processVisualisation.virtualKitchen.ai.assistant.profile.UserHealthProfile;
+import com.processVisualisation.virtualKitchen.ai.assistant.search.RecipeSearchController;
+import com.processVisualisation.virtualKitchen.ai.assistant.search.RecipeSearchService;
 import com.processVisualisation.virtualKitchen.ai.platform.preference.RunModelChoices;
 import com.processVisualisation.virtualKitchen.auth.security.JwtService;
 import com.processVisualisation.virtualKitchen.auth.security.SecurityConfig;
@@ -33,8 +35,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The assistant and health-profile endpoints need a signed-in user, and a recipe thread needs read access. */
-@WebMvcTest({AssistantController.class, HealthProfileController.class})
+/** The assistant, AI search and health-profile endpoints need a signed-in user, and a recipe thread needs read access. */
+@WebMvcTest({AssistantController.class, HealthProfileController.class, RecipeSearchController.class})
 @Import(SecurityConfig.class)
 class AssistantControllerSecurityTest {
 
@@ -49,6 +51,8 @@ class AssistantControllerSecurityTest {
     private RunModelChoices runModelChoices;
     @MockitoBean
     private HealthProfileService healthProfileService;
+    @MockitoBean
+    private RecipeSearchService recipeSearchService;
 
     @Test
     void signedOut_isRefused() throws Exception {
@@ -99,6 +103,23 @@ class AssistantControllerSecurityTest {
         mockMvc.perform(get("/api/v1/assistant/threads").param("scope", "CREATE").with(user(7L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.scope").value("CREATE"));
+    }
+
+    @Test
+    void recipeSearch_isForTheCaller_andNeedsAQuestion() throws Exception {
+        String search = "/api/v1/assistant/recipe-search";
+        mockMvc.perform(post(search).contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"soup\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(search).with(user(7L)).contentType(MediaType.APPLICATION_JSON).content("{\"question\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(recipeSearchService);
+
+        when(recipeSearchService.search(7L, "soup", "r1")).thenReturn(new RecipeSearchService.Result("One soup.",
+                List.of(new RecipeSearchService.Match(3L, "Tomato soup", true, "Warm and quick"))));
+        mockMvc.perform(post(search).with(user(7L)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"soup\",\"requestId\":\"r1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.matches[0].recipeId").value(3));
     }
 
     @Test

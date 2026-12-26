@@ -57,10 +57,11 @@ public class RecipeCatalogDigestService {
     }
 
     /**
+     * @param wholeRecipe the nutrition is for the whole recipe, because its servings aren't known
      * @param ingredients main ingredient names, most used first
      */
     public record Candidate(Long id, String name, boolean mine, String description, NutritionInfo nutrition,
-                            List<String> ingredients, int steps) {
+                            boolean wholeRecipe, List<String> ingredients, int steps) {
     }
 
     /**
@@ -91,7 +92,7 @@ public class RecipeCatalogDigestService {
         for (RecipeTemplate recipe : chosen) {
             List<Process> processes = processesByRecipe.getOrDefault(recipe.getId(), List.of());
             Candidate candidate = new Candidate(recipe.getId(), recipe.getName(), recipe.isOwnedBy(userId),
-                    recipe.getDescription(), EffectiveNutrition.of(recipe),
+                    recipe.getDescription(), EffectiveNutrition.of(recipe), EffectiveNutrition.isWholeRecipe(recipe),
                     ingredientNames(processes, ingredientNames), stepCount(processes));
             candidates.put(candidate.id(), candidate);
             text.append(line(candidate)).append('\n');
@@ -103,7 +104,8 @@ public class RecipeCatalogDigestService {
         StringBuilder line = new StringBuilder("#").append(c.id()).append(" | ").append(c.name())
                 .append(" | ").append(c.mine() ? "mine" : "public");
         String nutrition = NutritionText.of(c.nutrition());
-        line.append(" | ").append(nutrition == null ? "nutrition unknown" : nutrition + " per serving");
+        line.append(" | ").append(nutrition == null ? "nutrition unknown"
+                : nutrition + (c.wholeRecipe() ? " for the whole recipe" : " per serving"));
         if (!c.ingredients().isEmpty()) line.append(" | ingredients: ").append(String.join(", ", c.ingredients()));
         line.append(" | ").append(c.steps()).append(c.steps() == 1 ? " step" : " steps");
         if (StringUtils.hasText(c.description())) {

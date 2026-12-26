@@ -63,7 +63,7 @@ public class GenerationConfigSection implements ConfigSection {
         sites.put("storyboardPlan", "Storyboard panel planning");
         sites.put("storyboardPrompt", "Storyboard image prompt");
         sites.put("chat", "AI chat");
-        sites.put("assistant", "Recipe assistant chat");
+        sites.put("assistant", "Recipe assistant chat and AI search");
         sites.put("recipeCreator", "Recipe creator chat");
         sites.forEach((site, label) -> {
             Call live = call(site);
