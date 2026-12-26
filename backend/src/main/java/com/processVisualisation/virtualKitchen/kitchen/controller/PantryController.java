@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.kitchen.controller;
 
 import com.processVisualisation.virtualKitchen.common.web.ApiResponse;
+import com.processVisualisation.virtualKitchen.common.web.InputLimits;
 import com.processVisualisation.virtualKitchen.kitchen.dto.InventoryResponseDTO;
 import com.processVisualisation.virtualKitchen.kitchen.service.KitchenAccess;
 import com.processVisualisation.virtualKitchen.kitchen.service.PantryService;
@@ -45,7 +46,9 @@ public class PantryController {
             @DecimalMax(value = MAX_AMOUNT, message = TOO_MUCH_MESSAGE) Double quantity,
             @NotNull(message = UNIT_MESSAGE) UnitType unit) {}
 
+    /** @param requestId the client's id for this list, so sending it again doesn't add it twice */
     public record AddRequest(
+            @Size(max = InputLimits.ID) String requestId,
             @NotNull(message = "Pick something to add")
             @Size(min = 1, max = 100, message = "Add between 1 and 100 items at a time") List<@Valid @NotNull AddItem> items) {}
 
@@ -67,7 +70,7 @@ public class PantryController {
         List<PantryService.NewItem> items = request.items().stream()
                 .map(item -> new PantryService.NewItem(item.itemType(), item.itemId(), item.quantity(), item.unit()))
                 .toList();
-        return build(pantry.add(kitchenAccess.requireAccess(kitchenId), items), "added");
+        return build(pantry.add(kitchenAccess.requireAccess(kitchenId), request.requestId(), items), "added");
     }
 
     @PutMapping("/{inventoryId}")
