@@ -34,6 +34,23 @@
   }
 }
 
+/* ---------- PC and tablet density ----------
+   Smaller headings, controls and cards than on a phone, so a laptop screen shows more at once, with some air at the
+   sides. Every page puts its own sizes for this in the same media query, so phones (held either way) never change. */
+@media (min-width: 641px) and (min-height: 501px) {
+  :root {
+    /* 24px on a tablet, growing to 56px on a laptop. */
+    --vk-page-gutter: clamp(24px, 10vw - 72px, 56px);
+    --vk-card-gap: 14px;
+    --vk-title-size: 22px;
+  }
+}
+
+/* A mouse needs less to aim at than a finger. */
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  :root { --vk-control-height: 2.25rem; }
+}
+
 /* ---------- Touch screens ---------- */
 @media (pointer: coarse) {
   /* iOS zooms the page into any focused field under 16px. */

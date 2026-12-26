@@ -330,3 +330,11 @@
     display: none;
   }
 }
+
+/* PC and tablets: the sizes of the rest of the recipe page. */
+@media screen and (min-width: 641px) and (min-height: 501px) {
+  .rf-section { gap: 12px; }
+  .rf-card { gap: 10px; padding: 14px 16px; }
+  .rf-card-title { font-size: 15px; }
+  .rf-notes-text { font-size: 14px; line-height: 1.5; }
+}

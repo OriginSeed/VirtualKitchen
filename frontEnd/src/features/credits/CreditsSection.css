@@ -82,3 +82,17 @@
   .buy-credits-history li { grid-template-columns: minmax(0, 1fr) auto; }
   .buy-credits-history li > span:nth-child(2) { display: none; }
 }
+
+/* PC and tablets: smaller tiles, like the rest of the account page. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .buy-credits h3 { margin: 0.85rem 0 0.45rem; font-size: 0.88rem; }
+  .buy-credits-balance strong { font-size: 1.5rem; line-height: 1.25; }
+  .buy-credits-packs { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.6rem; }
+  .buy-credits-pack { gap: 0.15rem; padding: 0.65rem 0.75rem; }
+  .buy-credits-pack-label { font-size: 0.72rem; }
+  .buy-credits-pack-credits { font-size: 1.1rem; }
+  .buy-credits-pack-price { font-size: 0.88rem; }
+  .buy-credits-buy { padding: 0.4rem 0.75rem; font-size: 0.84rem; }
+  .buy-credits-purchases { margin-top: 0.5rem; }
+  .buy-credits-history li { padding: 0.4rem 0; font-size: 0.84rem; }
+}

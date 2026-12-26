@@ -1562,6 +1562,196 @@ button.rp-continuation:hover {
   }
 }
 
+/* ---------- PC and tablets ----------
+   Everything a little smaller, and on wider screens the ingredients stay in view beside the steps. */
+@media screen and (min-width: 641px) and (min-height: 501px) {
+  .rp-container {
+    max-width: calc(var(--vk-page-width) + 2 * var(--vk-page-gutter));
+    padding: 12px var(--vk-page-gutter) 48px;
+    gap: 14px;
+  }
+
+  .rp-hero,
+  .rp-hero.no-image {
+    gap: 24px;
+    padding: 12px 18px;
+    border-radius: var(--flow-radius-lg);
+  }
+
+  .rp-hero:not(.no-image) {
+    grid-template-columns: minmax(0, 1fr) 176px;
+  }
+
+  .rp-hero-media {
+    order: 0;
+    aspect-ratio: 3 / 2;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  /* The numbers and the links to the sections share a line. */
+  .rp-hero-text {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+
+  .rp-hero-text > .rp-eyebrow,
+  .rp-hero-title,
+  .rp-hero-description {
+    flex-basis: 100%;
+  }
+
+  .rp-eyebrow { font-size: 11px; }
+  .rp-hero-title { font-size: 26px; }
+
+  .rp-hero-description {
+    max-width: 90ch;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .rp-hero-stats,
+  .rp-jump-nav { margin-top: 2px; }
+  .rp-hero-stats { gap: 6px; }
+  .rp-stat { gap: 6px; padding: 4px 10px; font-size: 12.5px; box-shadow: none; }
+  .rp-jump-nav { gap: 2px; }
+  .rp-jump-link { padding: 4px 10px; font-size: 12.5px; }
+
+  .rp-section { gap: 10px; }
+  .rp-section-title { font-size: 19px; }
+  .rp-section-subtitle { font-size: 12.5px; }
+  .rp-empty-card { padding: 22px 16px; }
+
+  .rp-ingredients { gap: 8px; }
+  .rp-ingredient { gap: 10px; padding: 8px 12px; box-shadow: none; }
+  .rp-ingredient-icon { width: 30px; height: 30px; border-radius: 9px; font-size: 17px; }
+  .rp-ingredient-name { font-size: 14px; }
+  .rp-ingredient-amount { font-size: 13px; }
+  .rp-ingredient-prep { font-size: 12px; }
+
+  .rp-steps { gap: 14px; }
+  .rp-stage-overview { padding: 7px; }
+  .rp-part { gap: 12px; }
+  .rp-part-header { padding: 2px 0 7px; }
+  .rp-part-title { font-size: 17px; }
+  .rp-part-summary { font-size: 13px; }
+
+  .rp-timeline-item {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+
+  .rp-timeline-item::before { top: 32px; left: 15px; }
+
+  .rp-step-number,
+  .rp-timeline-item.is-check .rp-step-number {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+    box-shadow: 0 0 0 3px var(--flow-bg);
+  }
+
+  .rp-step-card.has-image { grid-template-columns: 136px minmax(0, 1fr); }
+
+  .rp-step-media {
+    min-height: 92px;
+    aspect-ratio: auto;
+  }
+
+  .rp-step-body,
+  .rp-check-card { gap: 6px; padding: 11px 16px; }
+  .rp-step-heading { font-size: 15.5px; }
+
+  .rp-step-instruction {
+    max-width: 90ch;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+
+  .rp-step-explanation {
+    max-width: 90ch;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  .rp-look-for { padding: 5px 12px; font-size: 13.5px; }
+  .rp-continuation { font-size: 13px; }
+
+  .rp-check-question { font-size: 16px; }
+  .rp-check-notes { font-size: 13.5px; }
+  .rp-outcome { gap: 10px; padding: 8px 12px; }
+  .rp-outcome-icon { width: 26px; height: 26px; font-size: 13px; }
+  .rp-outcome-action { font-size: 13px; }
+
+  .rp-nutrition-card { gap: 14px; padding: 14px 16px; }
+  .rp-nutrition-grid { gap: 8px; }
+  .rp-nutrient { gap: 2px; padding: 9px 12px; }
+  .rp-nutrient dt { font-size: 11px; }
+  .rp-nutrient dd { font-size: 20px; }
+  .rp-macro { gap: 7px; }
+  .rp-macro-bar { height: 9px; }
+}
+
+@media screen and (min-width: 901px) and (min-height: 501px) {
+  .rp-container {
+    display: grid;
+    grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 24px;
+  }
+
+  .rp-container > * { min-width: 0; grid-column: 1 / -1; }
+  .rp-container > .rp-steps-section { grid-column: 2; }
+
+  /* Stays while the steps scroll by; a list longer than the screen scrolls by itself. */
+  .rp-container > .rp-ingredients-section {
+    position: sticky;
+    top: 14px;
+    grid-column: 1;
+    /* The page is as high as the screen without the two bars above it. */
+    max-height: calc(100dvh - 56px - 48px - 28px);
+  }
+
+  .rp-ingredients-section .rp-section-subtitle { display: none; }
+  /* Ingredients and steps start side by side: no links to them. */
+  .rp-jump-link:nth-child(-n + 2) { display: none; }
+
+  /* One list with the amounts lined up on the right. */
+  .rp-ingredients {
+    display: block;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border: 1px solid var(--flow-border);
+    border-radius: 12px;
+    background: var(--flow-surface);
+  }
+
+  .rp-ingredient {
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .rp-ingredient-icon { width: 26px; height: 26px; font-size: 15px; }
+  .rp-ingredient + .rp-ingredient { border-top: 1px solid var(--flow-border); }
+  .rp-ingredient:hover { box-shadow: none; transform: none; }
+
+  .rp-ingredient-text {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+
+  .rp-ingredient-amount { text-align: right; }
+  .rp-ingredient-prep { grid-column: 1 / -1; }
+}
+
 /* ---------- print ---------- */
 
 /* Printing the Recipe Process gives just the recipe: light colours, no app chrome or controls, and the

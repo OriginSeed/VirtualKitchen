@@ -39,7 +39,7 @@
 .vk-page-title {
   margin: 0;
   color: var(--flow-text);
-  font-size: 30px;
+  font-size: var(--vk-title-size);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -116,7 +116,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.5rem;
+  min-height: var(--vk-control-height);
   padding: 0.55rem 1rem;
   border: 1px solid transparent;
   border-radius: var(--flow-radius-md);
@@ -298,6 +298,16 @@
   .vk-skeleton-block { height: auto; aspect-ratio: 1; }
   .vk-skeleton-body { gap: 6px; padding: 8px; }
   .vk-skeleton-line { height: 9px; }
+}
+
+/* PC and tablets: the size and shape of the recipe cards they stand for. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .vk-page-header { margin-bottom: 14px; }
+  .vk-page-subtitle { margin-top: 3px; }
+
+  .vk-skeleton-grid { grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: var(--vk-card-gap); }
+  .vk-skeleton-block { height: auto; aspect-ratio: 3 / 2; }
+  .vk-skeleton-body { padding: 11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -88,3 +88,15 @@
   .has-find .recipe-search-field { flex-basis: 100%; }
   .has-find .vk-btn { flex: 1; }
 }
+
+/* PC and tablets: as long as a question gets, not as long as the page. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .recipe-search { max-width: 760px; }
+}
+
+@media (min-width: 641px) and (min-height: 501px) and (pointer: fine) {
+  .recipe-search-input { height: 40px; }
+  .recipe-search-ai,
+  .recipe-search-find { min-height: 40px; }
+  .recipe-search-clear { height: 34px; }
+}

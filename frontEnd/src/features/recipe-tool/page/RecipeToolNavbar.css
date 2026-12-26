@@ -557,3 +557,8 @@
     display: none;
   }
 }
+
+/* PC and tablets: this bar comes below the app's own, so both are slim. */
+@media (min-width: 641px) and (min-height: 501px) {
+  .rt-navbar { height: 48px; }
+}

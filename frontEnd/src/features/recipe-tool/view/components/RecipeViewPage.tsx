@@ -119,7 +119,7 @@ export default function RecipeViewPage({
           ]}
         />
 
-        <section id={ANCHORS.ingredients} className="rp-section" aria-labelledby={`${ANCHORS.ingredients}-title`}>
+        <section id={ANCHORS.ingredients} className="rp-section rp-ingredients-section" aria-labelledby={`${ANCHORS.ingredients}-title`}>
           <div className="rp-section-header">
             <h2 id={`${ANCHORS.ingredients}-title`} className="rp-section-title">
               <span className="rp-section-title-icon" aria-hidden>🥕</span>
@@ -132,7 +132,7 @@ export default function RecipeViewPage({
           {writing ? <OutlineLines /> : <RecipeIngredientsList ingredients={presentation.ingredients} />}
         </section>
 
-        <section id={ANCHORS.steps} className="rp-section" aria-labelledby={`${ANCHORS.steps}-title`}>
+        <section id={ANCHORS.steps} className="rp-section rp-steps-section" aria-labelledby={`${ANCHORS.steps}-title`}>
           <div className="rp-section-header">
             <h2 id={`${ANCHORS.steps}-title`} className="rp-section-title">
               <span className="rp-section-title-icon" aria-hidden>👩‍🍳</span>
