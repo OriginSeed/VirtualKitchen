@@ -6,7 +6,7 @@ import { groupImageByItemKey } from './storyboardGroups'
  * Cook mode: the whole recipe as one walkthrough, in exactly the order the Recipe Process page
  * shows it (every stage, then the main process), built from the same presentation so both say the
  * same thing. Steps carry their one-sentence instruction (ingredients, amounts, heat and time
- * included), plus any extra explanation and what "done" looks like; checks become a question with
+ * included), plus any extra explanation and what to look for; checks become a question with
  * an answer per outcome that jumps to where it leads (and are never narrated).
  *
  * Slide ids are the presentation keys, `${processId}:${nodeId}` — the recipe-wide step ids the
@@ -43,14 +43,15 @@ export const buildCookModeSlides = (sections: RecipeTimelineSection[]): Slidesho
 
     const description = [
       item.explanation,
-      item.readyWhen ? `Ready when: ${item.readyWhen}` : '',
+      item.lookFor ? `Look for: ${item.lookFor}` : '',
     ].filter(Boolean).join(' · ')
 
     return {
       id: item.key,
-      title: item.showName ? item.name : '',
+      title: item.name,
       label: `${where}Step ${item.number} of ${totalSteps}`,
       instruction: item.instructionText,
+      instructionParts: item.nameSaysAll ? undefined : item.instruction,
       description: description || undefined,
       // A preparation step shows its own image; an older preparation has one image for the whole flow, on every slide.
       imageUrl: flow && !flow.stepImages ? flow.imageUrl : item.imageUrl ?? groupImages.get(item.key) ?? flow?.imageUrl,

@@ -36,7 +36,7 @@ function CurrentStepCard({ step, index, total }: { step: RecipeTimelineStep | un
         <div className="ro-eyebrow">Step {index + 1} of {total}</div>
         <p className="ro-current-step-instruction">{step?.instructionText || 'Working on the next step of the recipe.'}</p>
         {step?.explanation && <p className="ro-muted">{step.explanation}</p>}
-        {step?.readyWhen && <p className="ro-muted">Ready when: {step.readyWhen}</p>}
+        {step?.lookFor && <p className="ro-muted">Look for: {step.lookFor}</p>}
       </div>
     </div>
   )

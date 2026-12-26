@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { amountsText } from '@vk/core/recipe/view/ingredientAmounts'
 import BottomSheet from '../../../shared/components/BottomSheet'
 import { formatQuantityWithUnit } from '../../../shared/catalog/unitCatalog'
 import type { RecipeIngredientLine } from '../view/model/recipeView'
-import { SCALE_FACTORS, scaledAmount, scaleLabel } from '../view/model/servingsScale'
+import { SCALE_FACTORS, scaleLabel } from '../view/model/servingsScale'
 import './CookPrepSheet.css'
 
 type CookPrepSheetProps = {
@@ -10,13 +11,14 @@ type CookPrepSheetProps = {
   /** How many the recipe serves, when it says (scaling then reads "8 servings" rather than "2×"). */
   servings?: number | null
   preview: boolean
-  onStart: () => void
+  /** With how many times the recipe is cooked. */
+  onStart: (factor: number) => void
   onClose: () => void
 }
 
 /**
  * Before cook mode: gather everything first. A checklist of the recipe's ingredients, with the amounts scaled
- * for more or fewer servings. "Start cooking" opens the step-by-step walkthrough.
+ * for more or fewer servings. "Start cooking" opens the step-by-step walkthrough, whose steps use the same amounts.
  */
 export default function CookPrepSheet({ ingredients, servings, preview, onStart, onClose }: CookPrepSheetProps) {
   const [factor, setFactor] = useState<number>(1)
@@ -34,7 +36,7 @@ export default function CookPrepSheet({ ingredients, servings, preview, onStart,
       title="Gather your ingredients"
       onClose={onClose}
       footer={(
-        <button type="button" className="vk-btn vk-btn-primary cook-prep-start" onClick={onStart}>
+        <button type="button" className="vk-btn vk-btn-primary cook-prep-start" onClick={() => onStart(factor)}>
           {preview ? '👁 Start preview' : allChecked ? '👩‍🍳 Start cooking' : '👩‍🍳 Start cooking anyway'}
         </button>
       )}
@@ -53,7 +55,7 @@ export default function CookPrepSheet({ ingredients, servings, preview, onStart,
         ))}
       </div>
       {factor !== 1 && (
-        <p className="cook-prep-note">Amounts below are scaled; the steps still show the original recipe's amounts.</p>
+        <p className="cook-prep-note">The steps use these amounts too. The voice may still say the original ones, and cooking times can differ.</p>
       )}
 
       <p className="cook-prep-progress" aria-live="polite">
@@ -62,7 +64,7 @@ export default function CookPrepSheet({ ingredients, servings, preview, onStart,
       <ul className="cook-prep-list">
         {ingredients.map((line) => {
           const isChecked = checked.has(line.key)
-          const amount = scaledAmount(line, factor, formatQuantityWithUnit)
+          const amount = amountsText(line.amounts, factor, formatQuantityWithUnit)
           return (
             <li key={line.key}>
               <label className={`cook-prep-item${isChecked ? ' is-checked' : ''}`}>

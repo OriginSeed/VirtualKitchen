@@ -28,7 +28,7 @@ export type ExplainedFlow = {
 
 /** "Prepare Marinated Chicken"; a flow without a named output is only numbered (never given an invented name). */
 export const preparationFlowTitle = (outputName: string, index: number) =>
-  (outputName.trim() ? `Prepare ${outputName.trim()}` : `Preparation flow ${index + 1}`)
+  (outputName.trim() ? `Prepare ${outputName.trim()}` : `Preparation ${index + 1}`)
 
 /**
  * The Preparation's flows, each with its nodes in reading order, ordered by where each flow starts in that order.

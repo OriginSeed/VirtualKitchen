@@ -42,7 +42,11 @@ import {
   unwrapAnnotations,
 } from './stepAnnotations'
 import { deriveStepTitle } from './stepTitle'
-import { CUSTOM_UNIT_ID, formatQuantityWithUnit, isQuantifiableUnit, resolveUnitId, type UnitId } from '../../../shared/catalog/unitCatalog'
+import { nameInSentence } from '@vk/core/format/words'
+import { restatesText } from '@vk/core/recipe/view/textOverlap'
+import {
+  CUSTOM_UNIT_ID, formatQuantityWithUnit, getUnitWords, isQuantifiableUnit, PIECE_UNIT_ID, resolveUnitId, type UnitId,
+} from '../../../shared/catalog/unitCatalog'
 import {
   buildDurationLabel,
   buildTemperatureLabel,
@@ -338,43 +342,69 @@ export type RecipeStepNameResolver = {
   stepOutputLabel: (stepId: string) => string
 }
 
-/** Catalog ingredient names read in lower case inside a heading or sentence; custom names are kept as typed. */
-const ingredientSubject = (entry: ActionOnIngredient) =>
-  (entry.ingredientId === CUSTOM_INGREDIENT_ID ? getActionOnIngredientDisplayName(entry) : getActionOnIngredientDisplayName(entry).toLowerCase())
+/**
+ * An ingredient's name inside a heading or sentence: "olive oil", and "coriander leaves" for the catalog's
+ * "Coriander Leaves / Cilantro". Custom names are kept as typed.
+ */
+export const ingredientNameInSentence = (entry: Pick<ActionOnIngredient, 'ingredientId' | 'customIngredientName'>) => {
+  const name = getActionOnIngredientDisplayName(entry)
+  return entry.ingredientId === CUSTOM_INGREDIENT_ID ? name : nameInSentence(name.split(' / ')[0])
+}
+
+/** The unit an ingredient is counted in; a plain count when its name already is the unit ("8 curry leaves"). */
+export const ingredientUnit = (entry: ActionOnIngredient): UnitId => {
+  const lastWord = ingredientNameInSentence(entry).toLowerCase().split(' ').at(-1) ?? ''
+  return !entry.unit || getUnitWords(entry.unit).includes(lastWord) ? PIECE_UNIT_ID : entry.unit
+}
+
+/** The step for `factor` times the recipe: its ingredient amounts change, its words and times don't. */
+export const withScaledAmounts = (step: RecipeStepFields, factor: number): RecipeStepFields => ({
+  ...step,
+  actionOn: {
+    ...step.actionOn,
+    ingredients: step.actionOn.ingredients.map((entry) => ({ ...entry, quantity: entry.quantity == null ? null : entry.quantity * factor })),
+  },
+})
+
+/** "200 g", "½ cup", "8", "to taste"; '' when the step states no amount of it. */
+export const ingredientAmountText = (entry: ActionOnIngredient) =>
+  formatQuantityWithUnit(entry.quantity, ingredientUnit(entry), entry.customUnit)
 
 /**
  * Live names for a description's @ annotations — prepared outputs and earlier results, which can be renamed, when
- * `resolve` is given. An ingredient reads as the words it was written with ("onions"): its id is stable, and the
- * instruction's own wording reads better in a sentence than the catalog's name. Anything unresolved falls back to
- * the annotation's label.
+ * `resolve` is given. The words an annotation was written with read best in its sentence, so they stay while they
+ * still fit: always for an ingredient, whose id is stable ("onions"), and as long as the current name says the same
+ * for a result ("onion and carrot" for "Chopped Onion and Carrot"). Anything unresolved keeps its words too.
  */
 export const stepAnnotationLabelResolver = (resolve?: Partial<RecipeStepNameResolver>): AnnotationLabelResolver => (annotation) => {
   if (annotation.kind === 'ingredient') return null
-  if (annotation.kind === 'prepared') {
-    const reference = parsePreparedAnnotationId(annotation.id)
-    return reference && resolve?.preparedName ? resolve.preparedName(reference) : null
-  }
-  return resolve?.stepOutputLabel ? resolve.stepOutputLabel(annotation.id) : null
+  const reference = annotation.kind === 'prepared' ? parsePreparedAnnotationId(annotation.id) : null
+  const live = annotation.kind === 'step' ? resolve?.stepOutputLabel?.(annotation.id) : reference && resolve?.preparedName?.(reference)
+  return live && !restatesText(annotation.label, [live]) ? live : null
 }
 
 /**
- * The step's derived title — "Chop onions", "Heat Marinated Chicken" (see stepTitle.ts). Without `resolve`,
+ * The step's derived title — "Chop onions", "Heat marinated chicken" (see stepTitle.ts). Without `resolve`,
  * prepared outputs and earlier results are named only by their annotations' snapshot labels.
  */
 export function getRecipeStepTitle(step: RecipeStepFields, resolve?: Partial<RecipeStepNameResolver>): string {
   if (step.title.trim()) return step.title.trim()
-  const subjects = [
-    ...(resolve?.stepOutputLabel ? step.actionOn.steps.map((entry) => resolve.stepOutputLabel!(entry.stepId)) : []),
-    ...step.actionOn.ingredients.map(ingredientSubject),
-    ...(resolve?.preparedName ? step.actionOn.processes.map((entry) => resolve.preparedName!(entry)) : []),
-  ]
   return deriveStepTitle({
     actionName: step.action ? getRecipeStepActionName(step) : '',
     description: step.actionDescription,
-    subjects,
+    ...titleSubjects(step, [
+      ...(resolve?.stepOutputLabel ? step.actionOn.steps.map((entry) => resolve.stepOutputLabel!(entry.stepId)) : []),
+      ...(resolve?.preparedName ? step.actionOn.processes.map((entry) => resolve.preparedName!(entry)) : []),
+    ], step.actionOn.ingredients.map(ingredientNameInSentence)),
     resolveLabel: stepAnnotationLabelResolver(resolve),
   })
 }
+
+/** What a title names when the description names nothing. An action typed as a phrase ("Cover and reduce heat") says it all. */
+export const titleSubjects = (step: RecipeStepFields, results: readonly string[], ingredients: readonly string[]) =>
+  (step.action === CUSTOM_ACTION_ID && /\s/.test(step.customActionName.trim())
+    ? {}
+    : { subjects: results.map(nameInSentence), ingredients })
 
 /** Effective duration label ("5 minutes"), derived rather than stored redundantly. */
 export const getRecipeStepDurationLabel = (step: RecipeStepFields) =>
@@ -472,7 +502,7 @@ export const findAnnotatedIngredientIndex = (step: RecipeStepFields, annotationI
  */
 export const annotatedIngredientText = (step: RecipeStepFields, annotationId: string, words: string) => {
   const entry = step.actionOn.ingredients[findAnnotatedIngredientIndex(step, annotationId)]
-  const amount = entry ? formatQuantityWithUnit(entry.quantity, entry.unit, entry.customUnit) : ''
+  const amount = entry ? ingredientAmountText(entry) : ''
   if (!amount) return words
   return isQuantifiableUnit(entry.unit) ? `${amount} ${words}` : `${words} ${amount}`
 }

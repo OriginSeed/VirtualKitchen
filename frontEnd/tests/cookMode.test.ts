@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import {
   clearTimer, finishedBetween, formatCountdown, isFinished, isRunning, pauseTimer, remainingMs, resumeTimer, startTimer,
 } from '../src/features/recipe-tool/walkthrough/cookTimers.ts'
-import { roundQuantity, scaledAmount, scaleLabel } from '../src/features/recipe-tool/view/model/servingsScale.ts'
-import type { RecipeIngredientLine } from '../src/features/recipe-tool/view/model/recipeView.ts'
+import { scaleLabel } from '../src/features/recipe-tool/view/model/servingsScale.ts'
 
 const step = { stepId: '1:a', label: 'Step 1', durationMs: 60_000 }
 
@@ -56,29 +55,10 @@ describe('cook timers', () => {
 })
 
 describe('servings scale', () => {
-  const line = (overrides: Partial<RecipeIngredientLine>): RecipeIngredientLine =>
-    ({ key: 'k', name: 'Rice', icon: '🍚', amount: '200 g', preparations: [], quantity: 200, unit: 'g' as RecipeIngredientLine['unit'], customUnit: '', ...overrides })
-  const format = (quantity: number, unit: string) => `${quantity} ${unit}`
-
-  it('scales numeric amounts', () => {
-    assert.equal(scaledAmount(line({}), 2, format), '400 g')
-    assert.equal(scaledAmount(line({ quantity: 1 }), 0.5, format), '0.5 g')
-  })
-
-  it('keeps amounts it cannot scale', () => {
-    assert.equal(scaledAmount(line({}), 1, format), '200 g')
-    assert.equal(scaledAmount(line({ quantity: null, amount: 'to taste' }), 2, format), 'to taste')
-    assert.equal(scaledAmount(line({ unit: undefined }), 2, format), '200 g')
-  })
-
-  it('rounds to two decimals', () => {
-    assert.equal(roundQuantity(1 / 3), 0.33)
-    assert.equal(roundQuantity(1.5), 1.5)
-  })
-
   it('labels the scale as servings when known', () => {
     assert.equal(scaleLabel(2, 4), '8 servings')
     assert.equal(scaleLabel(0.5, 2), '1 serving')
+    assert.equal(scaleLabel(0.5, 3), '1.5 servings')
     assert.equal(scaleLabel(0.5, null), '½×')
     assert.equal(scaleLabel(3), '3×')
   })
