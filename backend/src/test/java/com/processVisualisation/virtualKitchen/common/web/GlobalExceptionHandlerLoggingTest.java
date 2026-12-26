@@ -9,6 +9,7 @@ import com.processVisualisation.virtualKitchen.common.logging.LogCapture;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeRevisionConflictException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -33,6 +34,21 @@ class GlobalExceptionHandlerLoggingTest {
             assertThat(event.getLevel()).isEqualTo(Level.ERROR);
             assertThat(event.getThrowableProxy()).isNotNull();
             assertThat(event.getFormattedMessage()).startsWith("event=request_failed status=500");
+        }
+    }
+
+    @Test
+    void anUnreachableDatabaseIsA503WithAWaitAndNoServerNames() {
+        try (LogCapture logs = LogCapture.of(GlobalExceptionHandler.class)) {
+            ResponseEntity<ErrorResponse> response = handler.handleDatabaseUnavailable(new DataAccessResourceFailureException(
+                    "Timed out while waiting for a server that matches WritableServerSelector: db.example.test:27017"));
+
+            assertThat(response.getStatusCode().value()).isEqualTo(503);
+            assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
+            assertThat(response.getBody().getCode()).isEqualTo("SERVICE_UNAVAILABLE");
+            assertThat(response.getBody().getMessage()).contains("database").doesNotContain("example.test");
+            assertThat(single(logs).getFormattedMessage()).contains("status=503").doesNotContain("example.test");
+            assertThat(single(logs).getThrowableProxy()).isNull();
         }
     }
 
