@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -224,55 +225,34 @@ class ProcessValidatorTest {
     }
 
     @Test
-    void stepOutputReference_toStepWithEmptyExpectedOutput_isInvalid() {
+    void stepOutputReference_toAnUnfinishedStep_stillSaves() {
         Process process = process(1L, ProcessType.MAIN, RECIPE_ID);
         process.setNodes(List.of(recipeStep("boil", "  "), recipeStep("fry", "fried", "boil")));
         process.setEdges(List.of(edge("e1", "boil", "fry")));
 
-        assertStepOutputError(process, "has no Expected Output");
+        assertTrue(validator.validate(process).isValid(), () -> validator.validate(process).getErrors().toString());
     }
 
     @Test
-    void stepOutputReference_toALaterStep_isInvalid() {
+    void stepOutputReference_toALaterStep_stillSaves() {
+        // Left behind by moving a step. The editor lists it as something to fix; refusing it here would stop every
+        // later save of the recipe.
         Process future = process(1L, ProcessType.MAIN, RECIPE_ID);
         future.setNodes(List.of(recipeStep("boil", "boiled eggs", "fry"), recipeStep("fry", "fried eggs")));
         future.setEdges(List.of(edge("e1", "boil", "fry")));
-        assertStepOutputError(future, "comes after");
-
-        Process laterUnconnected = process(2L, ProcessType.SUBPROCESS, RECIPE_ID);
-        laterUnconnected.setNodes(List.of(recipeStep("boil", "boiled eggs", "fry"), recipeStep("fry", "fried eggs")));
-        assertStepOutputError(laterUnconnected, "comes after");
+        assertTrue(validator.validate(future).isValid(), () -> validator.validate(future).getErrors().toString());
     }
 
     @Test
-    void stepOutputReference_toAnEarlierUnconnectedStep_isValidByNodeOrder() {
-        // Steps added manually but not wired up yet: node order decides, so the editor can offer them right away.
-        Process process = process(1L, ProcessType.MAIN, RECIPE_ID);
-        process.setNodes(List.of(recipeStep("boil", "boiled eggs"), recipeStep("fry", "fried eggs", "boil")));
-        assertTrue(validator.validate(process).isValid(), () -> validator.validate(process).getErrors().toString());
-    }
+    void validateOrThrow_withTheRecipesProcesses_readsNothingAgain() {
+        Process main = process(1L, ProcessType.MAIN, RECIPE_ID);
+        main.setNodes(List.of(recipeStep("boil", "boiled eggs")));
+        Process sub = process(2L, ProcessType.SUBPROCESS, RECIPE_ID);
 
-    @Test
-    void stepOutputReference_edgesOverrideNodeOrder() {
-        // fry was created first but the edge puts boil before it.
-        Process process = process(1L, ProcessType.MAIN, RECIPE_ID);
-        process.setNodes(List.of(recipeStep("fry", "fried eggs", "boil"), recipeStep("boil", "boiled eggs")));
-        process.setEdges(List.of(edge("e1", "boil", "fry")));
-        assertTrue(validator.validate(process).isValid(), () -> validator.validate(process).getErrors().toString());
-    }
-
-    @Test
-    void stepOutputReference_insideALoop_isOnlyValidInNodeOrder() {
-        // boil -> check -> fry -> check (loop): each reaches the other, so node order decides.
-        Process process = process(1L, ProcessType.MAIN, RECIPE_ID);
-        process.setNodes(List.of(recipeStep("boil", "boiled eggs"), conditionNode("check"), recipeStep("fry", "fried eggs", "boil")));
-        process.setEdges(List.of(edge("e1", "boil", "check"), edge("e2", "check", "fry"), edge("e3", "fry", "boil")));
-        assertTrue(validator.validate(process).isValid(), () -> validator.validate(process).getErrors().toString());
-
-        Process backwards = process(2L, ProcessType.SUBPROCESS, RECIPE_ID);
-        backwards.setNodes(List.of(recipeStep("boil", "boiled eggs", "fry"), conditionNode("check"), recipeStep("fry", "fried eggs")));
-        backwards.setEdges(process.getEdges());
-        assertStepOutputError(backwards, "comes after");
+        assertDoesNotThrow(() -> validator.validateOrThrow(main, List.of(main, sub)));
+        Process second = process(3L, ProcessType.MAIN, RECIPE_ID);
+        assertThrows(ProcessValidationException.class, () -> validator.validateOrThrow(second, List.of(main, sub)));
+        org.mockito.Mockito.verifyNoInteractions(processRepository, recipeTemplateRepository);
     }
 
     // --- test fixtures ---

@@ -5,6 +5,7 @@ import com.processVisualisation.virtualKitchen.recipe.dto.CreateRecipeVersionReq
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeDetailResponseDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeVersionSummaryDTO;
 import com.processVisualisation.virtualKitchen.recipe.event.RecipeCopiedEvent;
+import com.processVisualisation.virtualKitchen.recipe.event.RecipeDeletedEvent;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.mapper.RecipeTemplateMapper;
 import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
@@ -13,13 +14,15 @@ import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateR
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Recipe versions. Every version is its own {@link RecipeTemplate} document — with its own id, processes,
@@ -42,12 +45,6 @@ public class RecipeVersionService {
     private final ProcessService processService;
     private final RecipeTemplateService recipeTemplateService;
     private final ApplicationEventPublisher eventPublisher;
-
-    /**
-     * One lock per version group, so two versions created at once can't take the same number and the main
-     * version changes one at a time.
-     */
-    private final ConcurrentHashMap<Long, Object> groupLocks = new ConcurrentHashMap<>();
 
     public RecipeVersionService(
             RecipeTemplateRepository repo,
@@ -98,7 +95,8 @@ public class RecipeVersionService {
 
         RecipeTemplate saved;
         RecipeTemplate copiedFrom;
-        synchronized (lockFor(current.groupId())) {
+        // Held while the steps are copied too: two versions created at once can't take the same number.
+        synchronized (RecipeLocks.forVersions(current.groupId())) {
             List<RecipeTemplate> versions = versionsOf(current);
             stampFirstVersion(versions);
             RecipeTemplate newest = versions.get(versions.size() - 1);
@@ -116,9 +114,6 @@ public class RecipeVersionService {
             version.setVersionLabel(cleanLabel(request.getLabel()));
             version.setPrimaryVersion(false);
             version.setCreatedFromVersionId(copiedFrom != null ? copiedFrom.getId() : null);
-            // Shared by the whole group.
-            version.setName(current.getName());
-            version.setVisibility(current.getVisibility());
             version.setCreatedBy(current.getCreatedBy());
             version.setCopiedFromRecipeId(current.getCopiedFromRecipeId());
             // This version's own content.
@@ -129,23 +124,33 @@ public class RecipeVersionService {
                 version.setPreparationNotes(copiedFrom.getPreparationNotes());
                 version.setOwnerNotes(copiedFrom.getOwnerNotes());
             }
-            // Saved before its processes: ProcessValidator requires each process's recipe to exist.
-            saved = repo.save(version);
-        }
-
-        try {
-            if (copiedFrom != null) {
-                copyProcesses(copiedFrom, saved, userId);
-            } else {
-                recipeTemplateService.createMainProcess(saved.getId(), userId);
+            // The steps first and the version last: nobody can open it while it is still empty.
+            RecipeProcessCopyResult processCopy = null;
+            try {
+                if (copiedFrom != null) {
+                    processCopy = processService.copyAllToRecipe(copiedFrom.getId(), version.getId());
+                    version.setMainProcessId(processCopy.mainProcessId());
+                }
+                // Shared by the whole group, and read again: the copying took a moment.
+                RecipeTemplate latest = requireOwned(recipeId, userId);
+                version.setName(latest.getName());
+                version.setVisibility(latest.getVisibility());
+                saved = repo.save(version);
+                if (copiedFrom == null) {
+                    recipeTemplateService.createMainProcess(saved.getId(), userId);
+                }
+            } catch (RuntimeException e) {
+                repo.deleteById(version.getId());
+                processService.deleteAllForRecipe(version.getId());
+                throw e;
             }
-        } catch (RuntimeException e) {
-            // Process copies are validated before any is saved, so only the new document needs removing.
-            processService.deleteAllForRecipe(saved.getId());
-            repo.deleteById(saved.getId());
-            throw e;
+            if (processCopy != null) {
+                // Step narration is keyed by recipe and step id; its listener copies it onto the new ids.
+                eventPublisher.publishEvent(new RecipeCopiedEvent(copiedFrom.getId(), saved.getId(), userId,
+                        processCopy.processIdMap(), processCopy.nodeIdMaps()));
+            }
         }
-        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId()));
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId(), true));
 
         log.info("event=recipe_version_created recipeId={} groupId={} versionNumber={} source={} sourceRecipeId={} userId={}",
                 saved.getId(), saved.getVersionGroupId(), saved.getVersionNumber(), source,
@@ -160,11 +165,12 @@ public class RecipeVersionService {
      */
     public List<RecipeVersionSummaryDTO> setPrimary(Long recipeId, Long userId) {
         RecipeTemplate recipe = requireOwned(recipeId, userId);
-        synchronized (lockFor(recipe.groupId())) {
-            List<RecipeTemplate> versions = versionsOf(recipe);
-            stampFirstVersion(versions);
-            repo.clearPrimary(recipe.groupId());
-            repo.markPrimary(recipeId);
+        synchronized (RecipeLocks.forVersions(recipe.groupId())) {
+            stampFirstVersion(versionsOf(requireOwned(recipeId, userId)));
+            if (repo.markPrimary(recipeId) == 0) {
+                throw new NoSuchElementException("Recipe not found: " + recipeId);
+            }
+            repo.clearOtherPrimaries(recipe.groupId(), recipeId);
         }
         log.info("event=recipe_version_primary_set recipeId={} groupId={} userId={}", recipeId, recipe.groupId(), userId);
         return list(recipeId, userId);
@@ -176,9 +182,9 @@ public class RecipeVersionService {
      * @return the version afterwards
      */
     public RecipeDetailResponseDTO rename(Long recipeId, Long userId, String label) {
-        RecipeTemplate recipe = requireOwned(recipeId, userId);
-        recipe.setVersionLabel(cleanLabel(label));
-        RecipeTemplate saved = repo.save(recipe);
+        requireOwned(recipeId, userId);
+        RecipeTemplate saved = repo.setFields(recipeId, userId, Collections.singletonMap("versionLabel", cleanLabel(label)))
+                .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
         log.info("event=recipe_version_renamed recipeId={} userId={} cleared={}", recipeId, userId, saved.getVersionLabel() == null);
         return mapper.toDetailDTO(saved);
     }
@@ -193,36 +199,32 @@ public class RecipeVersionService {
         RecipeTemplate recipe = requireOwned(recipeId, userId);
         RecipeTemplate promoted = null;
         List<RecipeTemplate> remaining;
-        synchronized (lockFor(recipe.groupId())) {
-            List<RecipeTemplate> versions = versionsOf(recipe);
+        synchronized (RecipeLocks.forVersions(recipe.groupId())) {
+            // Read again inside the lock: another tab may just have made this (or another) version the main one.
+            List<RecipeTemplate> versions = versionsOf(requireOwned(recipeId, userId));
             if (versions.size() <= 1) {
                 throw new IllegalArgumentException("A recipe's only version can't be deleted; delete the recipe instead");
             }
             stampFirstVersion(versions);
-            processService.deleteAllForRecipe(recipeId);
-            repo.deleteById(recipeId);
             remaining = new ArrayList<>(versions);
             remaining.removeIf(version -> version.getId().equals(recipeId));
-            if (recipe.isPrimary()) {
+            if (remaining.stream().noneMatch(RecipeTemplate::isPrimary)) {
+                // The new main version first: without one the recipe would vanish from every list.
                 promoted = remaining.get(remaining.size() - 1);
                 repo.markPrimary(promoted.getId());
                 promoted.setPrimaryVersion(true);
             }
+            repo.deleteById(recipeId);
         }
+        try {
+            processService.deleteAllForRecipe(recipeId);
+        } catch (DataAccessException e) {
+            log.warn("event=recipe_processes_left_behind recipeId={} errorType={}", recipeId, e.getClass().getSimpleName());
+        }
+        eventPublisher.publishEvent(new RecipeDeletedEvent(List.of(recipeId), userId));
         log.info("event=recipe_version_deleted recipeId={} groupId={} userId={} promotedRecipeId={}",
                 recipeId, recipe.groupId(), userId, promoted != null ? promoted.getId() : null);
         return remaining.stream().map(RecipeVersionService::toSummary).toList();
-    }
-
-    /** Copies {@code source}'s processes onto the new version and points its mainProcessId at the copied MAIN. */
-    private void copyProcesses(RecipeTemplate source, RecipeTemplate target, Long userId) {
-        RecipeProcessCopyResult processCopy = processService.copyAllToRecipe(source.getId(), target.getId());
-        if (processCopy.mainProcessId() != null) {
-            repo.linkMainProcessIfUnset(target.getId(), processCopy.mainProcessId());
-        }
-        // Step narration is keyed by recipe and step id; its listener copies it onto the new ids.
-        eventPublisher.publishEvent(new RecipeCopiedEvent(source.getId(), target.getId(), userId,
-                processCopy.processIdMap(), processCopy.nodeIdMaps()));
     }
 
     /** The recipe's versions, oldest first. Always includes {@code recipe} itself. */
@@ -245,13 +247,12 @@ public class RecipeVersionService {
                 version.setVersionGroupId(version.getId());
                 version.setVersionNumber(version.effectiveVersionNumber());
                 version.setPrimaryVersion(version.isPrimary());
-                repo.save(version);
+                repo.setFields(version.getId(), version.getCreatedBy(), Map.of(
+                        "versionGroupId", version.getVersionGroupId(),
+                        "versionNumber", version.getVersionNumber(),
+                        "primaryVersion", version.getPrimaryVersion()));
             }
         }
-    }
-
-    private Object lockFor(Long groupId) {
-        return groupLocks.computeIfAbsent(groupId, id -> new Object());
     }
 
     private RecipeTemplate find(Long recipeId) {

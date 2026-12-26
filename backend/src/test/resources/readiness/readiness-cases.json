@@ -202,5 +202,17 @@
       { "code": "CUSTOM_INGREDIENT", "severity": "WARNING", "processId": 1, "nodeId": "m2" },
       { "code": "ANNOTATION_DANGLING", "severity": "WARNING", "processId": 1, "nodeId": "m4" }
     ]
+  },
+  {
+    "name": "a step uses the result of a later step",
+    "processes": [
+      { "id": 1, "type": "MAIN", "name": "Main", "nodes": [
+        { "id": "m1", "kind": "STEP", "data": { "step": { "action": "add", "actionDescription": "Add the fried onions", "expectedOutput": "Curry", "actionOn": { "steps": [{ "stepId": "m2" }] } } } },
+        { "id": "m2", "kind": "STEP", "data": { "step": { "action": "fry", "actionDescription": "Fry the onions", "expectedOutput": "Fried onions", "actionOn": { "steps": [{ "stepId": "m1" }] } } } }
+      ], "edges": [{ "id": "e1", "source": "m1", "target": "m2" }] }
+    ],
+    "expected": [
+      { "code": "REF_LATER_STEP", "severity": "BLOCKER", "processId": 1, "nodeId": "m1" }
+    ]
   }
 ]

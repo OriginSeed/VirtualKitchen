@@ -30,4 +30,15 @@ public class ProcessBatchUpdateRequestDTO {
     private List<ProcessBatchItemDTO> processes;
 
     private Long baseRevision;
+
+    /** A new id for this save, chosen by the client. Optional. */
+    @Size(max = 64)
+    private String saveId;
+
+    /**
+     * Ids of earlier saves the client never got an answer to. If the recipe's last save is one of them, nobody else
+     * has changed it: the outdated {@link #baseRevision} is then not a conflict.
+     */
+    @Size(max = 20)
+    private List<@Size(max = 64) String> unconfirmedSaveIds;
 }

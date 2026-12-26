@@ -12,6 +12,7 @@ import com.processVisualisation.virtualKitchen.recipe.review.RecipeReviewReposit
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -70,6 +71,16 @@ public class RecipeReviewService {
         if (cleanComment != null && cleanComment.length() > RecipeReviewDtos.COMMENT_MAX) {
             throw new IllegalArgumentException("Keep the comment under " + RecipeReviewDtos.COMMENT_MAX + " characters.");
         }
+        try {
+            store(recipe, userId, rating, cleanComment);
+        } catch (DuplicateKeyException savedMeanwhile) {
+            // Sent twice at once: the first one made the review, so this one changes it.
+            store(recipe, userId, rating, cleanComment);
+        }
+        return summaryOf(recipe, userId);
+    }
+
+    private void store(RecipeTemplate recipe, Long userId, int rating, String comment) {
         LocalDateTime now = LocalDateTime.now();
         RecipeReview review = reviews.findByRecipeGroupIdAndUserId(recipe.groupId(), userId).orElseGet(() -> {
             RecipeReview created = new RecipeReview();
@@ -80,12 +91,11 @@ public class RecipeReviewService {
         });
         boolean isNew = review.getId() == null;
         review.setRating(rating);
-        review.setComment(cleanComment);
+        review.setComment(comment);
         review.setUpdatedAt(now);
         reviews.save(review);
         log.info("event=recipe_review_saved recipeId={} userId={} rating={} hasComment={} created={}",
-                recipeId, userId, rating, cleanComment != null, isNew);
-        return summaryOf(recipe, userId);
+                recipe.getId(), userId, rating, comment != null, isNew);
     }
 
     /** Removes the caller's own review of a recipe, if they have one. */

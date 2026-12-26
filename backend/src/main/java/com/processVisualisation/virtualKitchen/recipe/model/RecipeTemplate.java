@@ -112,6 +112,16 @@ public class RecipeTemplate {
     @ReadOnlyProperty
     private Long processRevision;
 
+    /**
+     * The id the client gave its last successful steps save. When the answer to a save is lost, the client's next save
+     * still names the old revision; recognising its own last save here keeps that from being a conflict with itself.
+     */
+    @ReadOnlyProperty
+    private String lastSaveId;
+
+    /** The id the client gave the request that created this recipe, so sending it twice creates one recipe. */
+    private String clientRequestId;
+
     @CreatedDate
     private LocalDateTime createdAt;
 

@@ -30,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -39,8 +40,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 /**
  * Keeps each recipe's {@link RecipeTemplate#getDerivedNutrition() derived nutrition} current.
  * <p>
- * Recomputing is a pure calculation over the recipe's processes and the catalog (no AI), so it runs
- * synchronously whenever the recipe's processes or servings change. When an ingredient's nutrition
+ * Recomputing is a pure calculation over the recipe's processes and the catalog (no AI). It runs whenever the
+ * recipe's processes or servings change, in the background on a pool of its own unless the caller answers with the
+ * result. When an ingredient's nutrition
  * arrives from the background estimator, every recipe that uses it is recomputed on the nutrition pool.
  * The result is written with a targeted {@code $set}, never a whole-document save, so it can't race the
  * editor's saves of the rest of the recipe.
@@ -60,15 +62,20 @@ public class RecipeNutritionService {
     private final IngredientRepository ingredientRepository;
     private final RecipeNutritionCalculator calculator;
     private final TaskPool nutritionTaskPool;
+    /** Recalculations after a save: never behind the AI estimates, which can hold the nutrition pool for a while. */
+    private final TaskPool recalculationTaskPool;
     private final ApplicationEventPublisher eventPublisher;
     private final boolean backfillOnStartup;
     private final Clock clock;
+    /** Recipes waiting for their recalculation; further saves meanwhile are covered by the one that is waiting. */
+    private final Set<Long> waiting = ConcurrentHashMap.newKeySet();
 
     public RecipeNutritionService(MongoTemplate mongoTemplate,
                                   ProcessRepository processRepository,
                                   IngredientRepository ingredientRepository,
                                   UnitConversionService conversions,
                                   @Qualifier("nutritionTaskPool") TaskPool nutritionTaskPool,
+                                  @Qualifier("recipeNutritionTaskPool") TaskPool recalculationTaskPool,
                                   ApplicationEventPublisher eventPublisher,
                                   @Value("${app.nutrition.recipe-backfill-on-startup:true}") boolean backfillOnStartup) {
         this.mongoTemplate = mongoTemplate;
@@ -76,6 +83,7 @@ public class RecipeNutritionService {
         this.ingredientRepository = ingredientRepository;
         this.calculator = new RecipeNutritionCalculator(conversions);
         this.nutritionTaskPool = nutritionTaskPool;
+        this.recalculationTaskPool = recalculationTaskPool;
         this.eventPublisher = eventPublisher;
         this.backfillOnStartup = backfillOnStartup;
         this.clock = Clock.systemUTC();
@@ -111,11 +119,25 @@ public class RecipeNutritionService {
 
     @EventListener
     public void onInputsChanged(RecipeNutritionInputsChangedEvent event) {
+        if (event.now()) {
+            recomputeQuietly(event.recipeId());
+            return;
+        }
+        if (!waiting.add(event.recipeId())) return;
+        recalculationTaskPool.submit(new NamedTask<>("recipe-nutrition:" + event.recipeId(), () -> {
+            // Before reading: a save that lands from here on needs a recalculation of its own.
+            waiting.remove(event.recipeId());
+            recomputeQuietly(event.recipeId());
+            return null;
+        }));
+    }
+
+    private void recomputeQuietly(Long recipeId) {
         try {
-            recompute(event.recipeId());
+            recompute(recipeId);
         } catch (RuntimeException e) {
             // Never fail the user's save over derived data; the next save or ingredient update retries.
-            log.warn("event=recipe_nutrition_recompute_failed recipeId={} error={}", event.recipeId(), e.toString());
+            log.warn("event=recipe_nutrition_recompute_failed recipeId={} error={}", recipeId, e.toString());
         }
     }
 
@@ -142,11 +164,20 @@ public class RecipeNutritionService {
     /**
      * Fills in derived nutrition for recipes saved before it existed, and recalculates recipes still waiting
      * on ingredient estimates (which re-requests any that a restart interrupted) and those calculated before
-     * plain water counted as zero.
+     * plain water counted as zero. A failure is only logged: an exception in a startup listener would shut the
+     * application down.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
         if (!backfillOnStartup) return;
+        try {
+            backfill();
+        } catch (RuntimeException e) {
+            log.warn("event=recipe_nutrition_backfill_failed error={}", e.toString());
+        }
+    }
+
+    private void backfill() {
         Query missing = Query.query(new Criteria().orOperator(
                 where("derivedNutrition").exists(false),
                 where("derivedNutrition.complete").is(false),

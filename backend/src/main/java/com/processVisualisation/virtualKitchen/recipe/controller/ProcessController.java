@@ -106,7 +106,8 @@ public class ProcessController {
      */
     @PutMapping
     public ApiResponse<ProcessBatchUpdateResponseDTO> updateAll(@PathVariable Long recipeId, @Valid @RequestBody ProcessBatchUpdateRequestDTO dto) {
-        return build(processService.updateAll(recipeId, currentUserId(), dto.getProcesses(), dto.getBaseRevision()), "updated");
+        return build(processService.updateAll(recipeId, currentUserId(), dto.getProcesses(), dto.getBaseRevision(),
+                dto.getSaveId(), dto.getUnconfirmedSaveIds()), "updated");
     }
 
     /**

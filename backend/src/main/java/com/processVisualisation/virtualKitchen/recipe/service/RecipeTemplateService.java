@@ -11,6 +11,7 @@ import com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateRequestD
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateResponseDTO;
 import com.processVisualisation.virtualKitchen.recipe.dto.RecipeTemplateUpdateDTO;
 import com.processVisualisation.virtualKitchen.recipe.event.RecipeCopiedEvent;
+import com.processVisualisation.virtualKitchen.recipe.event.RecipeDeletedEvent;
 import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
 import com.processVisualisation.virtualKitchen.recipe.mapper.RecipeTemplateMapper;
 import com.processVisualisation.virtualKitchen.recipe.model.NutritionInfo;
@@ -26,9 +27,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -71,6 +76,12 @@ public class RecipeTemplateService {
      */
     private final ConcurrentHashMap<Long, Object> mainProcessLocks = new ConcurrentHashMap<>();
 
+    /** One lock per user for creating and copying recipes, so a request sent twice at once makes one recipe. */
+    private final ConcurrentHashMap<Long, Object> creationLocks = new ConcurrentHashMap<>();
+
+    /** Copying the same recipe again within this time is a repeated click or a retry, not a second copy. */
+    private static final Duration REPEATED_COPY = Duration.ofMinutes(10);
+
     /**
      * Creates and persists a new recipe template, assigning it a new sequence-generated id.
      *
@@ -78,8 +89,25 @@ public class RecipeTemplateService {
      * @return the created template
      */
     public RecipeTemplateResponseDTO create(RecipeTemplateRequestDTO dto){
+        String requestId = dto.getClientRequestId();
+        if (requestId == null || requestId.isBlank() || dto.getCreatedBy() == null) {
+            return createNow(dto);
+        }
+        // The same request again (a second click, or a retry after the answer was lost) gets the recipe it made.
+        synchronized (creationLocks.computeIfAbsent(dto.getCreatedBy(), id -> new Object())) {
+            Optional<RecipeTemplate> existing = repo.findFirstByCreatedByAndClientRequestId(dto.getCreatedBy(), requestId);
+            if (existing.isPresent()) {
+                log.info("event=recipe_create_repeated recipeId={} userId={}", existing.get().getId(), dto.getCreatedBy());
+                return mapper.toDTO(existing.get());
+            }
+            return createNow(dto);
+        }
+    }
+
+    private RecipeTemplateResponseDTO createNow(RecipeTemplateRequestDTO dto) {
         RecipeTemplate pt = mapper.toEntity(dto);
         pt.setId(seq.generateSequence(RecipeTemplate.SEQUENCE_NAME));
+        pt.setClientRequestId(dto.getClientRequestId());
         startVersionGroup(pt);
         RecipeTemplate saved = repo.save(pt);
         log.info("event=recipe_created recipeId={} userId={} visibility={} ingredientCount={}",
@@ -146,11 +174,12 @@ public class RecipeTemplateService {
 
     /**
      * Updates the name and description of a recipe template, after verifying the requesting
-     * user owns it.
+     * user owns it. A null value is left as it is, so a page that was open for a while doesn't put an old description
+     * back when only the name was changed.
      *
      * @param id     the id of the template to update
      * @param userId the id of the user requesting the update, used for ownership verification
-     * @param dto    the new name/description values
+     * @param dto    the new name/description values; null for one that didn't change
      * @return the updated template
      * @throws java.util.NoSuchElementException if no template exists with the given id
      * @throws RecipeAccessDeniedException if userId does not own the template
@@ -158,13 +187,24 @@ public class RecipeTemplateService {
     public RecipeTemplateResponseDTO update(Long id, Long userId, RecipeTemplateUpdateDTO dto){
         RecipeTemplate pt = repo.findById(id).orElseThrow();
         requireOwner(pt, userId);
-        boolean renamed = !java.util.Objects.equals(pt.getName(), dto.getName());
-        pt.setName(dto.getName());
-        pt.setDescription(dto.getDescription());
-        RecipeTemplate saved = repo.save(pt);
-        if (renamed) {
-            // The name belongs to the recipe, not to one version: every version shows it.
-            repo.setGroupName(saved.groupId(), saved.getName());
+        if (dto.getName() != null && dto.getName().isBlank()) {
+            throw new IllegalArgumentException("Give your recipe a name.");
+        }
+        boolean renamed = dto.getName() != null && !java.util.Objects.equals(pt.getName(), dto.getName());
+        Map<String, Object> changes = new LinkedHashMap<>();
+        if (dto.getName() != null) {
+            changes.put("name", dto.getName());
+        }
+        if (dto.getDescription() != null) {
+            changes.put("description", dto.getDescription());
+        }
+        RecipeTemplate saved;
+        synchronized (RecipeLocks.forVersions(pt.groupId())) {
+            saved = change(id, userId, changes);
+            if (renamed) {
+                // The name belongs to the recipe, not to one version: every version shows it.
+                repo.setGroupName(saved.groupId(), saved.getName());
+            }
         }
         log.info("event=recipe_updated recipeId={} userId={} renamed={}", saved.getId(), userId, renamed);
         return mapper.toDTO(saved);
@@ -182,10 +222,8 @@ public class RecipeTemplateService {
      * @throws RecipeAccessDeniedException if userId does not own the template
      */
     public RecipeDetailResponseDTO updatePreparationNotes(Long id, Long userId, String notes) {
-        RecipeTemplate pt = repo.findById(id).orElseThrow();
-        requireOwner(pt, userId);
-        pt.setPreparationNotes(notes == null || notes.isBlank() ? null : notes.strip());
-        RecipeTemplate saved = repo.save(pt);
+        requireOwner(repo.findById(id).orElseThrow(), userId);
+        RecipeTemplate saved = change(id, userId, field("preparationNotes", textOrNull(notes)));
         log.info("event=recipe_preparation_notes_updated recipeId={} userId={} reset={} length={}",
                 saved.getId(), userId, saved.getPreparationNotes() == null,
                 saved.getPreparationNotes() == null ? 0 : saved.getPreparationNotes().length());
@@ -204,14 +242,30 @@ public class RecipeTemplateService {
      * @throws RecipeAccessDeniedException if userId does not own the template
      */
     public RecipeDetailResponseDTO updateOwnerNotes(Long id, Long userId, String notes) {
-        RecipeTemplate pt = repo.findById(id).orElseThrow();
-        requireOwner(pt, userId);
-        pt.setOwnerNotes(notes == null || notes.isBlank() ? null : notes.strip());
-        RecipeTemplate saved = repo.save(pt);
+        requireOwner(repo.findById(id).orElseThrow(), userId);
+        RecipeTemplate saved = change(id, userId, field("ownerNotes", textOrNull(notes)));
         log.info("event=recipe_owner_notes_updated recipeId={} userId={} cleared={} length={}",
                 saved.getId(), userId, saved.getOwnerNotes() == null,
                 saved.getOwnerNotes() == null ? 0 : saved.getOwnerNotes().length());
         return mapper.toDetailDTO(saved);
+    }
+
+    /**
+     * Writes only {@code fields} of the recipe (null removes one). Never the whole document: see
+     * {@code RecipeTemplateUpdates}.
+     */
+    private RecipeTemplate change(Long id, Long ownerId, Map<String, Object> fields) {
+        return repo.setFields(id, ownerId, fields)
+                .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + id));
+    }
+
+    /** One changed field; the value may be null, which {@code Map.of} doesn't allow. */
+    private static Map<String, Object> field(String name, Object value) {
+        return java.util.Collections.singletonMap(name, value);
+    }
+
+    private static String textOrNull(String text) {
+        return text == null || text.isBlank() ? null : text.strip();
     }
 
     /**
@@ -226,16 +280,27 @@ public class RecipeTemplateService {
     public void delete(Long id, Long userId){
         RecipeTemplate pt = repo.findById(id).orElseThrow();
         requireOwner(pt, userId);
-        List<RecipeTemplate> versions = repo.findGroup(pt.groupId());
-        if (versions.stream().noneMatch(version -> version.getId().equals(id))) {
-            versions = new ArrayList<>(versions);
-            versions.add(pt);
+        List<Long> deleted = new ArrayList<>();
+        synchronized (RecipeLocks.forVersions(pt.groupId())) {
+            repo.findGroup(pt.groupId()).forEach(version -> deleted.add(version.getId()));
+            if (!deleted.contains(id)) {
+                deleted.add(id);
+            }
+            // The recipe first: steps left behind by a failure are invisible, a recipe without its steps is a dead
+            // entry in the list that can't even be opened.
+            deleted.forEach(repo::deleteById);
         }
-        for (RecipeTemplate version : versions) {
-            processService.deleteAllForRecipe(version.getId());
-            repo.deleteById(version.getId());
+        deleted.forEach(this::deleteProcessesQuietly);
+        eventPublisher.publishEvent(new RecipeDeletedEvent(List.copyOf(deleted), userId));
+        log.info("event=recipe_deleted recipeId={} userId={} versionCount={}", id, userId, deleted.size());
+    }
+
+    private void deleteProcessesQuietly(Long recipeId) {
+        try {
+            processService.deleteAllForRecipe(recipeId);
+        } catch (DataAccessException e) {
+            log.warn("event=recipe_processes_left_behind recipeId={} errorType={}", recipeId, e.getClass().getSimpleName());
         }
-        log.info("event=recipe_deleted recipeId={} userId={} versionCount={}", id, userId, versions.size());
     }
 
     /**
@@ -253,10 +318,12 @@ public class RecipeTemplateService {
         RecipeTemplate pt = repo.findById(id).orElseThrow();
         requireOwner(pt, userId);
         Visibility previous = pt.getVisibility();
-        pt.setVisibility(visibility);
-        RecipeTemplate saved = repo.save(pt);
-        // Visibility belongs to the recipe, not to one version (others still only ever see the main version).
-        repo.setGroupVisibility(saved.groupId(), visibility);
+        RecipeTemplate saved;
+        synchronized (RecipeLocks.forVersions(pt.groupId())) {
+            saved = change(id, userId, field("visibility", visibility));
+            // Visibility belongs to the recipe, not to one version (others still only ever see the main version).
+            repo.setGroupVisibility(saved.groupId(), visibility);
+        }
         eventPublisher.publishEvent(new RecipeVisibilityChangedEvent(saved.groupId(), visibility));
         log.info("event=recipe_visibility_changed recipeId={} userId={} fromVisibility={} visibility={}",
                 saved.getId(), userId, previous, saved.getVisibility());
@@ -268,7 +335,8 @@ public class RecipeTemplateService {
      * user, as a complete, independent copy: its ingredients and nutrition, every Process
      * document (MAIN and every SUBPROCESS, with process ids and Action On subprocess references
      * remapped to the copies — see {@link ProcessService#copyAllToRecipe}) with the copy's
-     * mainProcessId pointing at the copied MAIN.
+     * mainProcessId pointing at the copied MAIN. Asked again within a few minutes (a second click, another tab, or
+     * a retry after the answer was lost), it returns the copy already made.
      *
      * @param id     the id of the public template to copy
      * @param userId the id of the user the copy will be owned by
@@ -283,7 +351,20 @@ public class RecipeTemplateService {
         if (original.getVisibility() != Visibility.PUBLIC || !original.isPrimary()) {
             throw new RecipeAccessDeniedException("Only public recipes can be added to My Recipes");
         }
+        synchronized (creationLocks.computeIfAbsent(userId, key -> new Object())) {
+            Optional<RecipeTemplate> justCopied = repo
+                    .findFirstByCreatedByAndCopiedFromRecipeIdOrderByCreatedAtDesc(userId, id)
+                    .filter(copy -> copy.getCreatedAt() != null
+                            && copy.getCreatedAt().isAfter(LocalDateTime.now().minus(REPEATED_COPY)));
+            if (justCopied.isPresent()) {
+                log.info("event=recipe_copy_repeated sourceRecipeId={} recipeId={} userId={}", id, justCopied.get().getId(), userId);
+                return mapper.toDTO(justCopied.get());
+            }
+            return copyNow(original, userId);
+        }
+    }
 
+    private RecipeTemplateResponseDTO copyNow(RecipeTemplate original, Long userId) {
         // The copy is a new recipe of its own (its own version group) holding just the copied version.
         RecipeTemplate copy = new RecipeTemplate();
         copy.setId(seq.generateSequence(RecipeTemplate.SEQUENCE_NAME));
@@ -297,28 +378,23 @@ public class RecipeTemplateService {
         copy.setNutrition(cloneNutrition(original.getNutrition()));
         copy.setPreparationNotes(original.getPreparationNotes());
 
-        // Saved before its processes are copied: ProcessValidator requires each process's recipe to exist.
-        RecipeTemplate saved = repo.save(copy);
-
+        // The steps first and the recipe last: it shows up in the list complete, or not at all.
         RecipeProcessCopyResult processCopy;
+        RecipeTemplate saved;
         try {
-            processCopy = processService.copyAllToRecipe(original.getId(), saved.getId());
+            processCopy = processService.copyAllToRecipe(original.getId(), copy.getId());
+            copy.setMainProcessId(processCopy.mainProcessId());
+            saved = repo.save(copy);
         } catch (RuntimeException e) {
-            // copyAllToRecipe validates every process before saving any, so nothing but the
-            // template itself has been persisted at this point.
-            repo.deleteById(saved.getId());
+            deleteProcessesQuietly(copy.getId());
             throw e;
-        }
-
-        if (processCopy.mainProcessId() != null) {
-            saved.setMainProcessId(processCopy.mainProcessId());
-            saved = repo.save(saved);
         }
 
         // Step narration lives beside the recipe, keyed by recipe and step id; its listener copies it
         // onto the new ids so the copy plays without regenerating (and paying for) the audio.
         eventPublisher.publishEvent(new RecipeCopiedEvent(original.getId(), saved.getId(), userId,
                 processCopy.processIdMap(), processCopy.nodeIdMaps()));
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId()));
 
         log.info("event=recipe_copied sourceRecipeId={} recipeId={} userId={} processCount={} ingredientCount={}",
                 original.getId(), saved.getId(), userId, sizeOf(processCopy.processIdMap()), sizeOf(saved.getIngredients()));
@@ -341,8 +417,7 @@ public class RecipeTemplateService {
                 .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
         requireOwner(recipe, userId);
 
-        recipe.setIngredients(mapper.toIngredientEntities(ingredients));
-        RecipeTemplate saved = repo.save(recipe);
+        RecipeTemplate saved = change(recipeId, userId, field("ingredients", mapper.toIngredientEntities(ingredients)));
         log.info("event=recipe_ingredients_updated recipeId={} userId={} ingredientCount={}",
                 saved.getId(), userId, sizeOf(saved.getIngredients()));
         return mapper.toDetailDTO(saved);
@@ -356,12 +431,11 @@ public class RecipeTemplateService {
                 .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
         requireOwner(recipe, userId);
 
-        recipe.setNutrition(mapper.toNutritionEntity(nutrition));
-        RecipeTemplate saved = repo.save(recipe);
+        RecipeTemplate saved = change(recipeId, userId, field("nutrition", mapper.toNutritionEntity(nutrition)));
         log.info("event=recipe_nutrition_updated recipeId={} userId={} cleared={}",
                 saved.getId(), userId, saved.getNutrition() == null);
-        // Servings may have changed, which changes the derived per-serving values (recomputed synchronously).
-        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId()));
+        // Servings may have changed, which changes the derived per-serving values: this answer shows them.
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(saved.getId(), true));
         saved = repo.findById(saved.getId()).orElse(saved);
         return mapper.toDetailDTO(saved);
     }

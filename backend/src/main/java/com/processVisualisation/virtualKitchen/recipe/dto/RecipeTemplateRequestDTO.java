@@ -21,4 +21,8 @@ public class RecipeTemplateRequestDTO {
     private String description;
 
     private Long createdBy;
+
+    /** A new id the client gives this request; sending the same one again returns the recipe already created. */
+    @Size(max = 64)
+    private String clientRequestId;
 }

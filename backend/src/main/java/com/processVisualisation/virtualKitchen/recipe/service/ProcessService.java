@@ -21,10 +21,13 @@ import com.processVisualisation.virtualKitchen.recipe.validation.ProcessValidato
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +48,9 @@ public class ProcessService {
     private static final Logger log = LoggerFactory.getLogger(ProcessService.class);
 
     private static final String COPY_SUFFIX = " (copy)";
+
+    /** A run puts at most a few pictures a second on the steps, so a save gets through long before this many tries. */
+    private static final int MAX_PICTURE_RETRIES = 20;
 
     private final ProcessRepository processRepository;
     private final RecipeTemplateRepository recipeTemplateRepository;
@@ -82,6 +88,7 @@ public class ProcessService {
      */
     public ProcessResponseDTO create(Long recipeId, Long userId, ProcessRequestDTO dto) {
         requireOwnedRecipe(recipeId, userId);
+        List<Process> existing = processRepository.findByRecipeId(recipeId);
 
         Process process = new Process();
         process.setId(sequenceGeneratorService.generateSequence(Process.SEQUENCE_NAME));
@@ -90,7 +97,7 @@ public class ProcessService {
         process.setName(dto.getName());
         process.setDescription(dto.getDescription());
 
-        processValidator.validateOrThrow(process);
+        processValidator.validateOrThrow(process, existing);
         Process saved = processRepository.save(process);
         touchRecipe(recipeId);
         log.info("event=process_created recipeId={} processId={} type={} userId={}",
@@ -133,7 +140,7 @@ public class ProcessService {
     /**
      * Updates a process's name/description and replaces its node/edge graph
      * and viewport, after verifying the requesting user owns the recipe and
-     * validating the result via {@code ProcessValidator}.
+     * validating the result via {@code ProcessValidator}. The same save as {@link #updateAll}, for one process.
      *
      * @param recipeId  the id of the recipe the process is expected to belong to
      * @param processId the id of the process to update
@@ -142,28 +149,14 @@ public class ProcessService {
      * @return the updated process
      */
     public ProcessResponseDTO update(Long recipeId, Long processId, Long userId, ProcessUpdateDTO dto) {
-        requireOwnedRecipe(recipeId, userId);
-        Process process = findProcessOrThrow(processId);
-        requireBelongsToRecipe(process, recipeId);
-
-        process.setName(dto.getName());
-        process.setDescription(dto.getDescription());
-        if (dto.getNodes() != null) {
-            process.setNodes(processMapper.toNodeEntities(dto.getNodes()));
-        }
-        if (dto.getEdges() != null) {
-            process.setEdges(processMapper.toEdgeEntities(dto.getEdges()));
-        }
-        if (dto.getViewport() != null) {
-            process.setViewport(processMapper.toViewportEntity(dto.getViewport()));
-        }
-
-        processValidator.validateOrThrow(process);
-        Process saved = processRepository.save(process);
-        touchRecipe(recipeId);
-        log.info("event=process_updated recipeId={} processId={} userId={} stepCount={} edgeCount={}",
-                recipeId, saved.getId(), userId, sizeOf(saved.getNodes()), sizeOf(saved.getEdges()));
-        return processMapper.toDTO(saved);
+        ProcessBatchItemDTO item = new ProcessBatchItemDTO();
+        item.setProcessId(processId);
+        item.setName(dto.getName());
+        item.setDescription(dto.getDescription());
+        item.setNodes(dto.getNodes());
+        item.setEdges(dto.getEdges());
+        item.setViewport(dto.getViewport());
+        return updateAll(recipeId, userId, List.of(item), null).getProcesses().get(0);
     }
 
     /**
@@ -186,46 +179,71 @@ public class ProcessService {
      * @return the updated processes, in the same order as {@code items}, plus the recipe's new revision
      */
     public ProcessBatchUpdateResponseDTO updateAll(Long recipeId, Long userId, List<ProcessBatchItemDTO> items, Long baseRevision) {
-        requireOwnedRecipe(recipeId, userId);
+        return updateAll(recipeId, userId, items, baseRevision, null, List.of());
+    }
+
+    /**
+     * {@link #updateAll(Long, Long, List, Long)} for a client that names its saves.
+     *
+     * @param saveId             the client's id of this save
+     * @param unconfirmedSaveIds its earlier saves that never got an answer: if the recipe's last save is one of them,
+     *                           the outdated {@code baseRevision} is not a conflict, since nobody else saved
+     */
+    public ProcessBatchUpdateResponseDTO updateAll(Long recipeId, Long userId, List<ProcessBatchItemDTO> items,
+                                                   Long baseRevision, String saveId, Collection<String> unconfirmedSaveIds) {
+        // Two saves of one recipe take turns: the second then sees the first one's revision, not half of its steps.
+        synchronized (RecipeLocks.forSteps(recipeId)) {
+            return updateAllInTurn(recipeId, userId, items, baseRevision, saveId,
+                    unconfirmedSaveIds == null ? List.of() : unconfirmedSaveIds);
+        }
+    }
+
+    private ProcessBatchUpdateResponseDTO updateAllInTurn(Long recipeId, Long userId, List<ProcessBatchItemDTO> items,
+                                                          Long baseRevision, String saveId, Collection<String> unconfirmedSaveIds) {
+        RecipeTemplate recipe = requireOwnedRecipe(recipeId, userId);
+        long current = recipe.getProcessRevision() == null ? 0L : recipe.getProcessRevision();
+        boolean ownLastSave = recipe.getLastSaveId() != null && unconfirmedSaveIds.contains(recipe.getLastSaveId());
+        // First of all: a client that is behind must hear "changed elsewhere", which it can resolve, and not "not
+        // found" for a process the newer save removed, which it can't.
+        if (baseRevision != null && baseRevision != current && !ownLastSave) {
+            throw changedElsewhere();
+        }
+
+        List<Process> existing = processRepository.findByRecipeId(recipeId);
+        Map<Long, Process> existingById = new LinkedHashMap<>();
+        existing.forEach(process -> existingById.put(process.getId(), process));
 
         List<Process> toSave = new ArrayList<>();
         for (ProcessBatchItemDTO item : items) {
-            Process process = findProcessOrThrow(item.getProcessId());
-            requireBelongsToRecipe(process, recipeId);
-
-            process.setName(item.getName());
-            process.setDescription(item.getDescription());
-            if (item.getNodes() != null) {
-                process.setNodes(processMapper.toNodeEntities(item.getNodes()));
+            Process stored = existingById.get(item.getProcessId());
+            if (stored == null && baseRevision != null) {
+                // Removed after the revision this client holds: reloading (or adding it again) is what helps.
+                throw changedElsewhere();
             }
-            if (item.getEdges() != null) {
-                process.setEdges(processMapper.toEdgeEntities(item.getEdges()));
+            if (stored == null) {
+                throw new NoSuchElementException("Process " + item.getProcessId() + " does not belong to recipe " + recipeId);
             }
-            if (item.getViewport() != null) {
-                process.setViewport(processMapper.toViewportEntity(item.getViewport()));
-            }
-
+            Process process = replacement(stored, item);
             // Validates every item before any of them are saved below — a single invalid process
             // throws here and aborts the whole batch, leaving nothing partially persisted.
-            processValidator.validateOrThrow(process);
+            processValidator.validateOrThrow(process, existing);
             toSave.add(process);
         }
 
         // Claimed only once every item is known to be valid, so a rejected batch never moves the revision.
-        Long revision = claimRevision(recipeId, baseRevision);
-        List<Process> saved;
+        long claimed = claimRevision(recipeId, current, baseRevision == null, saveId);
         try {
-            saved = processRepository.saveAll(toSave);
+            toSave.forEach(this::saveKeepingPictures);
         } catch (RuntimeException e) {
             // No Mongo transactions here: give the claimed revision back (if nobody claimed a newer
             // one meanwhile) so the client's retry from the same base isn't a conflict with itself.
-            // Resending the full snapshot then repairs any process this partial saveAll did write.
-            if (baseRevision != null) {
-                recipeTemplateRepository.releaseProcessRevision(recipeId, revision);
-            }
+            // Resending the full snapshot then repairs any process this partial save did write.
+            recipeTemplateRepository.releaseProcessRevision(recipeId, claimed);
             throw e;
         }
-        touchRecipe(recipeId);
+        List<Process> saved = toSave;
+        long revision = finishRevision(recipeId, claimed);
+        eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(recipeId));
         log.info("event=process_batch_updated recipeId={} userId={} processCount={} stepCount={} edgeCount={} revision={}",
                 recipeId, userId, saved.size(),
                 saved.stream().mapToInt(p -> sizeOf(p.getNodes())).sum(),
@@ -236,28 +254,79 @@ public class ProcessService {
                 saved.stream().map(processMapper::toDTO).collect(Collectors.toList()));
     }
 
+    /** {@code stored} with the content of {@code item}: a new object, the pictures of stored steps kept. */
+    private Process replacement(Process stored, ProcessBatchItemDTO item) {
+        Process process = new Process();
+        process.setId(stored.getId());
+        process.setType(stored.getType());
+        process.setRecipeId(stored.getRecipeId());
+        process.setCreatedAt(stored.getCreatedAt());
+        process.setPicturesVersion(stored.getPicturesVersion());
+        process.setName(item.getName());
+        process.setDescription(item.getDescription());
+        process.setNodes(item.getNodes() != null ? processMapper.toNodeEntities(item.getNodes()) : stored.getNodes());
+        process.setEdges(item.getEdges() != null ? processMapper.toEdgeEntities(item.getEdges()) : stored.getEdges());
+        process.setViewport(item.getViewport() != null ? processMapper.toViewportEntity(item.getViewport()) : stored.getViewport());
+        StepPictures.keepStored(process.getNodes(), stored.getNodes());
+        return process;
+    }
+
     /**
-     * Atomically advances the recipe's process revision from {@code baseRevision} (see
-     * {@code RecipeTemplateRepository.claimProcessRevision}), failing with a 409 if another save got
-     * there first. A null base (older clients) bumps it unconditionally.
-     *
-     * @return the recipe's new revision
+     * Writes the process; when a picture job wrote onto its steps since it was read, takes that picture over and
+     * writes again.
      */
-    private Long claimRevision(Long recipeId, Long baseRevision) {
-        if (baseRevision == null) {
-            recipeTemplateRepository.incrementProcessRevision(recipeId);
-            return recipeTemplateRepository.findById(recipeId)
-                    .map(RecipeTemplate::getProcessRevision)
-                    .orElse(null);
+    private void saveKeepingPictures(Process process) {
+        for (int attempt = 0; attempt < MAX_PICTURE_RETRIES; attempt++) {
+            if (processRepository.saveContent(process)) {
+                return;
+            }
+            Process stored = processRepository.findById(process.getId()).orElseThrow(ProcessService::changedElsewhere);
+            StepPictures.keepStored(process.getNodes(), stored.getNodes());
+            process.setPicturesVersion(stored.getPicturesVersion());
         }
-        long claimed = baseRevision == 0L
-                ? recipeTemplateRepository.claimInitialProcessRevision(recipeId)
-                : recipeTemplateRepository.claimProcessRevision(recipeId, baseRevision);
-        if (claimed == 0) {
-            throw new RecipeRevisionConflictException(
-                    "This recipe was changed elsewhere (another tab or device) since it was opened here");
+        // Answered as "try again shortly"; the editor does that by itself.
+        throw new TransientDataAccessResourceException("Pictures kept arriving while process " + process.getId() + " was saved");
+    }
+
+    /**
+     * Atomically advances the recipe's process revision from {@code current} (see
+     * {@code RecipeTemplateRepository.claimProcessRevision}), failing with a 409 if another save got
+     * there first. With {@code unconditional} (older clients, which send no revision) it always advances.
+     *
+     * @return the claimed revision
+     */
+    private long claimRevision(Long recipeId, long current, boolean unconditional, String saveId) {
+        long claimed = current == 0L
+                ? recipeTemplateRepository.claimInitialProcessRevision(recipeId, saveId)
+                : recipeTemplateRepository.claimProcessRevision(recipeId, current, saveId);
+        if (claimed == 1) {
+            return current + 1;
         }
-        return baseRevision + 1;
+        if (!unconditional) {
+            throw changedElsewhere();
+        }
+        recipeTemplateRepository.incrementProcessRevision(recipeId);
+        return recipeTemplateRepository.findById(recipeId).map(RecipeTemplate::getProcessRevision).orElse(current + 1);
+    }
+
+    /**
+     * The steps are stored at this point, so nothing here may fail the save. Without the second step up the client
+     * simply holds the claimed revision, which is then the recipe's.
+     */
+    private long finishRevision(Long recipeId, long claimed) {
+        try {
+            return recipeTemplateRepository.finishProcessRevision(recipeId, claimed, LocalDateTime.now()) == 1
+                    ? claimed + 1 : claimed;
+        } catch (DataAccessException e) {
+            log.warn("event=recipe_revision_finish_failed recipeId={} revision={} errorType={}", recipeId, claimed,
+                    e.getClass().getSimpleName());
+            return claimed;
+        }
+    }
+
+    private static RecipeRevisionConflictException changedElsewhere() {
+        return new RecipeRevisionConflictException(
+                "This recipe was changed elsewhere (another tab or device) since it was opened here");
     }
 
     /**
@@ -302,8 +371,12 @@ public class ProcessService {
 
     /** The recipe changed when one of its processes did: keeps "recently updated" true to editing its steps. */
     private void touchRecipe(Long recipeId) {
-        recipeTemplateRepository.touchUpdatedAt(recipeId, LocalDateTime.now());
-        // Every process write goes through here, so this is the one place the recipe's derived data hears of it.
+        try {
+            recipeTemplateRepository.touchUpdatedAt(recipeId, LocalDateTime.now());
+        } catch (DataAccessException e) {
+            // The process itself is stored; failing the request now would make the client do it twice.
+            log.warn("event=recipe_touch_failed recipeId={} errorType={}", recipeId, e.getClass().getSimpleName());
+        }
         eventPublisher.publishEvent(new RecipeNutritionInputsChangedEvent(recipeId));
     }
 
@@ -346,7 +419,8 @@ public class ProcessService {
      * authorizing both recipes.
      *
      * @param sourceRecipeId the recipe whose processes are copied
-     * @param targetRecipeId the (already persisted) recipe the copies belong to
+     * @param targetRecipeId the id of the recipe the copies belong to; its document is best saved after this, so
+     *                       nobody can open the new recipe before its steps are there
      * @return the source-to-copy process id map, and the id of the copied MAIN process
      */
     public RecipeProcessCopyResult copyAllToRecipe(Long sourceRecipeId, Long targetRecipeId) {
@@ -368,7 +442,7 @@ public class ProcessService {
             Process copy = cloneIntoRecipe(source, processIdMap.get(source.getId()), targetRecipeId, processIdMap, nodeIdMaps);
             // Validates every copy before any of them are saved below, so an invalid source
             // process aborts the whole copy without leaving a partial set of processes behind.
-            processValidator.validateOrThrow(copy);
+            processValidator.validateOrThrow(copy, List.of());
             copies.add(copy);
             if (copy.getType() == ProcessType.MAIN) {
                 copiedMainId = copy.getId();

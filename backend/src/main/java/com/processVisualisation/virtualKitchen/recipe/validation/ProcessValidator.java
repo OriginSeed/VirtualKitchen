@@ -9,10 +9,8 @@ import com.processVisualisation.virtualKitchen.recipe.repository.ProcessReposito
 import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,11 +30,7 @@ import java.util.Set;
  * <p>
  * The one exception is Action On <em>step-output</em> references
  * ({@code data.step.actionOn.steps[].stepId}), because they point at other nodes of this same
- * graph: each must name an existing STEP (not a CONDITION, not itself) that has an Expected Output
- * and comes before the consuming step — an edge path leads from it to the consumer and not back,
- * with node order breaking the tie when the edges don't decide it (both reach each other through a
- * loop, or neither reaches the other because the steps aren't connected yet). This mirrors the frontend's
- * recipe-tool/model/recipeStepOutputs.ts, so a reference the editor offers always saves.
+ * graph: each must name an existing STEP (not a CONDITION, not itself).
  */
 @Component
 public class ProcessValidator {
@@ -58,19 +52,37 @@ public class ProcessValidator {
      */
     public ProcessValidationResult validate(Process process) {
         List<String> errors = new ArrayList<>();
-
         if (process == null) {
             errors.add("process is required");
             return new ProcessValidationResult(false, errors);
         }
 
         validateRecipeOwnership(process, errors);
+        validateGraph(process, errors);
+        if (process.getType() == ProcessType.MAIN && process.getRecipeId() != null) {
+            validateSingleMainProcess(process,
+                    processRepository.findByRecipeIdAndType(process.getRecipeId(), ProcessType.MAIN), errors);
+        }
+        return new ProcessValidationResult(errors.isEmpty(), errors);
+    }
+
+    /**
+     * The same checks for a caller that has already loaded the recipe, without reading anything again.
+     *
+     * @param recipeProcesses every process the recipe has now
+     * @throws ProcessValidationException if the process is invalid, with every error joined into the message
+     */
+    public void validateOrThrow(Process process, Collection<Process> recipeProcesses) {
+        List<String> errors = new ArrayList<>();
+        validateGraph(process, errors);
+        validateSingleMainProcess(process, recipeProcesses, errors);
+        throwIfAny(errors);
+    }
+
+    private void validateGraph(Process process, List<String> errors) {
         Set<String> nodeIds = validateNodes(process, errors);
         validateEdges(process, nodeIds, errors);
         validateStepOutputReferences(process, errors);
-        validateSingleMainProcess(process, errors);
-
-        return new ProcessValidationResult(errors.isEmpty(), errors);
     }
 
     /**
@@ -82,9 +94,12 @@ public class ProcessValidator {
      * @throws ProcessValidationException if the process is invalid, with every error joined into the message
      */
     public void validateOrThrow(Process process) {
-        ProcessValidationResult result = validate(process);
-        if (!result.isValid()) {
-            throw new ProcessValidationException(String.join("; ", result.getErrors()));
+        throwIfAny(validate(process).getErrors());
+    }
+
+    private static void throwIfAny(List<String> errors) {
+        if (!errors.isEmpty()) {
+            throw new ProcessValidationException(String.join("; ", errors));
         }
     }
 
@@ -172,21 +187,17 @@ public class ProcessValidator {
         }
     }
 
+    /**
+     * A step may only use the output of another step of the same process. Whether that step comes earlier and says what
+     * it makes is not checked here: those are unfinished recipes, not broken ones. Moving a step would otherwise stop
+     * every later save. The editor lists them among the things to fix before cooking.
+     */
     private void validateStepOutputReferences(Process process, List<String> errors) {
         List<ProcessNode> nodes = process.getNodes() == null ? List.of() : process.getNodes();
         Map<String, ProcessNode> nodeById = new LinkedHashMap<>();
-        Map<String, Integer> nodeIndex = new HashMap<>();
-        for (int i = 0; i < nodes.size(); i++) {
-            ProcessNode node = nodes.get(i);
+        for (ProcessNode node : nodes) {
             if (node == null || isBlank(node.getId())) continue;
             nodeById.putIfAbsent(node.getId(), node);
-            nodeIndex.putIfAbsent(node.getId(), i);
-        }
-
-        Map<String, List<String>> successors = new HashMap<>();
-        for (ProcessEdge edge : process.getEdges() == null ? List.<ProcessEdge>of() : process.getEdges()) {
-            if (edge == null || isBlank(edge.getSource()) || isBlank(edge.getTarget())) continue;
-            successors.computeIfAbsent(edge.getSource(), key -> new ArrayList<>()).add(edge.getTarget());
         }
 
         for (ProcessNode consumer : nodeById.values()) {
@@ -200,35 +211,9 @@ public class ProcessValidator {
                     errors.add(label + ": references an unknown node");
                 } else if (source.getKind() != ProcessNodeKind.STEP) {
                     errors.add(label + ": only a STEP's output can be referenced, not a " + source.getKind());
-                } else if (isBlank(expectedOutput(source))) {
-                    errors.add(label + ": the referenced step has no Expected Output");
-                } else if (!comesBefore(sourceId, consumer.getId(), successors, nodeIndex)) {
-                    errors.add(label + ": the referenced step comes after the consuming step");
                 }
             }
         }
-    }
-
-    /**
-     * Earlier-than: edges decide when only one of the two reaches the other; otherwise (a loop, or no
-     * connecting path yet) the earlier node in node order comes first.
-     */
-    private boolean comesBefore(String sourceId, String consumerId, Map<String, List<String>> successors, Map<String, Integer> nodeIndex) {
-        boolean forward = reaches(sourceId, consumerId, successors);
-        boolean backward = reaches(consumerId, sourceId, successors);
-        if (forward != backward) return forward;
-        return nodeIndex.get(sourceId) < nodeIndex.get(consumerId);
-    }
-
-    private boolean reaches(String from, String to, Map<String, List<String>> successors) {
-        Set<String> seen = new HashSet<>();
-        Deque<String> queue = new ArrayDeque<>(successors.getOrDefault(from, List.of()));
-        while (!queue.isEmpty()) {
-            String current = queue.poll();
-            if (current.equals(to)) return true;
-            if (seen.add(current)) queue.addAll(successors.getOrDefault(current, List.of()));
-        }
-        return false;
     }
 
     /** {@code data.step.actionOn.steps[].stepId} — the shape recipe-tool/model/recipeStepData.ts writes. */
@@ -243,22 +228,17 @@ public class ProcessValidator {
         return ids;
     }
 
-    private String expectedOutput(ProcessNode node) {
-        Object value = stepData(node).get("expectedOutput");
-        return value == null ? "" : String.valueOf(value);
-    }
-
     private Map<?, ?> stepData(ProcessNode node) {
         return node.getData() != null && node.getData().get("step") instanceof Map<?, ?> step ? step : Map.of();
     }
 
-    private void validateSingleMainProcess(Process process, List<String> errors) {
-        if (process.getType() != ProcessType.MAIN || process.getRecipeId() == null) {
+    private void validateSingleMainProcess(Process process, Collection<Process> recipeProcesses, List<String> errors) {
+        if (process.getType() != ProcessType.MAIN) {
             return;
         }
 
-        boolean anotherMainExists = processRepository.findByRecipeIdAndType(process.getRecipeId(), ProcessType.MAIN)
-                .stream()
+        boolean anotherMainExists = recipeProcesses.stream()
+                .filter(existing -> existing.getType() == ProcessType.MAIN)
                 .anyMatch(existing -> process.getId() == null || !process.getId().equals(existing.getId()));
 
         if (anotherMainExists) {

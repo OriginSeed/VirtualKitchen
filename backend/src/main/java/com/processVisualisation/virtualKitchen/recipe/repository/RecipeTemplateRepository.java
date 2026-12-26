@@ -9,13 +9,14 @@ import org.springframework.data.mongodb.repository.Update;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Spring Data MongoDB repository for {@link RecipeTemplate} documents, which represent the
  * reusable, user-authored recipe/process templates (name, description, owner, visibility) that
  * template steps, executions, and copies are built from.
  */
-public interface RecipeTemplateRepository extends MongoRepository<RecipeTemplate, Long> {
+public interface RecipeTemplateRepository extends MongoRepository<RecipeTemplate, Long>, RecipeTemplateUpdates {
 
     /**
      * Fetches all recipe templates owned by a given user.
@@ -68,10 +69,13 @@ public interface RecipeTemplateRepository extends MongoRepository<RecipeTemplate
     @Update("{ '$set': { 'visibility': ?1 } }")
     long setGroupVisibility(Long groupId, Visibility visibility);
 
-    /** Marks every version of a group as not main; followed by {@link #markPrimary}. */
-    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0 } ] }")
+    /**
+     * Marks every version of a group except {@code recipeId} as not main. Runs after {@link #markPrimary}: a recipe
+     * with two main versions for a moment is harmless, one without any would vanish from every list.
+     */
+    @Query("{ '$or': [ { 'versionGroupId': ?0 }, { '_id': ?0 } ], '_id': { '$ne': ?1 } }")
     @Update("{ '$set': { 'primaryVersion': false } }")
-    long clearPrimary(Long groupId);
+    long clearOtherPrimaries(Long groupId, Long recipeId);
 
     /** Marks one version as its group's main version. */
     @Query("{ '_id': ?0 }")
@@ -95,20 +99,38 @@ public interface RecipeTemplateRepository extends MongoRepository<RecipeTemplate
      * recipe-level process save). Use {@link #claimInitialProcessRevision} when the expected
      * revision is 0, since older documents have no {@code processRevision} field at all.
      *
+     * @param saveId the client's id of this save, null when it sent none
      * @return 1 if the revision was claimed, 0 if the recipe was saved by someone else since
      *         {@code expectedRevision} (or doesn't exist)
      */
     @Query("{ '_id': ?0, 'processRevision': ?1 }")
-    @Update("{ '$inc': { 'processRevision': 1 } }")
-    long claimProcessRevision(Long recipeId, Long expectedRevision);
+    @Update("{ '$inc': { 'processRevision': 1 }, '$set': { 'lastSaveId': ?2 } }")
+    long claimProcessRevision(Long recipeId, Long expectedRevision, String saveId);
 
     /**
      * {@link #claimProcessRevision} for an expected revision of 0: matches a recipe whose
      * {@code processRevision} is 0, null or absent (documents written before revisions existed).
      */
     @Query("{ '_id': ?0, '$or': [ { 'processRevision': 0 }, { 'processRevision': null } ] }")
-    @Update("{ '$inc': { 'processRevision': 1 } }")
-    long claimInitialProcessRevision(Long recipeId);
+    @Update("{ '$inc': { 'processRevision': 1 }, '$set': { 'lastSaveId': ?1 } }")
+    long claimInitialProcessRevision(Long recipeId, String saveId);
+
+    /**
+     * Moves the revision on once more after the steps of a claimed save are written, and notes the time. Someone who
+     * opened the recipe between the claim and the writing holds the claimed revision with the old steps; their next
+     * save must be a conflict instead of putting the old steps back.
+     *
+     * @return 1, or 0 if the revision is no longer {@code claimedRevision}
+     */
+    @Query("{ '_id': ?0, 'processRevision': ?1 }")
+    @Update("{ '$inc': { 'processRevision': 1 }, '$set': { 'updatedAt': ?2 } }")
+    long finishProcessRevision(Long recipeId, Long claimedRevision, LocalDateTime updatedAt);
+
+    /** The latest copy {@code userId} made of {@code sourceRecipeId}. */
+    Optional<RecipeTemplate> findFirstByCreatedByAndCopiedFromRecipeIdOrderByCreatedAtDesc(Long userId, Long sourceRecipeId);
+
+    /** The recipe {@code userId}'s request {@code clientRequestId} created, if it already did. */
+    Optional<RecipeTemplate> findFirstByCreatedByAndClientRequestId(Long userId, String clientRequestId);
 
     /**
      * Unconditionally bumps a recipe's process revision — for a batch save sent without a base

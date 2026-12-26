@@ -13,7 +13,7 @@ import java.util.List;
  * Spring Data MongoDB repository for {@link Process} documents (a recipe's
  * MAIN process or one of its nested SUBPROCESS documents).
  */
-public interface ProcessRepository extends MongoRepository<Process, Long> {
+public interface ProcessRepository extends MongoRepository<Process, Long>, ProcessUpdates {
 
     /**
      * Fetches every process (MAIN and any SUBPROCESS documents) belonging to a recipe.
@@ -67,11 +67,13 @@ public interface ProcessRepository extends MongoRepository<Process, Long> {
      * Atomically writes one STEP node's generated visualization fields in place (positional
      * update on the node whose {@code id} matches), without rewriting the rest of the process
      * document — so an editor save landing while a visuals job finishes is never overwritten, and
-     * a process deleted meanwhile is not re-created (no upsert).
+     * a process deleted meanwhile is not re-created (no upsert). The picture the editor may have kept on the node in
+     * its own shape is removed, so the old one can't win over this one after a reload.
      *
      * @return the number of processes updated: 0 if the process or the node no longer exists
      */
     @Query("{ '_id': ?0, 'nodes.id': ?1 }")
-    @Update("{ '$set': { 'nodes.$.data.visualizationAssetId': ?2, 'nodes.$.data.imagePrompt': ?3, 'nodes.$.data.imageUrl': ?4 } }")
+    @Update("{ '$set': { 'nodes.$.data.visualizationAssetId': ?2, 'nodes.$.data.imagePrompt': ?3, 'nodes.$.data.imageUrl': ?4 }, "
+            + "'$unset': { 'nodes.$.data.visualization': '' }, '$inc': { 'picturesVersion': 1 } }")
     long setStepVisualization(Long processId, String nodeId, Long visualizationAssetId, String imagePrompt, String imageUrl);
 }
