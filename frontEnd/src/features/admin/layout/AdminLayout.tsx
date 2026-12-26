@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { ADMIN_BASE, ADMIN_SECTIONS } from './adminSections'
 import { PhoneBackLink } from '../../../shared/components/page'
+import { useCurrentLinkInView } from '../../../shared/hooks/useCurrentLinkInView'
 import './admin.css'
 
 /**
@@ -8,10 +9,11 @@ import './admin.css'
  * to admins; the backend enforces the ADMIN role on every call.
  */
 export default function AdminLayout() {
+  const tabsRef = useCurrentLinkInView<HTMLElement>()
   return (
     <div className="admin-area">
       <PhoneBackLink to="/kitchen" label="Kitchen" />
-      <nav className="admin-subnav" aria-label="Admin features">
+      <nav ref={tabsRef} className="admin-subnav" aria-label="Admin features">
         <span className="admin-subnav-title">Admin</span>
         {ADMIN_SECTIONS.map(section => (
           <NavLink

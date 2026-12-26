@@ -61,13 +61,13 @@ class RecipeReadinessEvaluatorTest {
     @Test
     void summarizeNamesTheFirstBlockerAndCountsTheRest() {
         Readiness readiness = new Readiness(List.of(
-                new Issue("MAIN_EMPTY", RecipeReadinessEvaluator.Severity.BLOCKER, 1L, null, "The main process has no steps yet."),
+                new Issue("MAIN_EMPTY", RecipeReadinessEvaluator.Severity.BLOCKER, 1L, null, "The recipe has no cooking steps yet."),
                 new Issue("PREP_EMPTY", RecipeReadinessEvaluator.Severity.BLOCKER, 2L, null, "x"),
                 new Issue("PREP_OUTPUT_UNUSED", RecipeReadinessEvaluator.Severity.WARNING, 2L, null, "y")));
 
         assertFalse(readiness.ready());
         String summary = RecipeReadinessEvaluator.summarize(readiness);
-        assertTrue(summary.contains("The main process has no steps yet."), summary);
+        assertTrue(summary.contains("The recipe has no cooking steps yet."), summary);
         assertTrue(summary.contains("(and 1 more issue)"), summary);
     }
 

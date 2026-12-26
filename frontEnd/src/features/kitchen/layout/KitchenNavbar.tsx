@@ -1,30 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { User } from '../../../types/User'
-import logoIcon from '../../../assets/kitchen/blackShadowChef.png'
-import { useCartCount } from '../../../shared/cart/useCartCount'
-import { useFeedback } from '../../../shared/feedback/feedbackContext'
-import { useTheme } from '../../../shared/theme/themeContext'
-import { kitchenAreaOf, type KitchenArea } from './kitchenSections'
+import { LOGO_URL } from '../../../shared/brand'
+import AccountItemButton from './AccountItemButton'
+import { areaLinks, KITCHEN_BASE, kitchenAreaOf, NEW_RECIPE_PATH } from './kitchenSections'
+import { useAccountItems } from './useAccountItems'
 import './KitchenNavbar.css'
 
 interface KitchenNavbarProps {
   user: User
   onLogout: () => void
-  /** Extra status shown before the cart (the app puts the background-AI indicator here). */
+  /** Extra status (the app puts the background AI work and the credit balance here). */
   extras?: ReactNode
 }
-
-/** Where "+ New recipe" goes: My Recipes, with the create dialog open. */
-export const NEW_RECIPE_PATH = '/kitchen/recipes?create=1'
-
-type AreaLink = { area: KitchenArea; to: string; label: string; icon: string }
-
-const areaLinks = (isAdmin: boolean): AreaLink[] => [
-  { area: 'kitchen', to: '/kitchen', label: 'My Kitchen', icon: '🏠' },
-  { area: 'discover', to: '/kitchen/discover', label: 'Discover', icon: '🌍' },
-  ...(isAdmin ? [{ area: 'admin' as const, to: '/kitchen/admin', label: 'Admin', icon: '🛠️' }] : []),
-]
 
 function getInitials(name?: string) {
   if (!name?.trim()) return 'U'
@@ -37,13 +25,10 @@ function getInitials(name?: string) {
 const visibleMenuItems = (menu: HTMLElement | null) =>
   Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
 
-function ProfileMenu({ user, onNavigate, onFeedback, onLogout }: {
-  user: User
-  onNavigate: (to: string) => void
-  onFeedback: () => void
-  onLogout: () => void
-}) {
+function ProfileMenu({ user, onClose, onLogout }: { user: User; onClose: () => void; onLogout: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null)
+  // Admins have Admin in the bar itself.
+  const items = useAccountItems({ user, feedbackSource: 'profile_menu', onClose, onLogout }).filter((item) => item.key !== 'admin')
 
   // Keyboard users land on the first item, and can move with the arrow keys.
   useEffect(() => {
@@ -72,54 +57,19 @@ function ProfileMenu({ user, onNavigate, onFeedback, onLogout }: {
       <div className="profile-menu-divider" />
 
       <div className="profile-menu-section">
-        <button type="button" role="menuitem" className="profile-menu-item profile-menu-buy" onClick={() => onNavigate('/kitchen/credits')}>
-          <span className="profile-menu-item-icon" aria-hidden="true">⚡</span>
-          <span>
-            <strong>Buy AI credits</strong>
-            <small>Top up for recipes, visuals and narration</small>
-          </span>
-          <span className="profile-menu-buy-cta" aria-hidden="true">Buy</span>
-        </button>
-        <button type="button" role="menuitem" className="profile-menu-item" onClick={() => onNavigate('/kitchen/settings')}>
-          <span className="profile-menu-item-icon" aria-hidden="true">⚙️</span>
-          <span>
-            <strong>Account settings</strong>
-            <small>AI quality, narration voice and credits</small>
-          </span>
-        </button>
-        <button type="button" role="menuitem" className="profile-menu-item" onClick={onFeedback}>
-          <span className="profile-menu-item-icon" aria-hidden="true">💬</span>
-          <span>
-            <strong>Send feedback</strong>
-            <small>Report a bug or suggest an idea</small>
-          </span>
-        </button>
+        {items.map((item) => <AccountItemButton key={item.key} item={item} role="menuitem" />)}
       </div>
-
-      <div className="profile-menu-divider" />
-
-      <button type="button" role="menuitem" className="profile-menu-item profile-menu-logout" onClick={onLogout}>
-        <span className="profile-menu-item-icon" aria-hidden="true">🚪</span>
-        <span>
-          <strong>Log out</strong>
-          <small>Sign out of Virtual Kitchen</small>
-        </span>
-      </button>
     </div>
   )
 }
 
 /**
- * The signed-in navbar: brand, the top-level areas (My Kitchen, Discover, and Admin for admins), then the
- * always-available actions — New recipe, background AI status, cart, theme and the profile menu.
+ * The signed-in top bar: brand, the app's places (Kitchen, Recipes, Pantry, and Admin for admins), then background AI
+ * work, the credit balance, Create and the account menu. On phones the bottom tabs take over all but the status.
  */
 export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarProps) {
   const [profileOpen, setProfileOpen] = useState(false)
-  const { openFeedback } = useFeedback()
-  const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { theme, toggleTheme } = useTheme()
-  const cartCount = useCartCount(user.id)
   const activeArea = kitchenAreaOf(pathname)
   const links = areaLinks(user.userType === 'ADMIN')
 
@@ -145,17 +95,12 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
     }
   }, [profileOpen])
 
-  const go = (to: string) => {
-    setProfileOpen(false)
-    navigate(to)
-  }
-
   return (
     <nav className="kitchen-navbar" aria-label="Main">
       <div className="navbar-brand">
-        <Link to="/" className="navbar-brand-link" aria-label="Virtual Kitchen — Home">
+        <Link to={KITCHEN_BASE} className="navbar-brand-link" aria-label="Virtual Kitchen, home">
           <span className="kitchen-logo">
-            <img src={logoIcon} alt="" />
+            <img src={LOGO_URL} alt="" />
           </span>
           <span className="kitchen-brand-name">Virtual Kitchen</span>
         </Link>
@@ -175,32 +120,12 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
       </div>
 
       <div className="navbar-profile" ref={profileRef}>
-        <Link to={NEW_RECIPE_PATH} className="navbar-new-recipe" title="Create a new recipe">
-          <span aria-hidden="true">+</span>
-          <span className="navbar-new-recipe-label">New recipe</span>
-        </Link>
-
         {extras}
 
-        <Link
-          to="/kitchen/shop?cart=open"
-          className="navbar-icon-button navbar-cart"
-          aria-label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Cart, empty'}
-          title="Cart"
-        >
-          <span aria-hidden="true">🛒</span>
-          {cartCount > 0 && <span className="navbar-cart-badge" aria-hidden="true">{cartCount > 99 ? '99+' : cartCount}</span>}
+        <Link to={NEW_RECIPE_PATH} className="navbar-new-recipe" title="Create a recipe">
+          <span aria-hidden="true">+</span>
+          <span className="navbar-new-recipe-label">Create</span>
         </Link>
-
-        <button
-          type="button"
-          className="navbar-icon-button"
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-        >
-          {theme === 'dark' ? '☀️' : '🌙'}
-        </button>
 
         <button
           ref={triggerRef}
@@ -221,15 +146,8 @@ export default function KitchenNavbar({ user, onLogout, extras }: KitchenNavbarP
         {profileOpen && (
           <ProfileMenu
             user={user}
-            onNavigate={go}
-            onFeedback={() => {
-              setProfileOpen(false)
-              openFeedback({ source: 'profile_menu' })
-            }}
-            onLogout={() => {
-              setProfileOpen(false)
-              onLogout()
-            }}
+            onClose={() => setProfileOpen(false)}
+            onLogout={onLogout}
           />
         )}
       </div>

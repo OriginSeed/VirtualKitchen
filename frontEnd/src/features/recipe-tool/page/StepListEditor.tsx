@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { plural } from '@vk/core/format/number'
 import { ProcessApi, RecipeDetailApi } from '../../../api'
 import type { Process, ProcessNode } from '../../../types/process'
 import { useConfirm } from '../../../shared/components/confirm/confirmContext'
@@ -8,8 +9,7 @@ import RecipeStepPanel from '../editor/components/RecipeStepPanel'
 import RecipeSaveStatus from '../editor/components/RecipeSaveStatus'
 import { useResolveConflict } from '../session/useResolveConflict'
 import { PREPARATION_NAME } from '../model/mergePreparations'
-import { expectedOutputOf, getPreparationProcess } from '../model/preparationFlows'
-import { normalizeConditionNodeData } from '../model/recipeConditionData'
+import { getPreparationProcess } from '../model/preparationFlows'
 import { DEFAULT_NODE_SIZE, RECIPE_NODE_TYPES } from '../model/recipeNodeTypes'
 import {
   applyRecipeStepFieldUpdate,
@@ -24,27 +24,18 @@ import {
   type RecipeStepNodeData,
 } from '../model/recipeStepData'
 import { buildStepOutputGraph } from '../model/recipeStepOutputs'
-import { toPlainText } from '../model/stepAnnotations'
 import { insertStep, moveStep, removeStep, stepChains, type StepChain } from '../model/stepList'
-import { getProcessReadingOrder } from '../model/processReadingOrder'
 import { useRecipeSession } from '../session/sessionContext'
 import { useRecipeReadiness } from '../session/useRecipeReadiness'
-import type { RecipeAiTaskType } from '../../../types/recipeAiWorkflow'
-import PhoneAiMenu from './PhoneAiMenu'
-import PhoneAiStatusBar from './PhoneAiStatusBar'
+import { buildRecipePresentation, describeRef, type RecipeTimelineItem } from '../view/model/recipeView'
 import './StepListEditor.css'
-import './PhoneAiCreation.css'
 
 type StepListEditorProps = {
   recipeId: number
   onClose: () => void
   onMainProcessChanged: (mainProcessId: number) => void
-  /** Opens AI Recipe Creation (with `tasks` pre-ticked); adds the AI menu and AI status bar here. */
-  onOpenAi?: (tasks?: RecipeAiTaskType[]) => void
-  /** Opens the recipe's visuals. */
-  onOpenVisuals?: () => void
-  /** Opens "Create or edit flow with AI" (Override with new flow / Edit current flow). */
-  onOpenFlow?: () => void
+  /** Closes the list and opens Ask AI, offered while there are no steps. */
+  onAskAi: () => void
 }
 
 const newId = () => crypto.randomUUID()
@@ -61,36 +52,28 @@ const newStepNode = (): ProcessNode => ({
   deletable: true,
 })
 
-/** What a row says about a node: a step's derived title and timing, or a check's question. */
-const rowText = (node: ProcessNode) => {
-  if (node.kind === 'CONDITION') {
-    const question = normalizeConditionNodeData(node.data).condition.question.trim()
-    return { title: question || 'Check', detail: 'Check · edit branches on a computer', isCheck: true }
+/** What a row says: the step as the recipe page has it, or a check's question and where its answers lead. */
+const rowText = (item: RecipeTimelineItem, node: ProcessNode) => {
+  if (item.kind === 'check') {
+    return {
+      title: item.question,
+      detail: item.outcomes
+        .map(({ answer, direction, target }) => `${answer}: ${direction === 'back' ? 'back to ' : ''}${describeRef(target, false)}`)
+        .join(' · '),
+    }
   }
-  const data = normalizeRecipeStepNodeData(node.data)
-  const { step } = data
-  // References to other steps or ingredients are stored as `@[label](kind:id)`: show their labels, never the ids.
-  const description = toPlainText(step.actionDescription).trim()
-  const parts = [
-    step.durationValue && step.durationUnit ? `${step.durationValue} ${step.durationUnit}` : '',
-    step.actionOn.ingredients.length > 0
-      ? `${step.actionOn.ingredients.length} ingredient${step.actionOn.ingredients.length === 1 ? '' : 's'}`
-      : '',
-  ].filter(Boolean)
-  return {
-    title: data.title.trim() || 'New step: choose an action',
-    detail: parts.join(' · ') || description.slice(0, 70),
-    isCheck: false,
-  }
+  const { step } = normalizeRecipeStepNodeData(node.data)
+  if (!step.action && !step.actionDescription.trim()) return { title: 'New step: choose an action', detail: '' }
+  return { title: item.name, detail: item.nameSaysAll ? '' : item.instructionText }
 }
 
 /**
- * Phones (and anywhere the canvas isn't open): a recipe's steps as lists — one per Preparation flow, then the main
- * process. Steps are added, edited (with the editor's own step form), reordered and deleted here; the connections
- * follow the list order. Checks and branches are shown but need the canvas. Every change goes through the recipe
- * session, so undo, autosave and readiness work exactly as in the editor.
+ * Phones (and anywhere the canvas isn't open): a recipe's steps as lists, one for each thing made ready first, then
+ * the cooking, with the recipe page's numbers and words. Steps are added, edited (with the editor's own step form),
+ * reordered and deleted here; the connections follow the list order. Checks and branches are shown but need the
+ * canvas. Every change goes through the recipe session, so undo, autosave and readiness work exactly as in the editor.
  */
-export default function StepListEditor({ recipeId, onClose, onMainProcessChanged, onOpenAi, onOpenVisuals, onOpenFlow }: StepListEditorProps) {
+export default function StepListEditor({ recipeId, onClose, onMainProcessChanged, onAskAi }: StepListEditorProps) {
   const session = useRecipeSession()
   const resolveConflict = useResolveConflict()
   const readiness = useRecipeReadiness()
@@ -99,6 +82,7 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
   const processes = useMemo(() => session?.getProcesses() ?? [], [session])
   const main = processes.find((process) => process.type === 'MAIN') ?? null
   const preparation = getPreparationProcess(processes)
+  const { sections } = useMemo(() => buildRecipePresentation(processes), [processes])
   const [editing, setEditing] = useState<{ processId: number; nodeId: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -106,7 +90,7 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      // The AI menu sheet or an AI dialog over the list closes by itself.
+      // A sheet or dialog over the list closes by itself.
       if (document.querySelector('.vk-bottom-sheet-backdrop, .flow-canvas-export-modal-overlay')) return
       if (editing) setEditing(null)
       else onClose()
@@ -180,13 +164,13 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
       session.updateProcess(created.id, insertStep(created, null, null, node, newId))
       setEditing({ processId: created.id, nodeId: node.id })
     } catch (error) {
-      notifyError(errorMessage(error, 'Unable to start the main process'))
+      notifyError(errorMessage(error, 'Unable to add the first step'))
     } finally {
       setBusy(false)
     }
   }
 
-  /** A new Preparation flow (creating the recipe's Preparation first when it has none). */
+  /** Something else to make ready first: a new group (creating the recipe's Preparation when it has none). */
   const addPreparationFlow = async () => {
     if (!session) return
     let target = preparation
@@ -198,7 +182,7 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
         session.addProcess(created, { persisted: true })
         target = created
       } catch (error) {
-        notifyError(errorMessage(error, 'Unable to add the Preparation'))
+        notifyError(errorMessage(error, 'Unable to add a preparation'))
         return
       } finally {
         setBusy(false)
@@ -238,42 +222,45 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
     [editingProcess],
   )
 
-  const renderChain = (process: Process, chain: StepChain, heading: string | null) => {
+  const renderChain = (process: Process, chain: StepChain, part: string | null) => {
     const nodeById = new Map(process.nodes.map((node) => [node.id, node]))
+    const section = sections.find((candidate) => candidate.key === String(process.id))
+    const itemKey = (id: string) => `${process.id}:${id}`
+    const itemIndex = new Map(section?.items.map((item, index) => [item.key, index]))
+    const indexOf = (id: string) => itemIndex.get(itemKey(id)) ?? 0
+    // What is made ready first is one step of the recipe: it has the number, and its steps are points under it.
+    const flow = section?.flows?.find((candidate) => candidate.items.some((item) => item.key === itemKey(chain.ids[0])))
+    const heading = flow ? `${flow.number} · ${flow.title}` : part
     // A part with checks or branches is listed in the order the recipe reads (an editable chain already is).
-    const readingIndex = new Map(getProcessReadingOrder(process).map((node, index) => [node.id, index]))
-    const ids = chain.editable
-      ? chain.ids
-      : [...chain.ids].sort((a, b) => (readingIndex.get(a) ?? 0) - (readingIndex.get(b) ?? 0))
-    // Steps are numbered; checks aren't.
-    let stepNumber = 0
+    const ids = chain.editable ? chain.ids : [...chain.ids].sort((a, b) => indexOf(a) - indexOf(b))
     return (
       <div className="step-list-chain" key={`${process.id}:${chain.ids[0]}`}>
         {heading && <h3 className="step-list-chain-title">{heading}</h3>}
         {!chain.editable && (
-          <p className="step-list-note">This part has checks or branches: reorder or add steps here on a tablet or computer. You can still edit each step.</p>
+          <p className="step-list-note">Tap a step to change it. Because there are checks here, steps can only be added or moved on a computer or tablet.</p>
         )}
         <ol className="step-list-rows">
           {ids.map((id, index) => {
             const node = nodeById.get(id)
-            if (!node) return null
-            const text = rowText(node)
-            if (!text.isCheck) stepNumber += 1
+            const item = section?.items[indexOf(id)]
+            if (!node || item?.key !== itemKey(id)) return null
+            const text = rowText(item, node)
+            const isCheck = item.kind === 'check'
             const issues = issueCount(id)
             return (
-              <li key={id} className={`step-list-row${text.isCheck ? ' is-check' : ''}`}>
+              <li key={id} className={`step-list-row${isCheck ? ' is-check' : ''}`}>
                 <button
                   type="button"
                   className="step-list-row-main"
-                  disabled={text.isCheck}
+                  disabled={isCheck}
                   onClick={() => setEditing({ processId: process.id, nodeId: id })}
                 >
-                  <span className="step-list-number" aria-hidden="true">{text.isCheck ? '?' : stepNumber}</span>
+                  <span className="step-list-number" aria-hidden="true">{isCheck ? '?' : flow ? '•' : item.number}</span>
                   <span className="step-list-text">
                     <strong>{text.title}</strong>
                     {text.detail && <small>{text.detail}</small>}
                   </span>
-                  {issues > 0 && <span className="step-list-issues" aria-label={`${issues} readiness issue${issues === 1 ? '' : 's'}`}>{issues}</span>}
+                  {issues > 0 && <span className="step-list-issues" aria-label={`${plural(issues, 'thing')} to finish`}>{issues}</span>}
                 </button>
                 {chain.editable && (
                   <span className="step-list-move">
@@ -306,35 +293,24 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
           )}
         </span>
         <span className="step-list-header-actions">
-          {onOpenAi && onOpenVisuals && onOpenFlow && (
-            <PhoneAiMenu recipeId={recipeId} onOpenAi={onOpenAi} onOpenVisuals={onOpenVisuals} onOpenFlow={onOpenFlow} variant="header" />
-          )}
           <button type="button" className="step-list-header-btn is-icon" aria-label="Undo" title="Undo" disabled={!session?.canUndo} onClick={() => session?.undo()}>↶</button>
           <button type="button" className="step-list-header-btn is-icon" aria-label="Redo" title="Redo" disabled={!session?.canRedo} onClick={() => session?.redo()}>↷</button>
           <button type="button" className="step-list-header-btn is-icon is-close" aria-label="Done: close Edit steps" title="Done" onClick={onClose}>✕</button>
         </span>
       </header>
 
-      {onOpenAi && onOpenVisuals && (
-        <PhoneAiStatusBar recipeId={recipeId} onOpenAi={() => onOpenAi()} onOpenVisuals={onOpenVisuals} />
-      )}
-
       <div className="step-list-body">
         <section className="step-list-section" aria-label="Preparation">
           <h2 className="step-list-section-title">Preparation</h2>
-          <p className="step-list-note">Each flow prepares one component (its last step names it) for the main process.</p>
-          {preparationChains.map((chain, index) => {
-            const last = preparation!.nodes.find((node) => node.id === chain.ids[chain.ids.length - 1])
-            const output = last ? expectedOutputOf(last) : ''
-            return renderChain(preparation!, chain, `Flow ${index + 1}${output ? ` · ${output}` : ''}`)
-          })}
+          <p className="step-list-note">What to make ready before cooking, like chopped onions or a marinade.</p>
+          {preparationChains.map((chain) => renderChain(preparation!, chain, null))}
           <button type="button" className="step-list-add is-secondary" disabled={busy} onClick={() => void addPreparationFlow()}>
-            + New preparation flow
+            {preparationChains.length > 0 ? '+ Prepare something else' : '+ Prepare something first'}
           </button>
         </section>
 
-        <section className="step-list-section" aria-label="Main process">
-          <h2 className="step-list-section-title">Main process</h2>
+        <section className="step-list-section" aria-label="Cooking">
+          <h2 className="step-list-section-title">Cooking</h2>
           {mainChains.map((chain, index) => renderChain(main!, chain, mainChains.length > 1 ? `Part ${index + 1}` : null))}
           {main && mainChains.length === 0 && (
             <button type="button" className="step-list-add" onClick={() => addStep(main, null, null)}>+ Add the first step</button>
@@ -342,9 +318,9 @@ export default function StepListEditor({ recipeId, onClose, onMainProcessChanged
           {!main && (
             <button type="button" className="step-list-add" disabled={busy} onClick={() => void createMainWithStep()}>+ Add the first step</button>
           )}
-          {(!main || mainChains.length === 0) && onOpenAi && (
-            <button type="button" className="step-list-add is-secondary" onClick={() => onOpenAi(['PROCESS'])}>
-              ✨ Or describe it and let AI write the steps
+          {(!main || mainChains.length === 0) && (
+            <button type="button" className="step-list-add is-secondary" onClick={onAskAi}>
+              ✨ Or ask AI to write the steps
             </button>
           )}
         </section>

@@ -41,33 +41,16 @@ export const API = {
     byKitchenId: (kitchenId: number) => `/api/v1/inventory/kitchen/${kitchenId}`,
   },
 
-  // Shop Items
-  shop: {
+  // Changing one's own pantry
+  pantry: {
+    items: (kitchenId: number) => `/api/v1/pantry/${kitchenId}/items`,
+    item: (kitchenId: number, inventoryId: number) => `/api/v1/pantry/${kitchenId}/items/${inventoryId}`,
+  },
+
+  // The ingredients and equipment everyone picks from
+  catalog: {
     ingredients: '/api/v1/ingredients',
     equipment: '/api/v1/equipments',
-  },
-
-  // Orders
-  orders: {
-    list: '/api/v1/orders',
-    byUserId: (userId: number) => `/api/v1/orders/user/${userId}`,
-  },
-
-  // Recipe orders: order one of your recipes to be prepared and delivered (simulated).
-  recipeOrders: {
-    list: '/api/v1/recipe-orders',
-    byId: (orderId: number) => `/api/v1/recipe-orders/${orderId}`,
-    confirm: (orderId: number) => `/api/v1/recipe-orders/${orderId}/confirm`,
-    availability: (orderId: number) => `/api/v1/recipe-orders/${orderId}/availability`,
-    reserve: (orderId: number) => `/api/v1/recipe-orders/${orderId}/reserve`,
-    pay: (orderId: number) => `/api/v1/recipe-orders/${orderId}/pay`,
-    advance: (orderId: number) => `/api/v1/recipe-orders/${orderId}/advance`,
-    cancel: (orderId: number) => `/api/v1/recipe-orders/${orderId}/cancel`,
-  },
-
-  // The signed-in user's saved default delivery address.
-  deliveryAddress: {
-    mine: '/api/v1/users/me/delivery-address',
   },
 
   // Recipes / Process Templates
@@ -178,9 +161,10 @@ export const API = {
       `/api/v1/recipes/${recipeId}/processes/${processId}/steps/${encodeURIComponent(stepId)}/narration`,
   },
 
-  // Recipe assistant chat: one general thread and one per recipe version.
+  // The AI chats (writing a recipe, and one per recipe version) and AI recipe search.
   assistant: {
     threads: '/api/v1/assistant/threads',
+    recipeSearch: '/api/v1/assistant/recipe-search',
     messages: '/api/v1/assistant/threads/messages',
     applied: (messageId: string) => `/api/v1/assistant/threads/messages/${encodeURIComponent(messageId)}/applied`,
   },
@@ -198,6 +182,8 @@ export const API = {
     myPreferences: '/api/v1/users/me/ai-preferences',
     myCredits: '/api/v1/users/me/ai-credits',
     myCreditHistory: '/api/v1/users/me/ai-credits/history',
+    newRecipeEstimate: '/api/v1/ai/new-recipe-estimate',
+    openWorkflows: '/api/v1/ai/open-workflows',
   },
 
   // Buying credit packs (Razorpay)

@@ -16,6 +16,15 @@ type ActionMenuProps = {
   className?: string
 }
 
+const SCREEN_MARGIN = 8
+
+/** The menu opens leftwards from its button; one that would stick out of the screen there is moved back in. */
+const keepOnScreen = (menu: HTMLDivElement | null) => {
+  if (!menu) return
+  const hidden = SCREEN_MARGIN - menu.getBoundingClientRect().left
+  if (hidden > 0) menu.style.right = `${-hidden}px`
+}
+
 /** A "⋯" button with a small menu: closes on choosing an item, clicking elsewhere, or Escape. */
 export default function ActionMenu({ items, label, placement = 'down', className = '' }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
@@ -54,7 +63,7 @@ export default function ActionMenu({ items, label, placement = 'down', className
       </button>
 
       {open && (
-        <div className={`action-menu-popover ${placement}`} role="menu">
+        <div ref={keepOnScreen} className={`action-menu-popover ${placement}`} role="menu">
           {items.map(item => (
             <button
               key={item.label}

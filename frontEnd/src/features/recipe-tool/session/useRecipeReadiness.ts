@@ -61,9 +61,9 @@ export function useReadinessGate(onShowIssue?: (issue: ReadinessIssue) => void) 
 
 /**
  * Cook mode's gate: like `useReadinessGate`, but an unfinished recipe isn't a dead end — the cook can still walk
- * through what is there as a preview. Resolves 'cook' (ready), 'preview' (not ready, previewing anyway) or null.
+ * through what is there as a preview. `what` names what is being opened, for its messages. Resolves 'cook' (ready), 'preview' (not ready, previewing anyway) or null.
  */
-export function useCookModeGate() {
+export function useCookModeGate(what = 'cook mode') {
   const session = useRecipeSession()
   const confirm = useConfirm()
   const { notifyError } = useNotifications()
@@ -74,7 +74,7 @@ export function useCookModeGate() {
     if (session.canEdit) {
       const saved = await session.saveNow()
       if (!saved.ok) {
-        notifyError(`Your latest changes couldn't be saved, so cook mode didn't start. ${saved.error ?? 'Please try again.'}`)
+        notifyError(`Your latest changes couldn't be saved, so ${what} didn't start. ${saved.error ?? 'Please try again.'}`)
         return null
       }
     }
@@ -96,5 +96,5 @@ export function useCookModeGate() {
       tone: 'default',
     })
     return preview ? 'preview' : null
-  }, [session, confirm, notifyError])
+  }, [session, confirm, notifyError, what])
 }

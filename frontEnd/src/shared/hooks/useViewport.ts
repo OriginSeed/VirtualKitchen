@@ -27,6 +27,14 @@ export interface Viewport {
   coarse: boolean
 }
 
+/**
+ * Whether touch is the main input. Focusing a text field there opens the on-screen keyboard over the page, so a panel
+ * that opens leaves its field for the user to tap.
+ */
+export function isTouchScreen(): boolean {
+  return window.matchMedia?.('(pointer: coarse)').matches ?? false
+}
+
 function read(): Viewport {
   if (typeof window === 'undefined') {
     return {
@@ -40,7 +48,6 @@ function read(): Viewport {
   const isPhoneLandscape = isLandscape && height <= PHONE_LANDSCAPE_MAX_HEIGHT
   const isPhonePortrait = !isLandscape && width <= PHONE_MAX_WIDTH
   const isPhone = isPhonePortrait || isPhoneLandscape || width <= PHONE_MAX_WIDTH
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
   return {
     width,
     height,
@@ -49,7 +56,7 @@ function read(): Viewport {
     isPhone,
     isTablet: !isPhone && width <= TABLET_MAX_WIDTH,
     isLandscape,
-    coarse,
+    coarse: isTouchScreen(),
   }
 }
 

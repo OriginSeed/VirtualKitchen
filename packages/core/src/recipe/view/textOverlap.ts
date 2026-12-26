@@ -1,16 +1,17 @@
 /**
- * Whether one piece of recipe text only restates another — so the Recipe Process can say each
- * thing once (see buildRecipePresentation: a step's name and its expected result are shown only
- * when they add something to its instruction). Pure and dependency-free.
+ * What one piece of recipe text adds to another, so the Recipe Process can say each thing once (see
+ * buildRecipePresentation: a step's explanation and expected result are shown only when they add something to its
+ * instruction). Pure, so it is unit-tested.
  */
+import { capitalized } from '../../format/words.ts'
 
 const FILLER_WORDS = new Set([
   'the', 'and', 'with', 'into', 'until', 'for', 'its', 'are', 'some', 'your', 'them', 'then',
   'from', 'over', 'all', 'this', 'that', 'out', 'well', 'little', 'bit',
 ])
 
-/** A rough word stem, enough to match "chopped" with "chop" and "onions" with "onion". */
-const stem = (word: string) => {
+/** A rough word stem, enough to match "chopped" with "chop" and "onions" with "onion". Lower-case words only. */
+export const stem = (word: string) => {
   let result = word
   for (const suffix of ['ingly', 'ing', 'edly', 'ed', 'ly', 'es', 's']) {
     if (result.length > suffix.length + 2 && result.endsWith(suffix)) {
@@ -23,11 +24,15 @@ const stem = (word: string) => {
   return result
 }
 
-/** Units written out and abbreviated mean the same: "10 minutes" restates "10 min". */
-const SAME_AS: Record<string, string> = { minut: 'min', mins: 'min', hour: 'hr', hrs: 'hr', second: 'sec', secs: 'sec' }
+/** Stems that mean the same: units written out ("10 minutes" restates "10 min") and irregular forms ("torn", "tear"). */
+const SAME_AS: Record<string, string> = {
+  minut: 'min', mins: 'min', hour: 'hr', hrs: 'hr', second: 'sec', secs: 'sec', tablespoon: 'tbsp', teaspoon: 'tsp',
+  beaten: 'beat', dri: 'dry', fri: 'fry', frozen: 'freez', ground: 'grind', hot: 'heat', torn: 'tear',
+}
 
-const contentWords = (text: string) =>
-  text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !FILLER_WORDS.has(word)).map((word) => {
+/** The stems of a text's meaningful words. */
+export const contentWords = (text: string) =>
+  text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word.length > 2 && !FILLER_WORDS.has(word)).map((word) => {
     const stemmed = stem(word)
     return SAME_AS[stemmed] ?? stemmed
   })
@@ -44,9 +49,35 @@ export const restatesText = (text: string, against: string[]) => {
   return words.filter((word) => known.has(word)).length / words.length >= 0.8
 }
 
-/** Words that start a new phrase of an instruction: "Cut the chicken | into medium pieces | until …". */
+/** Words that say nothing about the food itself: "the onions you prepared earlier are now ready to add". */
+const GLUE = /\b(?:add(?:ed|ing)?|been|before|but|earlier|ha[ds]|have|just|mixture|now|once|prepared|ready|should|their|they|these|when|while|will|you)\b/gi
+
+/** How much of `text` is news: the share of its meaningful words that appear in none of `against`. */
+export const shareOfNews = (text: string, against: readonly string[]): number => {
+  const known = new Set(against.flatMap(contentWords))
+  const words = contentWords(text.replace(GLUE, ' '))
+  return words.length === 0 ? 0 : words.filter((word) => !known.has(word)).length / words.length
+}
+
+/** Points back at the step before: "Once the onions are golden, stir in …". */
+const LEAD_IN = /^(?:once|when|after|now)\b[^,]*,\s*/i
+/** Only announces what was made: "The chopped onions are ready for the masala base." */
+const ANNOUNCEMENT = /^(?:your|the|it|they|these|you|keep)\b.*\bready(?!\s+(?:when|once)\b)/i
+
+/**
+ * The sentences of a step's explanation that tell the cook something new. The others walk through the step once more
+ * ("Once the onions are golden, stir in the garlic you prepared earlier."), which a voice needs and a page doesn't.
+ */
+export const addedSentences = (explanation: string, against: readonly string[]): string =>
+  (explanation.match(/(?:[^.!?;]|\.(?=\d))+[.!?;]*/g) ?? [])
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => !ANNOUNCEMENT.test(sentence) && shareOfNews(sentence.replace(LEAD_IN, ''), against) > 0.5)
+    .map((sentence) => capitalized(sentence.replace(/;$/, '.')))
+    .join(' ')
+
+/** Words that start a new phrase of an instruction: "Cut the chicken | into medium pieces | until …". A comma does too. */
 const PHRASE_STARTS = new Set([
-  'into', 'until', 'till', 'in', 'on', 'over', 'at', 'for', 'with', 'without', 'so', 'then', 'while',
+  'into', 'until', 'till', 'in', 'on', 'over', 'at', 'for', 'with', 'without', 'so', 'then', 'while', 'if',
   'before', 'after', 'and', 'to', 'as', 'under', 'through', 'onto', 'from',
 ])
 
@@ -58,9 +89,10 @@ const bareWord = (word: string) => word.toLowerCase().replace(/[^a-z]/g, '')
  *
  * Only when the description's first sentence *opens* by restating the built sentence ("Cut the
  * chicken"); its following phrases are kept unless the built sentence already says them ("on
- * medium heat", "for 10 minutes" are dropped next to "over medium heat for 10 min"). Any further
- * sentences come back as `rest`. Null when the description says something else from the start
- * ("Mix well so every piece is coated") — it then stays a separate line.
+ * medium heat", "for 10 minutes" are dropped next to "over medium heat for 10 min"). The tail
+ * starts with the space or comma that joins it to the sentence. Any further sentences come back as
+ * `rest`. Null when the description says something else from the start ("Mix well so every piece is
+ * coated") — it then stays a separate line.
  */
 export const descriptionTail = (description: string, sentence: string): { tail: string; rest: string } | null => {
   const text = description.trim()
@@ -69,17 +101,15 @@ export const descriptionTail = (description: string, sentence: string): { tail: 
   const rest = end >= 0 ? text.slice(end + 1).trim() : ''
 
   const words = first.split(/\s+/).filter(Boolean)
-  const start = words.findIndex((word, index) => index > 0 && PHRASE_STARTS.has(bareWord(word)))
-  if (start <= 0 || !restatesText(words.slice(0, start).join(' '), [sentence])) return null
+  /** The comma a phrase follows, if it follows one. */
+  const jointAt = (index: number) => /[,;:]$/.exec(words[index - 1] ?? '')?.[0] ?? ''
+  const starts = words.flatMap((word, index) => (index > 0 && (jointAt(index) || PHRASE_STARTS.has(bareWord(word))) ? [index] : []))
+  if (starts.length === 0 || !restatesText(words.slice(0, starts[0]).join(' '), [sentence])) return null
 
-  const phrases: string[][] = []
-  for (const word of words.slice(start)) {
-    if (phrases.length === 0 || PHRASE_STARTS.has(bareWord(word))) phrases.push([word])
-    else phrases[phrases.length - 1].push(word)
-  }
-  const tail = phrases
-    .map((phrase) => phrase.join(' ').replace(/[,;:]+$/, ''))
-    .filter((phrase) => !restatesText(phrase, [sentence]))
-    .join(' ')
+  const tail = starts
+    .map((start, at) => ({ joint: jointAt(start), text: words.slice(start, starts[at + 1]).join(' ').replace(/[,;:]+$/, '') }))
+    .filter(({ text }) => !restatesText(text, [sentence]))
+    .map(({ joint, text }) => `${joint} ${text}`)
+    .join('')
   return { tail, rest }
 }

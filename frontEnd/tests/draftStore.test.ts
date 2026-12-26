@@ -31,21 +31,21 @@ const NOW = Date.parse('2026-10-06T12:00:00Z')
 describe('form drafts', () => {
   it('keeps a draft until it is cleared', () => {
     const storage = new MemoryStorage()
-    writeDraft(draftKeys.aiRecipeCreation(30), { recipeText: 'Boil 2 eggs' }, storage, NOW)
-    assert.deepEqual(readDraft(draftKeys.aiRecipeCreation(30), storage, NOW + 1000), { recipeText: 'Boil 2 eggs' })
+    writeDraft(draftKeys.newRecipe(), { name: 'Boiled eggs' }, storage, NOW)
+    assert.deepEqual(readDraft(draftKeys.newRecipe(), storage, NOW + 1000), { name: 'Boiled eggs' })
 
-    clearDraft(draftKeys.aiRecipeCreation(30), storage)
-    assert.equal(readDraft(draftKeys.aiRecipeCreation(30), storage, NOW), undefined)
+    clearDraft(draftKeys.newRecipe(), storage)
+    assert.equal(readDraft(draftKeys.newRecipe(), storage, NOW), undefined)
   })
 
   it('keeps drafts of different recipes and forms apart', () => {
     const storage = new MemoryStorage()
-    writeDraft(draftKeys.aiEdit(1), 'shorten step 3', storage, NOW)
-    writeDraft(draftKeys.aiEdit(2), 'add salt', storage, NOW)
     writeDraft(draftKeys.nutrition(1), { servings: 2 }, storage, NOW)
-    assert.equal(readDraft(draftKeys.aiEdit(1), storage, NOW), 'shorten step 3')
-    assert.equal(readDraft(draftKeys.aiEdit(2), storage, NOW), 'add salt')
+    writeDraft(draftKeys.nutrition(2), { servings: 6 }, storage, NOW)
+    writeDraft(draftKeys.newRecipe(), { name: 'Soup' }, storage, NOW)
     assert.deepEqual(readDraft(draftKeys.nutrition(1), storage, NOW), { servings: 2 })
+    assert.deepEqual(readDraft(draftKeys.nutrition(2), storage, NOW), { servings: 6 })
+    assert.deepEqual(readDraft(draftKeys.newRecipe(), storage, NOW), { name: 'Soup' })
   })
 
   it('drops drafts nobody came back to', () => {
@@ -71,10 +71,10 @@ describe('form drafts', () => {
   it('removes a deleted recipe\'s drafts only', () => {
     const storage = new MemoryStorage()
     writeDraft(draftKeys.nutrition(3), { calories: '200' }, storage, NOW)
-    writeDraft(draftKeys.aiEdit(3), 'x', storage, NOW)
-    writeDraft(draftKeys.aiEdit(30), 'keep me', storage, NOW)
+    writeDraft('recipe.3.assistant', 'x', storage, NOW)
+    writeDraft('recipe.30.assistant', 'keep me', storage, NOW)
     clearRecipeDrafts(3, storage)
-    assert.deepEqual(storage.keys(), ['vk.draft.v1.recipe.30.aiEdit'], 'recipe 30 is not caught by the recipe 3 prefix')
+    assert.deepEqual(storage.keys(), ['vk.draft.v1.recipe.30.assistant'], 'recipe 30 is not caught by the recipe 3 prefix')
   })
 
   it('clears every draft on logout but leaves other app data alone', () => {
@@ -88,9 +88,9 @@ describe('form drafts', () => {
 
   it('can prune only the expired drafts', () => {
     const storage = new MemoryStorage()
-    writeDraft(draftKeys.aiEdit(1), 'old', storage, NOW - DRAFT_TTL_MS - 1)
-    writeDraft(draftKeys.aiEdit(2), 'fresh', storage, NOW)
+    writeDraft(draftKeys.nutrition(1), 'old', storage, NOW - DRAFT_TTL_MS - 1)
+    writeDraft(draftKeys.nutrition(2), 'fresh', storage, NOW)
     clearAllDrafts(storage, { onlyExpired: true, now: NOW })
-    assert.deepEqual(storage.keys(), ['vk.draft.v1.recipe.2.aiEdit'])
+    assert.deepEqual(storage.keys(), ['vk.draft.v1.recipe.2.nutrition'])
   })
 })

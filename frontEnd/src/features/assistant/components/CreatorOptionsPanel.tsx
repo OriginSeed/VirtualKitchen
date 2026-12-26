@@ -1,7 +1,10 @@
 import { useState, type KeyboardEvent } from 'react'
+import { PantryApi } from '../../../api'
+import { errorMessage } from '../../../shared/errors'
+import { pantryItems } from '../../kitchen/pantry/pantryModel'
 import {
   DIET_OPTIONS, MEAL_OPTIONS, MOOD_OPTIONS, SKILL_OPTIONS, STYLE_OPTIONS, TIME_OPTIONS, PREFERENCE_TEXT_LIMIT,
-  addHaveIngredients, optionsSummary, type CreatorOptionsState,
+  MAX_HAVE_INGREDIENTS, addHaveIngredients, mergeHaveIngredients, optionsSummary, type CreatorOptionsState,
 } from '../model/creatorOptions'
 
 type Props = {
@@ -9,17 +12,21 @@ type Props = {
   onChange: (options: CreatorOptionsState) => void
   onClear: () => void
   disabled?: boolean
+  /** Offers "Use my pantry" for this kitchen. */
+  kitchenId?: number
 }
 
 /**
  * The recipe creator's options: meal, mood, style, time, servings, skill, diet and the ingredients the user has.
  * They stay set for the whole chat and go with every message. Collapsed, it shows what is picked as chips.
  */
-export default function CreatorOptionsPanel({ options, onChange, onClear, disabled = false }: Props) {
+export default function CreatorOptionsPanel({ options, onChange, onClear, disabled = false, kitchenId }: Props) {
   const summary = optionsSummary(options)
   const [open, setOpen] = useState(false)
   const [ingredientText, setIngredientText] = useState('')
   const [customStyle, setCustomStyle] = useState('')
+  const [readingPantry, setReadingPantry] = useState(false)
+  const [pantryNote, setPantryNote] = useState<string | null>(null)
 
   const set = (patch: Partial<CreatorOptionsState>) => onChange({ ...options, ...patch })
   const pick = (field: 'mealType' | 'mood' | 'style' | 'skill', value: string) =>
@@ -36,6 +43,23 @@ export default function CreatorOptionsPanel({ options, onChange, onClear, disabl
     if ((event.key === 'Enter' || event.key === ',') && !event.nativeEvent.isComposing) {
       event.preventDefault()
       addIngredients()
+    }
+  }
+  const addPantry = async (id: number) => {
+    setReadingPantry(true)
+    setPantryNote(null)
+    try {
+      const names = pantryItems(await PantryApi.list(id), 'ingredients').map((item) => item.itemName ?? '')
+      const have = mergeHaveIngredients(options.haveIngredients, names)
+      set({ haveIngredients: have })
+      if (names.length === 0) setPantryNote('Your pantry has no ingredients yet.')
+      else if (have.length === MAX_HAVE_INGREDIENTS && names.length > MAX_HAVE_INGREDIENTS) {
+        setPantryNote(`Added the first ${MAX_HAVE_INGREDIENTS}. Tap one to leave it out.`)
+      }
+    } catch (cause) {
+      setPantryNote(errorMessage(cause, 'Could not read your pantry.'))
+    } finally {
+      setReadingPantry(false)
     }
   }
   const addCustomStyle = () => {
@@ -154,6 +178,14 @@ export default function CreatorOptionsPanel({ options, onChange, onClear, disabl
                 onKeyDown={onIngredientKey} onBlur={addIngredients} />
               <button type="button" className="assistant-chip" onClick={addIngredients} disabled={disabled || !ingredientText.trim()}>Add</button>
             </div>
+            {kitchenId !== undefined && (
+              <div className="creator-option-chips creator-pantry">
+                <button type="button" className="assistant-chip" disabled={disabled || readingPantry} onClick={() => void addPantry(kitchenId)}>
+                  {readingPantry ? 'Reading your pantry…' : '🥕 Use my pantry'}
+                </button>
+                {pantryNote && <span role="status">{pantryNote}</span>}
+              </div>
+            )}
           </div>
         </div>
       )}

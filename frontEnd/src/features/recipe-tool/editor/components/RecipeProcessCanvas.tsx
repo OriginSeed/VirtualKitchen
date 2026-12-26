@@ -79,7 +79,6 @@ import type { NextStepLinks } from './NextStepPicker'
 import RecipeStepPanel from './RecipeStepPanel'
 import RecipeProcessTopBar, { type NodeSelectorOption } from './RecipeProcessTopBar'
 import AddNodeMenu from './AddNodeMenu'
-import type { RecipeAiActions } from './AiActionsMenu'
 import { ProcessSidebarActionsProvider, type ProcessSidebarActions } from '../context/ProcessSidebarActionsContext'
 import RecipeVisualizationSlideshow from '../../walkthrough/RecipeVisualizationSlideshow'
 import ExportProcessModal from './ExportProcessModal'
@@ -110,8 +109,8 @@ type RecipeProcessCanvasProps = {
   onBack?: () => void
   /** The recipe's name for the top bar's breadcrumb — omitted where it isn't known (standalone route). */
   recipeName?: string
-  /** Recipe-level AI actions for the top bar's AI menu (see RecipeEditorView) — omitted on the standalone route. */
-  aiActions?: RecipeAiActions
+  /** Opens Ask AI, offered while there are no steps yet; omitted where the reader can't edit. */
+  onAskAi?: () => void
   /**
    * The Recipe Tool's process list (see RecipeEditorView), rendered as this component's whole left
    * column when present; it gets the canvas's add-node actions (its "+ Add" menu) and collapsing
@@ -332,7 +331,7 @@ function RecipeProcessCanvasContent({
   onOpenSubprocess,
   onBack,
   recipeName,
-  aiActions,
+  onAskAi,
   sidebarHeader,
   onSelectedNodeChange,
   highlightedNodeIds,
@@ -1242,7 +1241,6 @@ function RecipeProcessCanvasContent({
         canAutoArrange={nodes.length > 0}
         onPreview={openSlideshow}
         onExport={() => void handleExport()}
-        aiActions={aiActions}
         // With a process sidebar, adding lives in its "+ Add" menu (and its collapsed rail's "+").
         onAddStep={sidebarHeader ? undefined : addStep}
         onAddCondition={sidebarHeader ? undefined : addCondition}
@@ -1445,7 +1443,7 @@ function RecipeProcessCanvasContent({
                   isPreparation={isPreparationProcess}
                   onAddStep={addStep}
                   onAddCondition={addCondition}
-                  onGenerateWithAi={aiActions && !isPreparationProcess ? () => aiActions.onOpenAiCreation() : undefined}
+                  onAskAi={isPreparationProcess ? undefined : onAskAi}
                 />
               )}
             </div>

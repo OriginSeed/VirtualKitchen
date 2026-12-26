@@ -85,8 +85,10 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Touch: a 44px tap area around the small ⋯ button, without changing how it looks. */
+/* Touch: a 44px tap area around the small ⋯ button, without changing how it looks, and rows of that height. */
 @media (pointer: coarse) {
+  .action-menu-item { min-height: 44px; }
+
   .action-menu-trigger {
     position: relative;
   }

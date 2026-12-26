@@ -36,8 +36,8 @@ public class AiGenerationParamsProperties {
     /** The free-form AI chat endpoint. */
     private Call chat = new Call(0.2, 300);
 
-    /** The recipe assistant chat: a reply plus suggestions or recipe references, as JSON. */
-    private Call assistant = new Call(0.4, 2000);
+    /** The recipe assistant chat: a reply plus suggestions, recipe references or a whole recipe draft, as JSON. */
+    private Call assistant = new Call(0.4, 4000);
 
     /** The recipe creator chat: ideas or a whole recipe draft (ingredients and steps), as JSON. */
     private Call recipeCreator = new Call(0.6, 4000);

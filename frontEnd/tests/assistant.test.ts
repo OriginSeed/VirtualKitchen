@@ -5,7 +5,8 @@ import { formatReply, parseInline } from '../src/features/assistant/model/format
 import { initialThreadState, isAwaitingReply, latestReply, threadReducer, MAX_THREAD_MESSAGES } from '../src/features/assistant/model/threadState.ts'
 import { leavePendingAiEdit, takePendingAiEdit } from '../src/features/assistant/model/pendingAiEdit.ts'
 import { profileSummary } from '../src/features/assistant/model/prompts.ts'
-import type { AssistantMessage, AssistantSuggestion, HealthProfile } from '../src/api/assistantApi.ts'
+import { draftGenerationText, draftUse, draftVersionLabel, showIdeaPrompt } from '../src/features/assistant/model/applyDraft.ts'
+import type { AssistantMessage, AssistantSuggestion, HealthProfile, RecipeDraft } from '../src/api/assistantApi.ts'
 
 const suggestion = (id: string, title: string, rationale: string | null = null): AssistantSuggestion =>
   ({ id, title, kind: 'REDUCE', rationale, impact: null })
@@ -79,7 +80,7 @@ describe('threadReducer', () => {
   })
 
   it('keeps a failed message for retry and caps the thread', () => {
-    let state = threadReducer(initialThreadState, { type: 'loaded', thread: { scope: 'GLOBAL', recipeId: null,
+    let state = threadReducer(initialThreadState, { type: 'loaded', thread: { scope: 'CREATE', recipeId: null,
       messages: Array.from({ length: MAX_THREAD_MESSAGES }, (_, i) => message(`m${i}`, 'USER')), updatedAt: null } })
     state = threadReducer(state, { type: 'sending', message: { clientId: 'c1', text: 'hi', focus: ['Low fat'] } })
     state = threadReducer(state, { type: 'sendFailed', error: 'offline' })
@@ -96,6 +97,32 @@ describe('pendingAiEdit', () => {
     leavePendingAiEdit(5, { instruction: 'x', source: { recipeId: 1, messageId: 'm', suggestionIds: ['s1'] } })
     assert.equal(takePendingAiEdit(5)?.instruction, 'x')
     assert.equal(takePendingAiEdit(5), null)
+  })
+})
+
+describe('recipe cards in a recipe chat', () => {
+  const draft = (patch: Partial<RecipeDraft> = {}): RecipeDraft => ({
+    title: 'Air fryer samosa', description: null, servings: 4, totalMinutes: 40,
+    ingredients: [{ name: 'potato', quantity: '3', unit: null, note: 'boiled' }], steps: ['Fill.', 'Air fry.'], tips: [], ...patch,
+  })
+
+  it('applies another way to make the dish, but never a different dish', () => {
+    assert.equal(draftUse({ differentDish: false }, 'owner'), 'APPLY_OWNER')
+    assert.equal(draftUse({}, 'reader'), 'APPLY_READER')
+    assert.equal(draftUse({ differentDish: true }, 'owner'), 'NEW_RECIPE')
+    assert.equal(draftUse({ differentDish: true }, 'reader'), 'NEW_RECIPE')
+  })
+
+  it('writes the steps from the whole card, within the server limit', () => {
+    assert.match(draftGenerationText(draft()), /^Recipe: Air fryer samosa\n\nServes 4 · About 40 minutes\n\nIngredients:\n- 3 potato \(boiled\)\n\nSteps:\n1\. Fill\.\n2\. Air fry\.$/)
+    assert.ok(draftGenerationText(draft({ steps: ['x'.repeat(9000)] })).length <= 8000)
+  })
+
+  it('names the version after the method, and asks for the idea in context', () => {
+    assert.equal(draftVersionLabel(draft()), 'Air fryer samosa')
+    assert.ok(draftVersionLabel({ title: 'x'.repeat(100) }).length <= 60)
+    assert.match(showIdeaPrompt('Baked samosa', false), /this recipe this way.*Baked samosa/)
+    assert.doesNotMatch(showIdeaPrompt('Chocolate cake', true), /this recipe/)
   })
 })
 

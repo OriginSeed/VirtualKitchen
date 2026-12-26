@@ -21,6 +21,9 @@ export type SlideshowStep = {
   title: string
   /** The step's own instruction sentence (its action description), shown as the slide's main text. */
   instruction?: string
+  /** The instruction with its amounts marked. While the main text is the voice's own words, which leave the amounts
+   *  out, it is shown under the title. */
+  instructionParts?: { text: string; kind?: 'amount' | 'product' }[]
   /** Supporting details (targets, timing, expected result) shown under the title. */
   description?: string
   imageUrl?: string
@@ -209,6 +212,7 @@ export default function RecipeVisualizationSlideshow({
   const hasSteps = steps.length > 0
   const index = Math.min(state.index, Math.max(0, steps.length - 1))
   const currentStep = hasSteps ? steps[index] : undefined
+  const narration = currentStep ? state.narrations[currentStep.id] : undefined
 
   const reachedEnd = useRef(false)
   useEffect(() => {
@@ -325,11 +329,11 @@ export default function RecipeVisualizationSlideshow({
               {currentStep && (
                 <StepStage
                   step={currentStep}
-                  narrationText={state.narrations[currentStep.id]?.text}
+                  narrationText={narration?.text}
                   revealMode={revealModeFor(state.phase)}
                   paused={state.phase === 'paused'}
                   progress={player}
-                  narrationDurationSeconds={state.narrations[currentStep.id]?.durationSeconds}
+                  narrationDurationSeconds={narration?.durationSeconds}
                 />
               )}
 
@@ -341,9 +345,16 @@ export default function RecipeVisualizationSlideshow({
                 <div className="recipe-slideshow-step-label">
                   {currentStep?.label ?? `Step ${currentStep?.stepNumber ?? index + 1} of ${steps.length}`}
                 </div>
-                {/* With a custom label the title is optional (Cook mode leaves it out when the instruction says it all). */}
+                {/* With a custom label the title is optional (a check has none: its question is the main text). */}
                 {(currentStep?.title || currentStep?.label == null) && (
                   <div className="recipe-slideshow-step-title">{currentStep?.title || 'Untitled step'}</div>
+                )}
+                {narration?.text?.trim() && currentStep?.instructionParts && (
+                  <p className="recipe-slideshow-step-instruction">
+                    {currentStep.instructionParts.map((part, at) => (
+                      part.kind === 'amount' ? <strong key={at}>{part.text}</strong> : <span key={at}>{part.text}</span>
+                    ))}
+                  </p>
                 )}
                 {currentStep?.description && (
                   <div className="recipe-slideshow-step-description">{currentStep.description}</div>

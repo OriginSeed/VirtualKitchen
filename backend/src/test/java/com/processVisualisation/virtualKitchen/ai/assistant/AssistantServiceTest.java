@@ -137,7 +137,7 @@ class AssistantServiceTest {
     @Test
     void globalReply_dropsInventedRecipes_andSuggestions() {
         when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("#1 | Dal tadka | mine",
-                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, List.of(), 3)), 1));
+                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, false, List.of(), 3)), 1));
         scripted.add("""
                 {"reply":"Try these.","suggestions":[{"title":"x","kind":"ADD","rationale":"","impact":""}],
                  "recipeRefs":[{"recipeId":1,"reason":"High protein"},{"recipeId":99,"reason":"made up"},{"recipeId":1,"reason":"dup"}],
@@ -231,7 +231,7 @@ class AssistantServiceTest {
     @Test
     void creatorIdeas_keepOnlyListedRecipesAsExisting_andSendPreferences() {
         when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("#1 | Dal tadka | mine",
-                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, List.of(), 3)), 1));
+                Map.of(1L, new RecipeCatalogDigestService.Candidate(1L, "Dal tadka", true, null, null, false, List.of(), 3)), 1));
         scripted.add("""
                 {"reply":"Three cosy ideas.","offTopic":false,"draft":[],"followUps":["Make the first one"],
                  "ideas":[{"title":"Dal tadka","summary":"Lentils.","whyItFits":"Warm.","source":"EXISTING","recipeId":1},
@@ -303,6 +303,117 @@ class AssistantServiceTest {
         assertThat(reply.getDraft()).isNotNull();
         assertThat(requests.get(1).getUserPrompt()).contains("the draft needs at least one step");
         assertThat(requests.get(1).getOperation()).isEqualTo("RECIPE_CREATOR_CHAT_RETRY");
+    }
+
+    private static final String IDEAS_JSON = """
+            [{"title":"Pressure cooker dal tadka","summary":"One pot.","whyItFits":"Faster.","source":"CLASSIC","recipeId":0},
+             {"title":"Slow cooker dal tadka","summary":"Hands off.","whyItFits":"Creamier.","source":"EXISTING","recipeId":42}]""";
+
+    private static String recipeReply(String topic, String suggestions, String ideas, String draft) {
+        return "{\"reply\":\"r\",\"topic\":\"" + topic + "\",\"suggestions\":" + suggestions
+                + ",\"recipeRefs\":[],\"ideas\":" + ideas + ",\"draft\":" + draft + ",\"followUps\":[]}";
+    }
+
+    private static final String ONE_SUGGESTION =
+            "[{\"title\":\"Halve the salt\",\"kind\":\"REDUCE\",\"rationale\":\"\",\"impact\":\"\"}]";
+
+    @Test
+    void recipeOtherWays_areIdeas_withoutLinksOrSuggestions() {
+        scripted.add(recipeReply("SAME_DISH", ONE_SUGGESTION, IDEAS_JSON, "[]"));
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.RECIPE, 1L, "Other ways to make this?", null, "r1").reply();
+
+        assertThat(reply.getIdeas()).extracting(AssistantThread.RecipeIdea::title)
+                .containsExactly("Pressure cooker dal tadka", "Slow cooker dal tadka");
+        assertThat(reply.getIdeas()).allSatisfy(idea -> assertThat(idea.recipeId()).isNull());
+        assertThat(reply.getSuggestions()).isEmpty();
+        assertThat(reply.isDifferentDish()).isFalse();
+    }
+
+    @Test
+    void recipeDraft_isSentBackForRefining_andCanBeMarkedApplied() {
+        scripted.add(recipeReply("SAME_DISH", ONE_SUGGESTION, IDEAS_JSON, "[" + DRAFT_JSON + "]"));
+        AssistantThread.Message reply = service.send(USER, AssistantScope.RECIPE, 1L, "In an oven", null, "r2").reply();
+        assertThat(reply.getDraft().title()).isEqualTo("Hyderabadi chicken biryani");
+        assertThat(reply.getIdeas()).isEmpty();
+        assertThat(reply.getSuggestions()).isEmpty();
+
+        scripted.add(recipeReply("SAME_DISH", "[]", "[]", "[]"));
+        service.send(USER, AssistantScope.RECIPE, 1L, "Make that one milder", null, "r3");
+        assertThat(requests.get(1).getUserPrompt())
+                .contains("## Latest recipe card you gave: Hyderabadi chicken biryani")
+                .contains("- 2 cup basmati rice (soaked 30 min)");
+
+        assertThat(service.markApplied(USER, 1L, reply.getId(), List.of("draft"), null).getApplied().suggestionIds())
+                .containsExactly("draft");
+    }
+
+    @Test
+    void differentDish_isFlagged_andCannotBeAppliedToThisRecipe() {
+        scripted.add(recipeReply("DIFFERENT_DISH", ONE_SUGGESTION, "[]", "[" + DRAFT_JSON + "]"));
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.RECIPE, 1L, "Give me biryani", null, "r4").reply();
+
+        assertThat(reply.isDifferentDish()).isTrue();
+        assertThat(reply.getDraft()).isNotNull();
+        assertThat(reply.getSuggestions()).isEmpty();
+        assertThatThrownBy(() -> service.markApplied(USER, 1L, reply.getId(), List.of("draft"), null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        scripted.add(recipeReply("DIFFERENT_DISH", "[]", "[]", "[]"));
+        service.send(USER, AssistantScope.RECIPE, 1L, "Less spicy", null, "r5");
+        assertThat(requests.get(1).getUserPrompt()).contains("## Latest recipe card you gave (a different dish from the open recipe");
+    }
+
+    @Test
+    void changedDifferentDish_staysDifferent_evenWhenTheModelSaysSameDish() {
+        scripted.add(recipeReply("DIFFERENT_DISH", "[]", "[]", "[" + DRAFT_JSON + "]"));
+        service.send(USER, AssistantScope.RECIPE, 1L, "Give me biryani", null, "r9");
+        scripted.add(recipeReply("SAME_DISH", "[]", "[]", "["
+                + DRAFT_JSON.replace("Hyderabadi chicken biryani", "Egg and Hyderabadi Chicken Biryani") + "]"));
+
+        AssistantThread.Message changed = service.send(USER, AssistantScope.RECIPE, 1L, "Add eggs", null, "r10").reply();
+
+        assertThat(changed.getDraft().title()).isEqualTo("Egg and Hyderabadi Chicken Biryani");
+        assertThat(changed.isDifferentDish()).isTrue();
+
+        scripted.add(recipeReply("SAME_DISH", "[]", "[]", "["
+                + DRAFT_JSON.replace("Hyderabadi chicken biryani", "Pressure cooker dal tadka") + "]"));
+        assertThat(service.send(USER, AssistantScope.RECIPE, 1L, "This dal in a pressure cooker", null, "r11").reply()
+                .isDifferentDish()).isFalse();
+    }
+
+    @Test
+    void recipeOffTopic_keepsOnlyTheReply() {
+        scripted.add(recipeReply("OFF_TOPIC", ONE_SUGGESTION, IDEAS_JSON, "[" + DRAFT_JSON + "]"));
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.RECIPE, 1L, "Who won the match?", null, "r6").reply();
+
+        assertThat(reply.isOffTopic()).isTrue();
+        assertThat(reply.getSuggestions()).isEmpty();
+        assertThat(reply.getIdeas()).isEmpty();
+        assertThat(reply.getDraft()).isNull();
+    }
+
+    @Test
+    void recipeDraftWithoutSteps_isRetried() {
+        scripted.add(recipeReply("SAME_DISH", "[]", "[]", "[{\"title\":\"Dal\",\"ingredients\":[{\"name\":\"dal\"}],\"steps\":[]}]"));
+        scripted.add(recipeReply("SAME_DISH", "[]", "[]", "[" + DRAFT_JSON + "]"));
+
+        assertThat(service.send(USER, AssistantScope.RECIPE, 1L, "In an oven", null, "r7").reply().getDraft()).isNotNull();
+        assertThat(requests.get(1).getUserPrompt()).contains("the draft needs at least one step");
+    }
+
+    @Test
+    void allRecipesChat_neverReturnsIdeasOrDrafts() {
+        when(catalog.digest(eq(USER), anyString())).thenReturn(new RecipeCatalogDigestService.Digest("", Map.of(), 0));
+        scripted.add(recipeReply("DIFFERENT_DISH", "[]", IDEAS_JSON, "[" + DRAFT_JSON + "]"));
+
+        AssistantThread.Message reply = service.send(USER, AssistantScope.GLOBAL, null, "Dinner?", null, "r8").reply();
+
+        assertThat(reply.getIdeas()).isEmpty();
+        assertThat(reply.getDraft()).isNull();
+        assertThat(reply.isDifferentDish()).isFalse();
     }
 
     @Test

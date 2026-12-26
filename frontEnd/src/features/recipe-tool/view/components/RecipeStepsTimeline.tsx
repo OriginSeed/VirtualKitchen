@@ -262,7 +262,7 @@ function Point({ item, navigate, numbered = false }: { item: RecipeTimelineItem;
         <Instruction parts={item.instruction} navigate={navigate} />
       </p>
       {item.explanation && <p className="rp-flow-point-note">{item.explanation}</p>}
-      {numbered && item.readyWhen && <p className="rp-flow-point-note">Ready when: {item.readyWhen}</p>}
+      {item.lookFor && <p className="rp-flow-point-note">Look for: {item.lookFor}</p>}
     </li>
   )
 }
@@ -313,26 +313,24 @@ function StepItem({ step, navigate, onOpenStep }: { step: RecipeTimelineStep; na
         <div className="rp-step-body">
           <BranchTag branch={step.branch} />
 
-          {step.showName && (
-            <h4 className="rp-step-heading">
-              <span className="rp-step-inline-icon" aria-hidden>{step.icon}</span>
-              {step.name}
-            </h4>
+          <h4 className="rp-step-heading">
+            <span className="rp-step-inline-icon" aria-hidden>{step.icon}</span>
+            {step.name}
+          </h4>
+
+          {!step.nameSaysAll && (
+            <p className="rp-step-instruction">
+              {step.continues && <span className="rp-continues" title="Carries on with what is already cooking">Continue</span>}
+              <Instruction parts={step.instruction} navigate={navigate} />
+            </p>
           )}
-
-          <p className="rp-step-instruction">
-            {!step.showName && <span className="rp-step-inline-icon" aria-hidden>{step.icon}</span>}
-            {step.continues && <span className="rp-continues" title="Carries on with what is already cooking">Continue</span>}
-            <Instruction parts={step.instruction} navigate={navigate} />
-          </p>
-
 
           {step.explanation && <p className="rp-step-explanation">{step.explanation}</p>}
 
-          {step.readyWhen && (
+          {step.lookFor && (
             <div className="rp-look-for">
               <span aria-hidden>👀</span>
-              <span><strong>Ready when:</strong> {step.readyWhen}</span>
+              <span><strong>Look for:</strong> {step.lookFor}</span>
             </div>
           )}
 

@@ -41,7 +41,8 @@ public class IngredientNutritionBackfillJob {
         if (!enabled) return;
         if (nutritionService.systemUserId() == null) {
             if (!warnedNoUser) {
-                log.info("event=ingredient_nutrition_estimates_disabled reason=no_system_user property=app.nutrition.system-user-id");
+                log.warn("event=ingredient_nutrition_estimates_disabled reason=no_system_user property=app.nutrition.system-user-id"
+                        + " effect=\"new ingredients never get nutrition values\"");
                 warnedNoUser = true;
             }
             return;

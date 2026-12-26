@@ -8,7 +8,7 @@ import { DEFAULT_SIGNED_IN_PATH } from '../session/returnPath'
 
 /**
  * The landing page. "Get started" opens the sign-up dialog and "Log in" the log-in dialog; a visitor who is
- * already signed in goes straight to My Kitchen.
+ * already signed in goes straight to the Kitchen home.
  */
 export default function HomeRoute({ signedIn, onLoginSuccess }: {
   signedIn: boolean

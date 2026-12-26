@@ -43,11 +43,6 @@
    Recipe flow nodes
    ========================================================= */
 
-.recipe-step-node:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
-}
-
 .condition-node-diamond:hover {
   filter: brightness(1.03);
 }
@@ -86,23 +81,6 @@
   box-shadow: var(--flow-shadow-panel);
 }
 
-.recipe-card-highlighted {
-  border-color: var(--flow-accent);
-  box-shadow: 0 0 0 3px var(--flow-accent-soft), var(--flow-shadow-panel);
-  animation: recipe-card-highlight-pulse 1.4s ease-in-out 2;
-}
-
-@keyframes recipe-card-highlight-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 3px var(--flow-accent-soft), var(--flow-shadow-panel);
-  }
-
-  50% {
-    box-shadow: 0 0 0 6px var(--flow-accent-soft), var(--flow-shadow-panel);
-  }
-}
-
 /* The card's menu sits above its neighbours while open. */
 .recipe-card:has(.action-menu.open) {
   z-index: 5;
@@ -132,7 +110,7 @@
     linear-gradient(
       135deg,
       var(--flow-accent-soft),
-      #f8fafc
+      var(--flow-surface-muted)
     );
 }
 
@@ -143,14 +121,6 @@
   justify-content: center;
   font-size: 3rem;
   transition: transform 0.25s ease;
-}
-
-/* Chef logo inside recipe card */
-.recipe-card-logo {
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-  display: block;
 }
 
 .recipe-card:hover .recipe-card-image-placeholder {
@@ -208,7 +178,8 @@
 
 .recipe-card-visibility.is-public {
   border-color: var(--flow-success-border);
-  background: var(--flow-success-soft);
+  /* The tint is see-through in the dark theme: on the solid surface, the label stays readable over any photo. */
+  background: linear-gradient(var(--flow-success-soft), var(--flow-success-soft)), var(--flow-surface);
   color: var(--flow-success-strong);
 }
 
@@ -241,111 +212,6 @@
   box-shadow: var(--flow-shadow-card);
 }
 
-/* Order recipe: the recipe picker */
-.order-recipe-modal {
-  width: min(100%, 560px);
-}
-
-.order-recipe-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.recipe-search-input.order-recipe-search {
-  padding-left: 0.9rem;
-}
-
-.order-recipe-list {
-  display: flex;
-  max-height: min(52vh, 420px);
-  flex-direction: column;
-  gap: 0.4rem;
-  overflow-y: auto;
-  padding-right: 0.15rem;
-}
-
-.order-recipe-option {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  background: var(--flow-surface);
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.order-recipe-option:hover {
-  border-color: var(--flow-border-strong);
-}
-
-.order-recipe-option.selected {
-  border-color: var(--flow-accent);
-  background: var(--flow-accent-soft);
-}
-
-.order-recipe-option input {
-  flex-shrink: 0;
-  accent-color: var(--flow-accent);
-}
-
-.order-recipe-thumb {
-  display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex-shrink: 0;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 0.55rem;
-  background: var(--flow-surface-muted);
-}
-
-.order-recipe-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.order-recipe-thumb .order-recipe-thumb-icon {
-  width: 1.9rem;
-  height: 1.9rem;
-  object-fit: contain;
-}
-
-.order-recipe-text {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
-.order-recipe-name {
-  overflow: hidden;
-  color: var(--flow-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.order-recipe-description {
-  overflow: hidden;
-  color: var(--flow-text-muted);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.order-recipe-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  color: var(--flow-text-muted);
-  font-size: 0.875rem;
-}
-
 .recipe-card-description {
   display: -webkit-box;
   margin: 0;
@@ -357,7 +223,7 @@
   -webkit-line-clamp: 2;
 }
 
-/* Global Recipes only: the card's main action ("Add to My Recipes"). */
+/* Public recipes only: the card's main action ("Add to my recipes"). */
 .recipe-card-footer {
   display: flex;
   min-height: 3.6rem;
@@ -368,7 +234,7 @@
   border-top: 1px solid var(--flow-border);
 }
 
-/* A card's main action ("Add to My Recipes" on Global Recipes). */
+/* A card's main action ("Add to my recipes" on public ones). */
 .recipe-card-order-button {
   display: inline-flex;
   align-items: center;
@@ -395,67 +261,6 @@
 }
 
 /* =========================================================
-   Tabs
-   ========================================================= */
-
-.recipe-tabs {
-  display: inline-flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border-radius: 0.75rem;
-  background: rgba(148, 163, 184, 0.12);
-}
-
-.recipe-tab-button {
-  border: 0;
-  background: transparent;
-  color: var(--flow-text-muted);
-  font-size: 0.85rem;
-  font-weight: 700;
-  padding: 0.5rem 1rem;
-  border-radius: 0.6rem;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.recipe-tab-button.active {
-  background: #ffffff;
-  color: var(--flow-accent-strong);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-}
-
-/* =========================================================
-   Search
-   ========================================================= */
-
-.recipe-search-input {
-  width: 100%;
-  height: 2.75rem;
-  padding: 0 2.75rem 0 2.75rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  outline: none;
-  background: var(--flow-surface);
-  color: var(--flow-text);
-  font-size: 0.875rem;
-  box-shadow: var(--flow-shadow-card);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.recipe-search-input::placeholder {
-  color: #94a3b8;
-}
-
-.recipe-search-input:focus {
-  border-color: var(--flow-accent);
-  box-shadow:
-    0 0 0 3px rgba(99, 102, 241, 0.12),
-    var(--flow-shadow-card);
-}
-
-/* =========================================================
    Buttons
    ========================================================= */
 
@@ -468,17 +273,11 @@
   padding: 0.625rem 1rem;
   border: 0;
   border-radius: var(--flow-radius-md);
-  background:
-    linear-gradient(
-      135deg,
-      var(--flow-accent),
-      #8b5cf6
-    );
-  color: white;
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,
@@ -509,50 +308,6 @@
 
 .recipe-secondary-button:hover:not(:disabled) {
   background: var(--flow-surface-muted);
-}
-
-/* =========================================================
-   Empty State
-   ========================================================= */
-
-.recipe-empty-state {
-  display: flex;
-  min-height: 320px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3rem 1.5rem;
-  border: 1px dashed var(--flow-border-strong);
-  border-radius: var(--flow-radius-lg);
-  background: rgba(255, 255, 255, 0.6);
-  text-align: center;
-}
-
-.recipe-empty-icon {
-  display: flex;
-  width: 4rem;
-  height: 4rem;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 1rem;
-  border-radius: 1rem;
-  background: var(--flow-accent-soft);
-  font-size: 1.75rem;
-}
-
-.recipe-empty-state h3 {
-  margin: 0;
-  color: var(--flow-text);
-  font-size: 1rem;
-  font-weight: 800;
-}
-
-.recipe-empty-state p {
-  max-width: 360px;
-  margin: 0.4rem 0 0;
-  color: var(--flow-text-muted);
-  font-size: 0.8rem;
-  line-height: 1.3rem;
 }
 
 /* =========================================================
@@ -645,38 +400,6 @@
 }
 
 /* =========================================================
-   Loading skeleton
-   ========================================================= */
-
-.recipe-card-skeleton {
-  pointer-events: none;
-}
-
-.recipe-skeleton-image {
-  height: 150px;
-  background: #eef2f7;
-  animation: recipe-skeleton-pulse 1.4s ease-in-out infinite;
-}
-
-.recipe-skeleton-line {
-  height: 0.7rem;
-  border-radius: 999px;
-  background: #eef2f7;
-  animation: recipe-skeleton-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes recipe-skeleton-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-
-  50% {
-    opacity: 1;
-  }
-}
-
-/* =========================================================
    Responsive
    ========================================================= */
 
@@ -700,11 +423,6 @@
 
   .recipe-card-image {
     border-radius: 12px 12px 0 0;
-  }
-
-  .recipe-card-logo {
-    width: 44px;
-    height: 44px;
   }
 
   .recipe-card-body {
@@ -780,21 +498,6 @@
     line-height: 1.2;
   }
 
-  .recipe-tab-button {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8rem;
-  }
-
-  .recipe-search-input {
-    height: 2.5rem;
-    box-shadow: none;
-  }
-
-  .recipe-empty-state {
-    min-height: 220px;
-    padding: 2rem 1rem;
-  }
-
   .recipe-modal-header {
     padding: 1rem 0.875rem 0.75rem;
   }
@@ -813,19 +516,8 @@
   }
 
   /* Create recipe: tighter option cards. */
-  .create-recipe-modes,
-  .create-recipe-extras,
-  .create-recipe-quality {
+  .create-recipe-modes {
     margin-top: 0.75rem;
-  }
-
-  .create-recipe-mode {
-    gap: 0.5rem;
-    padding: 0.6rem;
-  }
-
-  .create-recipe-extra {
-    padding: 0.5rem 0.6rem;
   }
 }
 
@@ -836,209 +528,71 @@
   }
 }
 
-/* =========================================================
-   Create Recipe: how to start (AI draft or blank canvas)
-   ========================================================= */
-
-.create-recipe-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.create-recipe-modes legend {
-  grid-column: 1 / -1;
-  padding: 0;
-}
-
-.create-recipe-mode {
-  position: relative;
+/* What is missing, or why creating failed: a bar under the header, outside the scrolling form. */
+.create-recipe-alert {
   display: flex;
+  flex-shrink: 0;
   align-items: flex-start;
   gap: 0.6rem;
-  padding: 0.75rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  background: var(--flow-surface);
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--flow-danger-border);
+  background: var(--flow-danger-soft);
+  color: var(--flow-danger);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+/* Its words shake, not the bar, whose ends would come away from the dialog's edges. */
+.create-recipe-alert > * {
+  animation: create-recipe-alert-shake 0.45s ease-in-out;
+}
+
+.create-recipe-alert-text {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.create-recipe-alert button {
+  min-height: 28px;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.create-recipe-mode:hover {
-  border-color: var(--flow-border-strong);
+.create-recipe-alert button:hover {
+  background: var(--flow-danger-hover);
 }
 
-.create-recipe-mode.is-selected {
-  border-color: var(--flow-accent);
-  background: var(--flow-accent-soft);
-}
-
-.create-recipe-mode:focus-within {
-  outline: 2px solid var(--flow-accent);
+.create-recipe-alert button:focus-visible {
+  outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
-.create-recipe-mode input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+@keyframes create-recipe-alert-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
 }
 
-.create-recipe-mode-icon {
-  font-size: 1.1rem;
-  line-height: 1.2;
-}
-
-.create-recipe-mode strong {
+.create-recipe-field-error {
   display: block;
-  color: var(--flow-text);
-  font-size: 0.8rem;
-}
-
-.create-recipe-mode small {
-  display: block;
-  margin-top: 0.15rem;
-  color: var(--flow-text-muted);
-  font-size: 0.72rem;
-  line-height: 1.05rem;
-}
-
-/* Narrow phones: the two modes as compact full-width rows. */
-@media (max-width: 400px) {
-  .create-recipe-modes {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* "Also generate": the recipe flow (always) plus the optional visuals and narration. */
-.create-recipe-extras {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.create-recipe-extras legend {
-  grid-column: 1 / -1;
-  padding: 0;
-}
-
-.create-recipe-extra {
-  display: flex;
-  min-height: 44px;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md);
-  background: var(--flow-surface);
-  cursor: pointer;
-}
-
-.create-recipe-extra.is-checked {
-  border-color: var(--flow-accent);
-  background: var(--flow-accent-soft);
-}
-
-.create-recipe-extra.is-fixed {
-  cursor: default;
-}
-
-.create-recipe-extra input {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  margin-top: 0.1rem;
-  accent-color: var(--flow-accent);
-}
-
-.create-recipe-extra strong {
-  display: block;
-  color: var(--flow-text);
+  margin-top: 0.35rem;
+  color: var(--flow-danger);
   font-size: 0.78rem;
+  font-weight: 600;
 }
 
-.create-recipe-extra small {
-  display: block;
-  margin-top: 0.1rem;
-  color: var(--flow-text-muted);
-  font-size: 0.7rem;
-  line-height: 1rem;
-}
-
-.create-recipe-quality {
-  margin-top: 1rem;
-}
-
-/* Label above each select, one per row so the level and its price are never cut off. */
-.create-recipe-quality .recipe-ai-run-models {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.6rem;
-}
-
-.create-recipe-quality .recipe-ai-run-model {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.3rem;
-  font-size: 0.75rem;
-}
-
-.create-recipe-quality .recipe-ai-run-model select {
-  flex: none;
-  width: 100%;
-  min-height: 40px;
-}
-
-.create-recipe-quality .recipe-ai-run-models > div {
-  grid-column: 1 / -1;
-}
-
-/* "Prefer to chat?" — opens the AI kitchen assistant's recipe creator. */
-.create-recipe-chat {
-  display: flex;
-  width: 100%;
-  min-height: 44px;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.75rem;
-  padding: 0.55rem 0.8rem;
-  border: 1px dashed var(--flow-accent);
-  border-radius: var(--flow-radius-md);
-  background: transparent;
-  color: var(--flow-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.create-recipe-chat:hover,
-.create-recipe-chat:focus-visible {
-  background: var(--flow-accent-soft);
-  outline: none;
-}
-
-.create-recipe-chat strong {
-  display: block;
-  color: var(--flow-accent-strong);
-  font-size: 0.8rem;
-}
-
-.create-recipe-chat small {
-  display: block;
-  color: var(--flow-text-muted);
-  font-size: 0.72rem;
-}
-
-@media (max-width: 560px) {
-  .create-recipe-extras {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.flow-editor-input[aria-invalid='true'] {
+  border-color: var(--flow-danger);
+  box-shadow: 0 0 0 3px var(--flow-danger-soft);
 }
 
 .recipe-sort-select {
@@ -1099,7 +653,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recipe-modal {
+  .recipe-modal,
+  .create-recipe-alert > * {
     animation: none;
   }
 }

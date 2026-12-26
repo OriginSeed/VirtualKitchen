@@ -3,12 +3,16 @@ package com.processVisualisation.virtualKitchen.ai.recipe.workflow;
 import com.processVisualisation.virtualKitchen.ai.recipe.workflow.model.RecipeAiWorkflow;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface RecipeAiWorkflowRepository extends MongoRepository<RecipeAiWorkflow, String> {
 
     /** The recipe's open workflow, if any (see {@link RecipeAiWorkflow#getActiveKey()}). */
     Optional<RecipeAiWorkflow> findByActiveKey(String activeKey);
+
+    /** The user's open workflows, newest first. */
+    List<RecipeAiWorkflow> findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(Long userId);
 
     /** The user's newest workflow for the recipe that hasn't been dismissed, offered again when the recipe reopens. */
     Optional<RecipeAiWorkflow> findFirstByRecipeIdAndUserIdAndDismissedAtIsNullOrderByCreatedAtDesc(Long recipeId, Long userId);

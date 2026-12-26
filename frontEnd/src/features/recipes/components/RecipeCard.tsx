@@ -1,25 +1,24 @@
 import { useState } from 'react'
 import type { Recipe } from '../../../api'
-import recipeIcon from '../../../assets/kitchen/recipeIcon.png'
 import ActionMenu, { type ActionMenuItem } from '../../../shared/components/ActionMenu'
 import { ImageZoomButton } from '../../../shared/components/image-viewer/ZoomableImage'
 import { formatDate } from '../../../shared/format/date'
-import type { RecipeScope } from '../useRecipeLibrary'
 
 type RecipeCardProps = {
   recipe: Recipe
-  variant: RecipeScope
-  highlighted?: boolean
+  /** The user's own recipe, or someone else's public one. */
+  variant: 'mine' | 'discover'
+  /** Why the AI picked it, shown in place of the description. */
+  reason?: string | null
   /** Opens the recipe to read (its Recipe Process). */
   onOpen: () => void
-  // My Recipes: everything else lives in the card's ⋯ menu.
+  // Own recipes: everything else lives in the card's ⋯ menu.
   onEditInEditor?: () => void
   onEditDetails?: () => void
   onDelete?: () => void
   onToggleVisibility?: () => void
   /** Public recipes: share a link anyone can open. */
   onShare?: () => void
-  onOrder?: () => void
   // Discover
   onAddToMyRecipes?: () => void
   /** Discover: the user's own copy of this recipe, if they already added it. */
@@ -33,39 +32,37 @@ type RecipeCardProps = {
 export default function RecipeCard({
   recipe,
   variant,
-  highlighted,
+  reason,
   onOpen,
   onEditInEditor,
   onEditDetails,
   onDelete,
   onToggleVisibility,
   onShare,
-  onOrder,
   onAddToMyRecipes,
   ownCopyId,
   onOpenOwnCopy,
   adding = false,
 }: RecipeCardProps) {
-  // Falls back to the recipe icon when there is no thumbnail or it fails to load.
+  // A pan stands in when there is no picture or it fails to load.
   const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null)
   const showThumbnail = Boolean(recipe.thumbnailUrl) && recipe.thumbnailUrl !== failedThumbnail
   const isPublic = recipe.visibility === 'PUBLIC'
-  // My Recipes shows each recipe once, as its main version.
+  // Own recipes are listed once each, as their main version.
   const hasVersions = variant === 'mine' && (recipe.versionCount ?? 1) > 1
 
   const menuItems: ActionMenuItem[] = variant === 'mine'
     ? [
-        ...(onEditInEditor ? [{ label: '🧩 Edit in editor', onSelect: onEditInEditor }] : []),
+        ...(onEditInEditor ? [{ label: '🧩 Edit steps', onSelect: onEditInEditor }] : []),
         ...(onToggleVisibility ? [{ label: isPublic ? '🔒 Make private' : '🌐 Make public', onSelect: onToggleVisibility }] : []),
         ...(isPublic && onShare ? [{ label: '📤 Share', onSelect: onShare }] : []),
-        ...(onOrder ? [{ label: '🧾 Order', onSelect: onOrder }] : []),
         ...(onEditDetails ? [{ label: '✏️ Edit name & description', onSelect: onEditDetails }] : []),
         ...(onDelete ? [{ label: '🗑️ Delete recipe', onSelect: onDelete, danger: true }] : []),
       ]
     : onShare ? [{ label: '📤 Share', onSelect: onShare }] : []
 
   return (
-    <article className={`recipe-card group${highlighted ? ' recipe-card-highlighted' : ''}`}>
+    <article className="recipe-card group">
       {/* The whole card opens the recipe in read mode. */}
       <button
         type="button"
@@ -83,9 +80,7 @@ export default function RecipeCard({
               onError={() => setFailedThumbnail(recipe.thumbnailUrl ?? null)}
             />
           ) : (
-            <div className="recipe-card-image-placeholder">
-              <img src={recipeIcon} alt="" className="recipe-card-logo" />
-            </div>
+            <div className="recipe-card-image-placeholder" aria-hidden="true">🍳</div>
           )}
         </div>
 
@@ -94,7 +89,9 @@ export default function RecipeCard({
             {recipe.name}
           </h3>
 
-          {recipe.description?.trim() && (
+          {reason ? (
+            <p className="recipe-card-reason"><span aria-hidden="true">✨</span> {reason}</p>
+          ) : recipe.description?.trim() && (
             <p className="recipe-card-description">
               {recipe.description}
             </p>
@@ -145,9 +142,9 @@ export default function RecipeCard({
               type="button"
               onClick={onOpenOwnCopy}
               className="recipe-card-order-button"
-              title="You already added this recipe — open your copy"
+              title="You already added this recipe: open your copy"
             >
-              ✓ In My Recipes · Open
+              ✓ In your recipes · Open
             </button>
           ) : (
             <button
@@ -155,9 +152,9 @@ export default function RecipeCard({
               onClick={onAddToMyRecipes}
               disabled={adding}
               className="recipe-card-order-button"
-              title="Add your own private copy, which you can edit and order"
+              title="Add your own private copy, which you can change"
             >
-              {adding ? 'Adding…' : '+ Add to My Recipes'}
+              {adding ? 'Adding…' : '+ Add to my recipes'}
             </button>
           )}
         </div>

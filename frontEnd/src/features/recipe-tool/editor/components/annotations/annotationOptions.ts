@@ -5,9 +5,10 @@ import {
   getIngredientCategoryOrder,
   getIngredientsByCategory,
 } from '../../../../../shared/catalog/ingredientCatalog'
-import { formatQuantityWithUnit } from '../../../../../shared/catalog/unitCatalog'
 import { describePreparedReference, getPreparedOutputs } from '../../../model/preparationFlows'
-import { getActionOnIngredientDisplayName, type RecipeStepFields } from '../../../model/recipeStepData'
+import {
+  getActionOnIngredientDisplayName, ingredientAmountText, ingredientNameInSentence, type RecipeStepFields,
+} from '../../../model/recipeStepData'
 import { getAvailableStepOutputs, getStepOutputLabel, type StepOutputGraph } from '../../../model/recipeStepOutputs'
 import { CUSTOM_INGREDIENT_PREFIX, ingredientAnnotationId, preparedAnnotationId } from '../../../model/stepAnnotations'
 import type { AnnotationOption } from './AnnotatedTextEditor'
@@ -46,10 +47,10 @@ export const buildAnnotationOptions = (context: StepAnnotationContext, query: st
     if (!id || !matches(query, name)) return
     options.push({
       key: `own-ingredient-${index}`,
-      annotation: { kind: 'ingredient', id, label: id.startsWith(CUSTOM_INGREDIENT_PREFIX) ? name : name.toLowerCase() },
+      annotation: { kind: 'ingredient', id, label: ingredientNameInSentence(entry) },
       group: 'In this step',
       title: name,
-      hint: formatQuantityWithUnit(entry.quantity, entry.unit, entry.customUnit) || 'no amount',
+      hint: ingredientAmountText(entry) || 'no amount',
       icon: getIngredientById(entry.ingredientId).icon,
       // However it's picked (click or keyboard), an ingredient asks for its amount right away.
       activateOnInsert: true,
@@ -84,7 +85,7 @@ export const buildAnnotationOptions = (context: StepAnnotationContext, query: st
     found.slice(0, MAX_CATALOG_MATCHES).forEach((item) => options.push({
       key: `ingredient-${item.id}`,
       // Written in lower case, as it reads in a sentence ("Chop the onion"); the id keeps the link.
-      annotation: { kind: 'ingredient', id: item.id, label: item.name.toLowerCase() },
+      annotation: { kind: 'ingredient', id: item.id, label: ingredientNameInSentence({ ingredientId: item.id }) },
       group: 'Ingredients',
       title: item.name,
       hint: getIngredientCategoryLabel(item.category),

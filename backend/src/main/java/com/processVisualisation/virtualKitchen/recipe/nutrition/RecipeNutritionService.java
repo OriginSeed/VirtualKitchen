@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -50,6 +51,9 @@ public class RecipeNutritionService {
     private static final Logger log = LoggerFactory.getLogger(RecipeNutritionService.class);
 
     static final String INGREDIENT_ID_PATH = "nodes.data.step.actionOn.ingredients.ingredientId";
+
+    private static final Pattern PLAIN_WATER_NAME = Pattern.compile(
+            "^\\s*(" + String.join("|", RecipeNutritionCalculator.PLAIN_WATER) + ")\\s*$", Pattern.CASE_INSENSITIVE);
 
     private final MongoTemplate mongoTemplate;
     private final ProcessRepository processRepository;
@@ -97,6 +101,7 @@ public class RecipeNutritionService {
 
         // Ingredients with values are reused as they are; the ones still without get estimated together.
         Set<Long> missing = ingredients.values().stream()
+                .filter(ingredient -> !RecipeNutritionCalculator.isPlainWater(ingredient))
                 .filter(ingredient -> ingredient.getNutrition() == null || !ingredient.getNutrition().isReady())
                 .map(Ingredient::getId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -136,14 +141,17 @@ public class RecipeNutritionService {
 
     /**
      * Fills in derived nutrition for recipes saved before it existed, and recalculates recipes still waiting
-     * on ingredient estimates (which re-requests any that a restart interrupted).
+     * on ingredient estimates (which re-requests any that a restart interrupted) and those calculated before
+     * plain water counted as zero.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
         if (!backfillOnStartup) return;
         Query missing = Query.query(new Criteria().orOperator(
                 where("derivedNutrition").exists(false),
-                where("derivedNutrition.complete").is(false)));
+                where("derivedNutrition.complete").is(false),
+                where("derivedNutrition.skipped").elemMatch(where("name").regex(PLAIN_WATER_NAME)
+                        .and("reason").is(DerivedNutrition.SkipReason.NUTRITION_UNAVAILABLE.name()))));
         missing.fields().include("_id");
         List<Long> recipeIds = mongoTemplate.find(missing, RecipeTemplate.class).stream().map(RecipeTemplate::getId).toList();
         if (recipeIds.isEmpty()) return;

@@ -14,7 +14,7 @@ type CatalogItemImageProps = {
   zoomable?: boolean
 }
 
-/** A shop/inventory card's ingredient or equipment image, falling back to its emoji. */
+/** A recipe, ingredient or equipment picture, falling back to its emoji. */
 export default function CatalogItemImage({ src, alt, fallbackIcon, zoomable = true }: CatalogItemImageProps) {
   // Remembers which src failed (not just "failed"), so a new src gets a fresh attempt.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)

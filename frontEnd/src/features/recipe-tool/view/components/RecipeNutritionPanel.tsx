@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { DerivedNutrition, NutritionInfo, NutritionSkipReason, NutritionValues } from '../../../../types/recipe'
 import NutritionEditor from './NutritionEditor'
 import { draftKeys, readDraft } from '../../../../shared/drafts/draftStore'
+import { plural } from '../../../../shared/format/number'
 
 type RecipeNutritionPanelProps = {
   recipeId: number
@@ -34,7 +35,7 @@ const SKIP_REASONS: Record<NutritionSkipReason, string> = {
   UNKNOWN_INGREDIENT: 'no longer in the ingredient catalog',
   NO_QUANTITY: 'no amount given',
   UNCONVERTIBLE_UNIT: "its unit can't be weighed",
-  NUTRITION_PENDING: 'nutrition still being estimated',
+  NUTRITION_PENDING: 'nutrition not estimated yet',
   NUTRITION_UNAVAILABLE: 'no nutrition data available',
 }
 
@@ -44,8 +45,8 @@ type Shown = { key: NutrientKey; label: string; unit: string; color?: string; va
 
 /**
  * Nutrition as the last part of the recipe. Values the author entered are shown as they are; any
- * field they left empty falls back to the value calculated from the steps' ingredients, marked
- * "estimated", with how much of the recipe the estimate covers. Missing values are never shown as zeros.
+ * field they left empty falls back to the value calculated from the steps' ingredients, with how much
+ * of the recipe that estimate covers. Missing values are never shown as zeros.
  */
 export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isOwner, onSaved }: RecipeNutritionPanelProps) {
   // Unsaved nutrition edits from an earlier visit reopen the editor, so they're seen, not forgotten.
@@ -62,6 +63,8 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
     return []
   })
   const anyEstimated = shown.some((item) => item.estimated)
+  // Estimated values are marked one by one only among entered ones; otherwise the sentence above them covers all.
+  const mixed = anyEstimated && shown.some((item) => !item.estimated)
   const valueOf = (key: NutrientKey) => shown.find((item) => item.key === key)?.value ?? 0
   const macros = MACROS
     .map((macro) => ({ ...macro, kcal: valueOf(macro.key) * macro.kcalPerGram }))
@@ -91,7 +94,7 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
       <div className="rp-empty-card">
         <span className="rp-empty-card-icon" aria-hidden>📊</span>
         {estimating
-          ? "Nutrition is being estimated from this recipe's ingredients. Check back shortly."
+          ? "Nutrition for this recipe's ingredients hasn't been estimated yet."
           : "Nutrition information hasn't been added for this recipe."}
         {isOwner && (
           <button type="button" className="rp-button" onClick={() => setEditing(true)}>Add nutrition</button>
@@ -104,26 +107,25 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
     <div className="rp-nutrition-card">
       {anyEstimated && derived && (
         <p className="rp-nutrition-basis">
-          {perServing ? `Per serving (${derived.servings} servings)` : 'For the whole recipe'}
+          {perServing ? `Per serving (${plural(derived.servings ?? 1, 'serving')})` : 'For the whole recipe'}
           {' · '}
-          <span className="rp-estimated-badge">Estimated</span> values are calculated from{' '}
+          {mixed ? <><span className="rp-estimated-badge">Est.</span> values are estimated from </> : 'Estimated from '}
           {derived.countedLines === derived.totalLines
-            ? `all ${derived.totalLines} ingredient${derived.totalLines === 1 ? '' : 's'}`
-            : `${derived.countedLines} of ${derived.totalLines} ingredients (${Math.round(derived.coverage * 100)}%)`}
+            ? 'all of its ingredients'
+            : `${derived.countedLines} of the ${derived.totalLines} ingredient amounts in its steps`}
           {!perServing && isOwner && ' — set the servings to see values per serving'}.
         </p>
       )}
 
       <dl className="rp-nutrition-grid">
         {shown.map(({ key, label, unit, color, value, estimated }) => (
-          <div key={key} className={`rp-nutrient${key === 'calories' ? ' is-calories' : ''}${estimated ? ' is-estimated' : ''}`}>
+          <div key={key} className={`rp-nutrient${key === 'calories' ? ' is-calories' : ''}${mixed && estimated ? ' is-estimated' : ''}`}>
             <dt>
               {color && <span className="rp-dot" style={{ background: color }} aria-hidden />}
               {label}
-              {estimated && <span className="rp-estimated-badge" title="Calculated from the ingredients">est.</span>}
+              {mixed && estimated && <span className="rp-estimated-badge" title="Estimated from the ingredients">est.</span>}
             </dt>
             <dd>
-              {estimated && '≈ '}
               {formatNumber(value)}
               <small>{unit}</small>
             </dd>
@@ -153,7 +155,7 @@ export default function RecipeNutritionPanel({ recipeId, nutrition, derived, isO
       {anyEstimated && derived && (derived.skipped.length > 0 || derived.lowConfidence.length > 0 || !derived.complete) && (
         <details className="rp-nutrition-details">
           <summary>How this was estimated</summary>
-          {!derived.complete && <p>Some ingredients' nutrition is still being estimated; these values will update.</p>}
+          {!derived.complete && <p>Some ingredients' nutrition isn't estimated yet; these values update when it is.</p>}
           {derived.skipped.length > 0 && (
             <>
               <p>Not included:</p>

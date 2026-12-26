@@ -6,6 +6,7 @@
 
 import { ProcessApi, RecipeApi, RecipeDetailApi } from '../../../api'
 import { StepNarrationApi } from '../../../api/narrationApi'
+import { plural } from '../../../shared/format/number.ts'
 import type { Process } from '../../../types/process'
 import type { NutritionInfo, RecipeAssetImportResponse, RecipeAssetRef } from '../../../types/recipe'
 import { remapActionOnProcessRefs } from '../model/subprocessReferences'
@@ -124,8 +125,6 @@ export async function createRecipeFromFile(doc: FlowDoc, name: string, descripti
     return { recipeId, linked, assets: null }
   }
 }
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 /**
  * What to tell the user after an import: null when everything the file linked was copied, else what is

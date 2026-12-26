@@ -1,15 +1,14 @@
 /**
- * Recipe assistant chat and the user's diet & health profile.
- * The assistant has one general thread (scope GLOBAL, over every recipe the user can open), one thread per recipe
- * version (scope RECIPE) and one recipe creator thread (scope CREATE). Sending a message runs one AI call and returns
- * the reply.
+ * The AI chats, AI recipe search and the user's diet & health profile.
+ * There is one thread per recipe version (scope RECIPE) and one for writing a new recipe (scope CREATE). Sending a
+ * message runs one AI call and returns the reply.
  */
 
 import { apiDelete, apiGet, apiPost, apiPut } from './client'
 import { API } from './endpoints'
 
-/** GLOBAL: every recipe the user can open; RECIPE: one recipe version; CREATE: planning a new recipe. */
-export type AssistantScope = 'GLOBAL' | 'RECIPE' | 'CREATE'
+/** RECIPE: one recipe version; CREATE: writing a new recipe. */
+export type AssistantScope = 'RECIPE' | 'CREATE'
 
 export type RecipeIdeaSource = 'EXISTING' | 'CLASSIC' | 'NEW'
 
@@ -73,6 +72,9 @@ export interface AssistantRecipeRef {
   reason: string | null
 }
 
+/** Stands for a message's whole recipe (`draft`) in `AssistantApplied.suggestionIds`. */
+export const APPLIED_DRAFT_ID = 'draft'
+
 export interface AssistantApplied {
   suggestionIds: string[]
   versionId: number | null
@@ -90,10 +92,12 @@ export interface AssistantMessage {
   recipeRefs: AssistantRecipeRef[]
   followUps: string[]
   applied: AssistantApplied | null
-  /** ASSISTANT, creator thread: recipe ideas. */
+  /** ASSISTANT: recipe ideas; in a recipe's thread, other ways to make it (or another dish, see differentDish). */
   ideas?: RecipeIdea[]
-  /** ASSISTANT, creator thread: the recipe after this reply, or null. */
+  /** ASSISTANT, creator and recipe threads: the whole recipe after this reply, or null. */
   draft?: RecipeDraft | null
+  /** ASSISTANT, recipe threads: the reply is about another dish, so it can only become a new recipe. */
+  differentDish?: boolean
   /** ASSISTANT: the message was not about food or cooking, and the reply declined it. */
   offTopic?: boolean
   createdAt: string
@@ -158,6 +162,28 @@ export const AssistantApi = {
   /** Records which of a reply's suggestions were applied, and to which recipe version. */
   async markApplied(recipeId: number, messageId: string, suggestionIds: string[], versionId?: number | null): Promise<AssistantMessage> {
     return apiPut<AssistantMessage>(API.assistant.applied(messageId), { recipeId, suggestionIds, versionId: versionId ?? null })
+  },
+}
+
+/** A recipe the AI search picked, and why. */
+export interface RecipeSearchMatch {
+  recipeId: number
+  name: string
+  mine: boolean
+  reason: string | null
+}
+
+export interface RecipeSearchResult {
+  /** One sentence about what was found, or what would fit when nothing does. */
+  summary: string | null
+  /** Best first, up to 15. */
+  matches: RecipeSearchMatch[]
+}
+
+export const RecipeSearchApi = {
+  /** Finds recipes for a question in the user's own words, over their own and the public ones. One AI call. */
+  async ask(question: string, requestId: string): Promise<RecipeSearchResult> {
+    return apiPost<RecipeSearchResult>(API.assistant.recipeSearch, { question, requestId }, { uiAction: 'recipes.aiSearch' })
   },
 }
 

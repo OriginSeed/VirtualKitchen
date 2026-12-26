@@ -90,7 +90,7 @@ export default function RecipeVersionSwitcher({ recipe, view, onRecipeChange }: 
     const confirmed = await confirm({
       eyebrow: 'Main version',
       title: `Make ${versionName(recipe)} the main version?`,
-      message: 'The main version is the one shown in My Recipes and, when the recipe is public, the one others see in Discover and through shared links.',
+      message: 'The main version is the one shown in your recipes and, when the recipe is public, the one others see in Discover and through shared links.',
       confirmLabel: 'Set as main',
       tone: 'default',
     })

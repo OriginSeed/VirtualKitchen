@@ -2,6 +2,7 @@ package com.processVisualisation.virtualKitchen.store.service;
 
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
 import com.processVisualisation.virtualKitchen.store.catalog.IngredientCatalogChangedEvent;
+import com.processVisualisation.virtualKitchen.store.exception.CatalogNameTakenException;
 import com.processVisualisation.virtualKitchen.store.dto.IngredientRequestDTO;
 import com.processVisualisation.virtualKitchen.store.dto.IngredientResponseDTO;
 import com.processVisualisation.virtualKitchen.store.dto.IngredientUpdateDTO;
@@ -47,14 +48,12 @@ public class IngredientService {
      *
      * @param request the ingredient name, description and default unit
      * @return the created ingredient
-     * @throws RuntimeException if an ingredient with the same name already exists
+     * @throws CatalogNameTakenException if an ingredient with the same name already exists
      */
     public IngredientResponseDTO createIngredient(IngredientRequestDTO request) {
 
-        if (ingredientRepository.existsByName(request.getName())) {
-            log.warn("event=ingredient_create_rejected reason=duplicate_name");
-            throw new RuntimeException("Ingredient already exists");
-        }
+        request.setName(request.getName().strip());
+        requireFreeName(request.getName(), null);
 
         Ingredient ingredient = ingredientMapper.toEntity(request);
         ingredient.setId(sequenceGeneratorService.generateSequence(Ingredient.SEQUENCE_NAME));
@@ -92,27 +91,42 @@ public class IngredientService {
     }
 
     /**
-     * Updates an existing ingredient's name, description and default unit.
+     * Updates an existing ingredient's name, description, default unit, and its category and picture
+     * (each kept when none is given).
      *
      * @param id the identifier of the ingredient to update
      * @param request the replacement values
      * @return the updated ingredient
      * @throws RuntimeException if no ingredient exists with the given id
+     * @throws CatalogNameTakenException if another ingredient has the name
      */
     public IngredientResponseDTO updateIngredient(Long id, IngredientUpdateDTO request) {
 
         Ingredient ingredient = ingredientRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Ingredient not found with id: " + id));
 
-        ingredient.setName(request.getName());
+        String name = request.getName().strip();
+        requireFreeName(name, id);
+        ingredient.setName(name);
         ingredient.setDescription(request.getDescription());
         ingredient.setDefaultUnit(request.getDefaultUnit());
-        ingredient.setImageUrl(request.getImageUrl());
+        if (request.getImageUrl() != null) {
+            ingredient.setImageUrl(request.getImageUrl());
+        }
+        if (request.getCategory() != null) {
+            ingredient.setCategory(request.getCategory());
+        }
 
         Ingredient updated = ingredientRepository.save(ingredient);
         eventPublisher.publishEvent(new IngredientCatalogChangedEvent("update"));
         log.info("event=ingredient_updated ingredientId={} defaultUnit={}", id, ingredient.getDefaultUnit());
         return ingredientMapper.toDTO(updated);
+    }
+
+    private void requireFreeName(String name, Long ownId) {
+        if (ingredientRepository.findByNameIgnoreCase(name).stream().anyMatch(other -> !other.getId().equals(ownId))) {
+            throw new CatalogNameTakenException(name);
+        }
     }
 
     /**

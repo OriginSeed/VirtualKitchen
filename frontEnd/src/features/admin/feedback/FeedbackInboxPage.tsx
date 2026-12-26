@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FeedbackApi, type AdminFeedback, type FeedbackStatus, type FeedbackType } from '../../../api'
 import { useNotifications } from '../../../shared/components/notifications/notificationContext'
-import { EmptyState, ErrorState } from '../../../shared/components/page'
+import { EmptyState, ErrorState, PageHeader } from '../../../shared/components/page'
 import { errorMessage } from '../../../shared/errors'
 import { CONTEXT_LABELS } from '../../../shared/feedback/feedbackInfo'
 import { FEEDBACK_STATUSES, FEEDBACK_TYPE_LABELS, FEEDBACK_TYPES } from '../../../shared/feedback/feedbackLabels'
 import { formatDateTime } from '../../../shared/format/date'
 import { useApiData } from '../../../shared/hooks/useApiData'
 import { recipeToolPath } from '../../recipe-tool/recipeToolRoutes'
+import AdminPager from '../layout/AdminPager'
+import { adminUserPath } from '../layout/adminSections'
+import '../layout/adminList.css'
 import './feedbackInbox.css'
 
 /** Status names as admins triage them. */
@@ -23,7 +26,7 @@ const PAGE_SIZE = 25
 
 /**
  * Admin → Feedback: every report users sent, newest first, filtered by type and status. Opening one shows its
- * details, context and screenshot; admins set its status and write the reply its author sees in Settings.
+ * details, context and screenshot; admins set its status and write the reply its author sees in Account.
  * `?id=` opens a report directly (the notification email links there).
  */
 export default function FeedbackInboxPage() {
@@ -45,14 +48,9 @@ export default function FeedbackInboxPage() {
     return next
   })
 
-  const pages = inbox.data ? Math.max(1, Math.ceil(inbox.data.total / PAGE_SIZE)) : 1
-
   return (
-    <div className="vk-page feedback-inbox">
-      <header className="feedback-inbox-header">
-        <h1>Feedback</h1>
-        <p className="feedback-inbox-muted">Bugs, ideas and complaints users sent from the app.</p>
-      </header>
+    <div className="vk-page admin-list-page">
+      <PageHeader title="Feedback" subtitle="Bugs, ideas and complaints users sent from the app." />
 
       <div className="feedback-inbox-filters" role="group" aria-label="Filters">
         <span className="feedback-inbox-filter-label">Status</span>
@@ -60,7 +58,7 @@ export default function FeedbackInboxPage() {
           <button
             key={status}
             type="button"
-            className={`vk-chip feedback-inbox-chip${statuses.includes(status) ? ' is-on' : ''}`}
+            className={`vk-chip admin-list-chip${statuses.includes(status) ? ' is-on' : ''}`}
             aria-pressed={statuses.includes(status)}
             onClick={() => { setStatuses(current => toggle(current, status)); setPage(0) }}
           >
@@ -72,7 +70,7 @@ export default function FeedbackInboxPage() {
           <button
             key={type}
             type="button"
-            className={`vk-chip feedback-inbox-chip${types.includes(type) ? ' is-on' : ''}`}
+            className={`vk-chip admin-list-chip${types.includes(type) ? ' is-on' : ''}`}
             aria-pressed={types.includes(type)}
             onClick={() => { setTypes(current => toggle(current, type)); setPage(0) }}
           >
@@ -81,10 +79,10 @@ export default function FeedbackInboxPage() {
         ))}
       </div>
 
-      <div className={`feedback-inbox-layout${selectedId ? ' has-selection' : ''}`}>
-        <section className="feedback-inbox-list" aria-label="Reports">
+      <div className={`admin-list-layout${selectedId ? ' has-selection' : ''}`}>
+        <section className="admin-list" aria-label="Reports">
           {inbox.error && <ErrorState message={inbox.error} onRetry={inbox.reload} compact />}
-          {inbox.loading && !inbox.data && <p className="feedback-inbox-muted">Loading…</p>}
+          {inbox.loading && !inbox.data && <p className="admin-list-muted">Loading…</p>}
           {inbox.data && inbox.data.items.length === 0 && (
             <EmptyState icon="📭" title="No reports" text="Nothing matches these filters." />
           )}
@@ -95,28 +93,20 @@ export default function FeedbackInboxPage() {
                   <li key={item.id}>
                     <button
                       type="button"
-                      className={`feedback-inbox-row${item.id === selectedId ? ' is-selected' : ''}`}
+                      className={`admin-list-row${item.id === selectedId ? ' is-selected' : ''}`}
                       onClick={() => select(item.id)}
                     >
                       <span className="feedback-inbox-row-type">{FEEDBACK_TYPE_LABELS[item.type]}</span>
                       <strong>{item.title}</strong>
                       <span className={`vk-chip feedback-inbox-status is-${item.status.toLowerCase()}`}>{STATUS_LABELS[item.status]}</span>
-                      <span className="feedback-inbox-muted feedback-inbox-row-date">
+                      <span className="admin-list-muted admin-list-row-more">
                         {formatDateTime(item.createdAt)}{item.hasScreenshot ? ' · 📎' : ''}
                       </span>
                     </button>
                   </li>
                 ))}
               </ul>
-              <div className="feedback-inbox-pager">
-                <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>
-                  ← Newer
-                </button>
-                <span className="feedback-inbox-muted">Page {page + 1} of {pages} · {inbox.data.total} reports</span>
-                <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-                  Older →
-                </button>
-              </div>
+              <AdminPager page={page} pageSize={PAGE_SIZE} total={inbox.data.total} noun="report" onPage={setPage} />
             </>
           )}
         </section>
@@ -140,14 +130,14 @@ function FeedbackDetail({ id, onClose, onChanged }: { id: string; onClose: () =>
 
   if (report.error) {
     return (
-      <aside className="feedback-inbox-detail">
+      <aside className="admin-list-detail">
         <ErrorState title="Report couldn’t be opened" message={report.error} onRetry={report.reload} compact />
         <button type="button" className="vk-btn vk-btn-ghost vk-btn-sm" onClick={onClose}>Close</button>
       </aside>
     )
   }
   if (!report.data) {
-    return <aside className="feedback-inbox-detail"><p className="feedback-inbox-muted">Loading…</p></aside>
+    return <aside className="admin-list-detail"><p className="admin-list-muted">Loading…</p></aside>
   }
   return (
     <FeedbackDetailLoaded
@@ -187,14 +177,14 @@ function FeedbackDetailLoaded({ report, onClose, onSaved, onError }: {
   }
 
   return (
-    <aside className="feedback-inbox-detail" aria-label="Report">
-      <div className="feedback-inbox-detail-head">
+    <aside className="admin-list-detail" aria-label="Report">
+      <div className="admin-list-detail-head">
         <span>{FEEDBACK_TYPE_LABELS[report.type]}</span>
         <button type="button" className="vk-btn vk-btn-ghost vk-btn-sm" onClick={onClose} aria-label="Close report">✕</button>
       </div>
       <h2>{report.title}</h2>
-      <p className="feedback-inbox-muted">
-        User #{report.userId} · {formatDateTime(report.createdAt)}
+      <p className="admin-list-muted">
+        <Link to={adminUserPath(report.userId)}>User #{report.userId}</Link> · {formatDateTime(report.createdAt)}
         {report.recipeId != null && <> · <Link to={recipeToolPath(report.recipeId, 'process')}>Recipe #{report.recipeId}</Link></>}
       </p>
       <p className="feedback-inbox-description">{report.description}</p>
@@ -224,7 +214,7 @@ function FeedbackDetailLoaded({ report, onClose, onSaved, onError }: {
           </select>
         </label>
         <label>
-          <span>Reply to the user <small>(shown in their Settings)</small></span>
+          <span>Reply to the user <small>(shown in their Account)</small></span>
           <textarea className="flow-editor-input" rows={4} maxLength={2000} value={reply} onChange={event => setReply(event.target.value)} />
         </label>
         <button type="button" className="vk-btn vk-btn-primary" disabled={!dirty || saving} onClick={() => void save()}>

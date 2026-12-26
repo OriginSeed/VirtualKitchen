@@ -1,0 +1,137 @@
+/* Admin → Catalog: the bar above the list, a row's picture, and the add/change sheet. The list is layout/adminList.css. */
+
+.admin-catalog-kinds {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.admin-catalog-kinds a {
+  min-height: 36px;
+  padding-inline: 14px;
+  text-decoration: none;
+}
+
+.admin-catalog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-catalog-bar .flow-editor-input {
+  max-width: 340px;
+  flex: 1 1 220px;
+}
+
+.admin-catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.admin-catalog-row { align-items: center; }
+
+.admin-catalog-row .admin-catalog-thumb { grid-row: span 2; }
+
+.admin-catalog-row .admin-list-row-more {
+  overflow: hidden;
+  grid-column: 2 / -1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-catalog-thumb {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--flow-surface-muted);
+  font-size: 1.2rem;
+}
+
+.admin-catalog-thumb.is-large {
+  width: 96px;
+  height: 96px;
+  font-size: 2.4rem;
+}
+
+.admin-catalog-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-catalog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px;
+}
+
+.admin-catalog-form label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.admin-catalog-form small {
+  color: var(--flow-text-muted);
+  font-weight: 400;
+}
+
+.admin-catalog-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-catalog-form .admin-catalog-check {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-catalog-form .admin-catalog-check > span { margin: 0; }
+
+.admin-catalog-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--flow-accent);
+}
+
+.admin-catalog-picture {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.admin-catalog-picture p { margin: 6px 0 0; }
+
+.admin-catalog-save { width: 100%; }
+
+.admin-catalog-error {
+  margin: 0 0 8px;
+  color: var(--flow-danger);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .admin-catalog-bar .flow-editor-input {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .admin-catalog-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .admin-catalog-actions .vk-btn { flex: 1; }
+}

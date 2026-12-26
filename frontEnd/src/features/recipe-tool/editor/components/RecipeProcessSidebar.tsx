@@ -131,7 +131,7 @@ export default function RecipeProcessSidebar({
           {counts && (counts.blockers > 0 || counts.warnings > 0) && (
             <span
               title={[
-                counts.blockers > 0 ? `${counts.blockers} to fix before cooking or ordering` : '',
+                counts.blockers > 0 ? `${counts.blockers} to fix before cooking` : '',
                 counts.warnings > 0 ? `${counts.warnings} warning${counts.warnings === 1 ? '' : 's'}` : '',
               ].filter(Boolean).join(' · ')}
               aria-label={`${counts.blockers} blocking, ${counts.warnings} warnings`}

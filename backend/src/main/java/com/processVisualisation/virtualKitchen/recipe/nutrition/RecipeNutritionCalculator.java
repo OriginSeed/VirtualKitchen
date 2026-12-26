@@ -28,12 +28,16 @@ import java.util.Set;
  * Walks the steps exactly as {@link RecipeRequirementCalculator} does (every process once, each raw
  * ingredient line counted where a step adds it), converts each line to grams, scales the ingredient's
  * per-100 g values by that weight and by {@link ConsumptionRules#consumedFraction} for the step's action,
- * and sums. Lines that can't be counted are never guessed at: they are left out and reported.
+ * and sums. Plain water counts as zero, whatever its amount. Lines that can't be counted are never guessed at: they are left out and reported.
  */
 public final class RecipeNutritionCalculator {
 
     /** Below this AI confidence a counted ingredient is flagged as a rough estimate. */
     static final double LOW_CONFIDENCE = 0.5;
+
+    /** Catalog names of plain water: nothing to estimate, so it is counted as zero and never sent to AI. */
+    static final Set<String> PLAIN_WATER = Set.of("water", "warm water", "hot water", "boiling water", "cold water",
+            "ice water", "drinking water", "ice", "ice cube", "ice cubes");
 
     private final UnitConversionService conversions;
 
@@ -75,6 +79,10 @@ public final class RecipeNutritionCalculator {
                     Ingredient ingredient = ingredientsById.get(id);
                     if (ingredient == null) {
                         skip(skipped, "Ingredient #" + id, SkipReason.UNKNOWN_INGREDIENT);
+                        continue;
+                    }
+                    if (isPlainWater(ingredient)) {
+                        counted++;
                         continue;
                     }
                     IngredientNutrition nutrition = ingredient.getNutrition();
@@ -122,6 +130,11 @@ public final class RecipeNutritionCalculator {
         result.setLowConfidence(List.copyOf(lowConfidence));
         result.setComputedAt(now);
         return result;
+    }
+
+    /** Whether the ingredient is plain water or ice, which has no nutrition to estimate. */
+    static boolean isPlainWater(Ingredient ingredient) {
+        return ingredient.getName() != null && PLAIN_WATER.contains(ingredient.getName().trim().toLowerCase(Locale.ROOT));
     }
 
     private static String stepAction(Process.ProcessNode node) {

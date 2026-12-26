@@ -1,6 +1,5 @@
+import { plural } from '../../../../shared/format/number'
 import { downloadTextFile, type ExportedRecipeFile } from '../../session/recipeFile'
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 /** Shows the recipe's export file, with download and copy, and says what it holds and how it is imported. */
 export default function ExportProcessModal({ file, onClose }: { file: ExportedRecipeFile; onClose: () => void }) {
@@ -31,7 +30,7 @@ export default function ExportProcessModal({ file, onClose }: { file: ExportedRe
         </div>
         <p style={{ margin: 0, padding: '10px 18px', fontSize: 12, lineHeight: 1.5, color: 'var(--flow-text-muted)', borderBottom: '1px solid var(--flow-border)' }}>
           This file holds the whole recipe: its steps and details, with links to its images and narration.
-          Anyone you share it with can create the recipe in their own account from <strong>New recipe → Import from file</strong>;
+          Anyone you share it with can create the recipe in their own account from <strong>Create recipe → Import from a file</strong>;
           they get their own copies of the images and narration.
         </p>
         <pre style={{ flex: 1, overflow: 'auto', margin: 0, padding: '14px 18px', fontSize: 11, lineHeight: 1.65, color: 'var(--flow-text)', background: 'var(--flow-surface-muted)', fontFamily: "'Fira Code', 'Cascadia Code', monospace" }}>

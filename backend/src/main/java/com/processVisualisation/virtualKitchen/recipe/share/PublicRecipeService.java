@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.recipe.share;
 
 import com.processVisualisation.virtualKitchen.ai.recipe.vocabulary.RecipeStepVocabularyProvider;
+import com.processVisualisation.virtualKitchen.ai.recipe.vocabulary.RecipeStepVocabularyProvider.UnitDefinition;
 import com.processVisualisation.virtualKitchen.auth.repository.UserRepository;
 import com.processVisualisation.virtualKitchen.recipe.model.NutritionInfo;
 import com.processVisualisation.virtualKitchen.recipe.model.Process;
@@ -14,17 +15,15 @@ import com.processVisualisation.virtualKitchen.recipe.service.ProcessStepOrder;
 import com.processVisualisation.virtualKitchen.recipe.service.RecipeThumbnailService;
 import com.processVisualisation.virtualKitchen.store.model.Ingredient;
 import com.processVisualisation.virtualKitchen.store.repository.IngredientRepository;
-import com.processVisualisation.virtualKitchen.store.units.UnitType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -65,15 +64,17 @@ public class PublicRecipeService {
         List<Process> processes = processRepository.findByRecipeId(recipe.getId());
         List<PublicRecipeDTO.Step> steps = new ArrayList<>();
         List<PublicRecipeDTO.Step> preparation = new ArrayList<>();
-        processes.stream()
-                .filter(process -> process.getType() == ProcessType.MAIN)
-                .findFirst()
-                .ifPresent(main -> steps.addAll(stepsOf(main)));
+        // Every use of an ingredient, in the order the recipe is cooked.
+        List<IngredientUse> uses = new ArrayList<>();
         processes.stream()
                 .filter(process -> process.getType() == ProcessType.SUBPROCESS)
                 .sorted(Comparator.comparing(Process::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .forEach(sub -> preparation.addAll(stepsOf(sub)));
+                .forEach(sub -> preparation.addAll(stepsOf(sub, uses)));
         renumber(preparation);
+        processes.stream()
+                .filter(process -> process.getType() == ProcessType.MAIN)
+                .findFirst()
+                .ifPresent(main -> steps.addAll(stepsOf(main, uses)));
 
         String imageUrl = thumbnailService.resolveAll(List.of(recipe.getId())).get(recipe.getId()).getThumbnailUrl();
 
@@ -84,13 +85,14 @@ public class PublicRecipeService {
                 recipe.getDescription(),
                 StringUtils.hasText(imageUrl) ? imageUrl : null,
                 authorName(recipe.getCreatedBy()),
-                ingredientsOf(recipe, preparation, steps),
+                ingredientsOf(recipe, uses),
                 preparation,
                 steps,
                 nutritionOf(recipe));
     }
 
-    private List<PublicRecipeDTO.Step> stepsOf(Process process) {
+    /** The process's steps, in order; what they use is added to {@code uses}. */
+    private List<PublicRecipeDTO.Step> stepsOf(Process process, List<IngredientUse> uses) {
         Map<String, String> images = thumbnailService.stepImageUrls(process);
         List<PublicRecipeDTO.Step> steps = new ArrayList<>();
         int number = 1;
@@ -103,42 +105,62 @@ public class PublicRecipeService {
             String instruction = description.isEmpty() ? "" : StepAnnotations.toPlainText(description).trim();
             String durationValue = text(fields.get("durationValue"));
             String durationUnit = text(fields.get("durationUnit"));
-            String duration = !durationValue.isEmpty() && !durationUnit.isEmpty() ? durationValue + " " + durationUnit : null;
+            // The unit is stored in the plural: "1 minutes".
+            String duration = durationValue.isEmpty() || durationUnit.isEmpty() ? null
+                    : durationValue + " " + (durationValue.equals("1") ? durationUnit.replaceFirst("s$", "") : durationUnit);
             if (action.isEmpty() && instruction.isEmpty()) {
                 continue;
             }
-            steps.add(new PublicRecipeDTO.Step(number++, action, instruction, stepIngredients(fields), duration,
-                    images.get(node.getId())));
+            List<IngredientUse> stepUses = usesOf(fields);
+            uses.addAll(stepUses);
+            steps.add(new PublicRecipeDTO.Step(number++, action, instruction,
+                    stepUses.stream().map(IngredientUse::line).toList(), duration, images.get(node.getId())));
         }
         return steps;
     }
 
-    private List<String> stepIngredients(Map<?, ?> fields) {
+    private List<IngredientUse> usesOf(Map<?, ?> fields) {
         if (!(fields.get("actionOn") instanceof Map<?, ?> actionOn) || !(actionOn.get("ingredients") instanceof List<?> raw)) {
             return List.of();
         }
-        List<String> lines = new ArrayList<>();
+        List<IngredientUse> uses = new ArrayList<>();
         for (Object entry : raw) {
             if (!(entry instanceof Map<?, ?> ingredient)) continue;
             String ingredientId = text(ingredient.get("ingredientId"));
             if (ingredientId.isEmpty()) continue;
             String custom = text(ingredient.get("customIngredientName"));
-            String name = "custom".equals(ingredientId) && !custom.isEmpty() ? custom : vocabulary.ingredientLabel(ingredientId);
+            boolean isCustom = "custom".equals(ingredientId) && !custom.isEmpty();
             String unitId = text(ingredient.get("unit"));
-            String customUnit = text(ingredient.get("customUnit"));
-            String unit = "custom".equals(unitId) && !customUnit.isEmpty() ? customUnit : vocabulary.unitLabel(unitId);
-            String amount = joinNonBlank(" ", quantity(ingredient.get("quantity")), unit);
-            lines.add(joinNonBlank(" ", amount, name));
+            String style = text(ingredient.get("preparationStyleId"));
+            String name = isCustom ? custom : vocabulary.ingredientLabel(ingredientId);
+            uses.add(new IngredientUse(
+                    isCustom ? "custom:" + custom.toLowerCase(Locale.ROOT) : ingredientId,
+                    name,
+                    isCustom ? name : several(name),
+                    ingredient.get("quantity") instanceof Number number ? number.doubleValue() : null,
+                    unitOf(unitId),
+                    "custom".equals(unitId) ? text(ingredient.get("customUnit")) : "",
+                    "custom".equals(style) ? text(ingredient.get("customPreparationStyle"))
+                            : style.isEmpty() ? "" : vocabulary.preparationStyleLabel(style).split(" / ")[0].toLowerCase(Locale.ROOT)));
         }
-        return lines;
+        return uses;
     }
 
-    /**
-     * The recipe's own ingredient list, or, when the author kept ingredients only on the steps, every distinct
-     * ingredient line the steps use.
-     */
-    private List<PublicRecipeDTO.Ingredient> ingredientsOf(RecipeTemplate recipe, List<PublicRecipeDTO.Step> preparation,
-                                                         List<PublicRecipeDTO.Step> steps) {
+    /** "Onions" for "Onion"; a name with brackets or a second name in it stays as it is. */
+    private static String several(String name) {
+        return name.matches("[\\p{L} ]+") ? KitchenAmounts.plural(name) : name;
+    }
+
+    /** The catalog unit; null for a plain count ("piece"), a custom unit or none. */
+    private UnitDefinition unitOf(String idOrLegacy) {
+        return vocabulary.resolveUnitId(idOrLegacy)
+                .filter(id -> !"piece".equals(id) && !"custom".equals(id))
+                .flatMap(vocabulary::unit)
+                .orElse(null);
+    }
+
+    /** The recipe's own ingredient list, or, when the author kept ingredients only on the steps, what those add up to. */
+    private List<PublicRecipeDTO.Ingredient> ingredientsOf(RecipeTemplate recipe, List<IngredientUse> uses) {
         List<RecipeIngredient> own = recipe.getIngredients() == null ? List.of() : recipe.getIngredients();
         if (!own.isEmpty()) {
             List<Long> ids = own.stream().map(RecipeIngredient::getIngredientId).filter(Objects::nonNull).distinct().toList();
@@ -146,15 +168,15 @@ public class PublicRecipeService {
                     .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName, (a, b) -> a));
             return own.stream()
                     .filter(line -> names.containsKey(line.getIngredientId()))
-                    .map(line -> new PublicRecipeDTO.Ingredient(names.get(line.getIngredientId()),
-                            joinNonBlank(" ", quantity(line.getQuantity()), unitLabel(line.getUnit())),
-                            StringUtils.hasText(line.getPreparation()) ? line.getPreparation().trim() : null))
+                    .map(line -> {
+                        String name = names.get(line.getIngredientId());
+                        return new IngredientUse(name, name, several(name), line.getQuantity(),
+                                line.getUnit() == null ? null : unitOf(line.getUnit().name()), "", text(line.getPreparation()))
+                                .toIngredient();
+                    })
                     .toList();
         }
-        Set<String> lines = new LinkedHashSet<>();
-        preparation.forEach(step -> lines.addAll(step.ingredients()));
-        steps.forEach(step -> lines.addAll(step.ingredients()));
-        return lines.stream().map(line -> new PublicRecipeDTO.Ingredient(line, null, null)).toList();
+        return IngredientUse.totals(uses);
     }
 
     private static PublicRecipeDTO.Nutrition nutritionOf(RecipeTemplate recipe) {
@@ -189,34 +211,7 @@ public class PublicRecipeService {
         return data.get("step") instanceof Map<?, ?> step ? step : data;
     }
 
-    private static String unitLabel(UnitType unit) {
-        if (unit == null) return "";
-        return switch (unit) {
-            case KG -> "kg";
-            case GRAM -> "g";
-            case LITER -> "L";
-            case ML -> "ml";
-            case COUNT -> "";
-        };
-    }
-
-    static String quantity(Object value) {
-        if (!(value instanceof Number number)) return "";
-        double amount = number.doubleValue();
-        if (amount <= 0 || Double.isNaN(amount) || Double.isInfinite(amount)) return "";
-        if (amount == Math.floor(amount)) return String.valueOf((long) amount);
-        return String.valueOf(Math.round(amount * 100) / 100.0);
-    }
-
     private static String text(Object value) {
         return value instanceof String string ? string.trim() : value instanceof Number number ? number.toString() : "";
-    }
-
-    private static String joinNonBlank(String separator, String... parts) {
-        List<String> kept = new ArrayList<>();
-        for (String part : parts) {
-            if (part != null && !part.isBlank()) kept.add(part.trim());
-        }
-        return String.join(separator, kept);
     }
 }

@@ -157,7 +157,4 @@ export const AdminConfigApi = {
   update: (id: string, values: Record<string, string>) =>
     apiPut<ConfigSectionView>(`${BASE}/${encodeURIComponent(id)}`, { values }),
   reset: (id: string) => apiDelete<ConfigSectionView>(`${BASE}/${encodeURIComponent(id)}`),
-  /** Positive grants, negative deducts; the backend refuses to push a balance below zero. */
-  grantCredits: (userId: number, amount: number) =>
-    apiPost<unknown>(`/api/v1/admin/users/${userId}/ai-credits/grant`, { amount }),
 }

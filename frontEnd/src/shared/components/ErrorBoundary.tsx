@@ -7,7 +7,7 @@ type ErrorBoundaryState = { failed: boolean; message?: string }
 /**
  * Last line of defence for a rendering crash: instead of a blank page, users get a short apology and a way out
  * (reload, go home, or report it). The error goes to the console, and into a bug report only if the user sends one.
- * The app's providers sit inside this boundary, so reporting goes through Settings, which opens the feedback dialog.
+ * The app's providers sit inside this boundary, so reporting goes through Account, which opens the feedback dialog.
  */
 export default class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
   state: ErrorBoundaryState = { failed: false }

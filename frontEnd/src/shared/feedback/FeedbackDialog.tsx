@@ -90,7 +90,7 @@ export default function FeedbackDialog({ options, onClose, onSent }: {
         context,
         ...(options.recipeId != null ? { recipeId: options.recipeId } : {}),
       }, screenshot)
-      notifySuccess('Thanks! We’ve got your report. You can follow it under Settings → Help & feedback.')
+      notifySuccess('Thanks! We’ve got your report. You can follow it under Account → Help & feedback.')
       onSent?.()
       onClose()
     } catch (error) {

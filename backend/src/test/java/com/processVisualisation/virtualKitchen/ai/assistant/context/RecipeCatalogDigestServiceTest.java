@@ -50,6 +50,19 @@ class RecipeCatalogDigestServiceTest {
     }
 
     @Test
+    void line_saysWhenTheNutritionIsForTheWholeRecipe() {
+        NutritionInfo nutrition = new NutritionInfo();
+        nutrition.setCalories(1800d);
+
+        assertThat(RecipeCatalogDigestService.line(new RecipeCatalogDigestService.Candidate(
+                1L, "Veg curry", true, null, nutrition, true, List.of("Rice"), 1)))
+                .isEqualTo("#1 | Veg curry | mine | 1800 kcal for the whole recipe | ingredients: Rice | 1 step");
+        assertThat(RecipeCatalogDigestService.line(new RecipeCatalogDigestService.Candidate(
+                1L, "Veg curry", true, null, null, false, List.of("Rice"), 2)))
+                .isEqualTo("#1 | Veg curry | mine | nutrition unknown | ingredients: Rice | 2 steps");
+    }
+
+    @Test
     void best_prefersWordMatchesThenTheNutrientAsked() {
         List<RecipeTemplate> many = new ArrayList<>();
         IntStream.range(0, RecipeCatalogDigestService.MAX_RECIPES + 10)

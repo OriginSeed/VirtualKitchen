@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isTouchScreen } from '../hooks/useViewport'
 import './SearchableSelect.css'
 
 export type SearchableSelectOption = {
@@ -71,8 +72,7 @@ export default function SearchableSelect({
   }, [isOpen])
 
   useEffect(() => {
-    // Touch screens: focusing the search box would open the keyboard over the list; the user taps it to search.
-    if (isOpen && !window.matchMedia?.('(pointer: coarse)').matches) searchInputRef.current?.focus()
+    if (isOpen && !isTouchScreen()) searchInputRef.current?.focus()
   }, [isOpen])
 
   const handleSelect = useCallback((optionValue: string) => {

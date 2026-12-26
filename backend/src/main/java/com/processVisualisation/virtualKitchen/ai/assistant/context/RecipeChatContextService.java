@@ -52,7 +52,7 @@ public class RecipeChatContextService {
         DerivedNutrition derived = recipe.getDerivedNutrition();
         boolean perServing = derived != null && derived.getPerServing() != null;
         StringBuilder out = new StringBuilder("Nutrition")
-                .append(perServing ? " per serving" : derived != null ? " (whole recipe)" : "")
+                .append(perServing ? " per serving" : EffectiveNutrition.isWholeRecipe(recipe) ? " (whole recipe)" : "")
                 .append(": ").append(values == null ? "unknown" : values).append('\n');
         if (derived != null && derived.getTotalLines() > 0) {
             out.append("Nutrition is estimated from ").append(derived.getCountedLines()).append(" of ")

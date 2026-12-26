@@ -1,0 +1,341 @@
+/*
+ * Create a recipe: a full-height page with its own header. The form scrolls between the header and (on phones) the
+ * Create button; the AI chat sits beside it on wide screens and covers it on smaller ones. KitchenLayout.css gives it
+ * the whole space below the navbar.
+ */
+
+.kitchen-body:has(.create-page) .kitchen-content { display: flex; }
+
+.create-page {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  background: var(--flow-bg);
+  color: var(--flow-text);
+}
+
+.create-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* ---------- Header ---------- */
+
+.create-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--flow-border);
+  background: var(--flow-surface);
+}
+
+.create-back {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--flow-text);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.create-back:hover { background: var(--flow-surface-muted); }
+
+.create-back:focus-visible,
+.create-ask:focus-visible,
+.create-filled button:focus-visible,
+.create-short button:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 2px;
+}
+
+.create-heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.create-heading h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.create-saved {
+  display: block;
+  color: var(--flow-text-muted);
+  font-size: 11.5px;
+}
+
+.create-cost {
+  flex-shrink: 0;
+  color: var(--flow-text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- Form ---------- */
+
+.create-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 20px 40px;
+}
+
+.create-form {
+  display: flex;
+  max-width: 760px;
+  flex-direction: column;
+  gap: 20px;
+  margin: 0 auto;
+}
+
+.create-form[hidden] { display: none; }
+
+.create-field label,
+.create-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--flow-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.create-field small {
+  margin-left: 4px;
+  color: var(--flow-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.create-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.create-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.create-label-row label { margin: 0; }
+
+.create-ask {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--flow-magic-border);
+  border-radius: 999px;
+  background: var(--flow-magic-soft);
+  color: var(--flow-magic);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.create-ask:hover { border-color: var(--flow-magic); }
+
+.create-cooking {
+  display: block;
+  min-height: 300px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.create-next {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.create-short {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--flow-warning-border);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-warning-soft);
+  color: var(--flow-warning);
+  font-size: 13px;
+}
+
+.create-short button,
+.create-filled button {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Fields AI just filled in */
+.create-filled {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--flow-success-border);
+  background: var(--flow-success-soft);
+  color: var(--flow-success-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.create-form .is-filled { animation: create-filled-in 1.8s ease-out; }
+
+@keyframes create-filled-in {
+  0%, 35% {
+    border-color: var(--flow-success);
+    background: var(--flow-success-soft);
+  }
+}
+
+/* A chosen recipe file */
+.create-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--flow-border-strong);
+  border-radius: var(--flow-radius-md);
+  background: var(--flow-surface);
+}
+
+.create-file.is-bad { border-color: var(--flow-danger); }
+
+.create-file > div {
+  min-width: 200px;
+  flex: 1;
+}
+
+.create-file strong {
+  display: block;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.create-file span {
+  color: var(--flow-text-muted);
+  font-size: 12.5px;
+}
+
+.create-file.is-bad span { color: var(--flow-danger); }
+
+/* ---------- While it is being created ---------- */
+
+.creating-card {
+  display: flex;
+  max-width: 440px;
+  flex-direction: column;
+  align-items: center;
+  margin: 8vh auto 0;
+  padding: 32px 24px;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-lg);
+  background: var(--flow-surface);
+  box-shadow: var(--flow-shadow-card);
+  text-align: center;
+}
+
+.creating-card h2 {
+  margin: 16px 0 12px;
+  font-size: 18px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.creating-card ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  color: var(--flow-text-muted);
+  font-size: 14px;
+  list-style: none;
+  text-align: left;
+}
+
+.creating-card li.is-current { color: var(--flow-text); font-weight: 700; }
+.creating-card li.is-done { color: var(--flow-success-strong); }
+
+.creating-card p {
+  margin: 16px 0 0;
+  color: var(--flow-text-muted);
+  font-size: 13px;
+}
+
+.creating-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--flow-accent-soft-border);
+  border-top-color: var(--flow-accent);
+  border-radius: 50%;
+  animation: creating-spin 0.9s linear infinite;
+}
+
+@keyframes creating-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Phones: the page is full screen, with Create within thumb reach ---------- */
+
+.create-bottom-bar { display: none; }
+
+@media (max-width: 640px) {
+  .kitchen-page:has(.create-page) .kitchen-navbar { display: none; }
+
+  .create-header {
+    gap: 6px;
+    min-height: 54px;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 4px;
+  }
+
+  .create-back { width: 44px; height: 44px; }
+  .create-header .create-cost,
+  .create-header-button { display: none; }
+  .create-header .action-menu-trigger { width: 44px; height: 44px; border-color: transparent; }
+
+  .create-scroll { padding: 16px var(--vk-page-gutter) 24px; }
+  .create-form { gap: 16px; }
+  .create-ask { min-height: 44px; }
+  .create-cooking { min-height: 38vh; }
+  .create-filled { padding: 6px var(--vk-page-gutter); }
+  .create-filled button { min-height: 44px; }
+
+  .create-bottom-bar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 12px;
+    padding: 10px var(--vk-page-gutter) calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--flow-border);
+    background: var(--flow-surface);
+  }
+
+  .create-bottom-button { min-height: 48px; flex: 1; font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create-form .is-filled,
+  .creating-spinner,
+  .create-page .create-recipe-alert > * { animation: none; }
+}

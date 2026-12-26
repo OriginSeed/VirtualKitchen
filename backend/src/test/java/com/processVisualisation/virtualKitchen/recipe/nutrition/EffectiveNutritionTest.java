@@ -6,8 +6,10 @@ import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EffectiveNutritionTest {
 
@@ -36,6 +38,22 @@ class EffectiveNutritionTest {
 
         assertSame(manual, EffectiveNutrition.of(recipe));
         assertNull(EffectiveNutrition.of(new RecipeTemplate()));
+    }
+
+    @Test
+    void withoutServingsTheValuesAreForTheWholeRecipe() {
+        RecipeTemplate recipe = new RecipeTemplate();
+        assertFalse(EffectiveNutrition.isWholeRecipe(recipe));
+
+        recipe.setDerivedNutrition(derived(800, 400, 30));
+        assertFalse(EffectiveNutrition.isWholeRecipe(recipe));
+
+        recipe.getDerivedNutrition().setPerServing(null);
+        assertTrue(EffectiveNutrition.isWholeRecipe(recipe));
+        assertEquals(800d, EffectiveNutrition.of(recipe).getCalories());
+
+        recipe.getDerivedNutrition().setCountedLines(0);
+        assertFalse(EffectiveNutrition.isWholeRecipe(recipe));
     }
 
     private static DerivedNutrition derived(double totalKcal, double servingKcal, double servingProtein) {

@@ -8,26 +8,36 @@
  * only ever see steps, checks, outcomes and sections expressed in cooking terms.
  */
 
+import { nameInSentence, pluralOf } from '@vk/core/format/words'
+import { addAmount, type IngredientAmount } from '@vk/core/recipe/view/ingredientAmounts'
+import { writtenInstruction, type SentenceIngredient, type SentenceProduct } from '@vk/core/recipe/view/writtenInstruction'
 import type { Process, ProcessNode } from '../../../../types/process'
 import { getActionIcon, getStepActionById } from '../../../../shared/catalog/actionCatalog'
 import { CUSTOM_FLAME_LEVEL_ID, getFlameLevelDisplayName } from '../../../../shared/catalog/flameLevelCatalog'
 import { CUSTOM_INGREDIENT_ID, getIngredientById } from '../../../../shared/catalog/ingredientCatalog'
 import { CUSTOM_PREPARATION_STYLE_ID, getPreparationStyleDisplayName } from '../../../../shared/catalog/preparationStyleCatalog'
-import { CUSTOM_UNIT_ID, formatQuantityWithUnit, isQuantifiableUnit, PIECE_UNIT_ID } from '../../../../shared/catalog/unitCatalog'
+import { CUSTOM_UNIT_ID, getUnitWords, isQuantifiableUnit, PIECE_UNIT_ID } from '../../../../shared/catalog/unitCatalog'
 import { normalizeConditionNodeData } from '../../model/recipeConditionData'
-import { descriptionTail, restatesText } from './textOverlap'
+import { addedSentences, descriptionTail, restatesText, shareOfNews } from './textOverlap'
 import {
   getActionOnIngredientDisplayName,
   getRecipeStepTemperatureLabel,
   getRecipeStepActionName,
+  ingredientAmountText,
+  ingredientNameInSentence,
+  ingredientUnit,
   normalizeRecipeStepNodeData,
   stepAnnotationLabelResolver,
+  titleSubjects,
+  withScaledAmounts,
   type ActionOnIngredient,
   type RecipeStepFields,
 } from '../../model/recipeStepData'
 import { orderProcesses, orderProcessNodes, type OrderedProcess } from '../../model/processReadingOrder'
 import { CONDITION_HANDLES } from '../../model/recipeNodeTypes'
-import { toPlainText, type AnnotationLabelResolver } from '../../model/stepAnnotations'
+import {
+  ingredientAnnotationId, preparedAnnotationId, refreshSnapshotLabels, toPlainText, type AnnotationLabelResolver,
+} from '../../model/stepAnnotations'
 import { actionVerbOf, deriveStepTitle } from '../../model/stepTitle'
 import { explainPreparationFlows, nodesContinuingPrevious, type ExplainedFlow } from './processExplanation'
 import { groupItemsByStoryboard, type StoryboardImageGroup, type StoryboardPanelRef } from './storyboardGroups'
@@ -40,13 +50,9 @@ export type RecipeIngredientLine = {
   key: string
   name: string
   icon: string
-  /** "200 g", "2", "to taste" — '' when no step states an amount. */
-  amount: string
+  /** What the whole recipe takes, one amount per unit (see amountsText); empty when no step states one. */
+  amounts: IngredientAmount[]
   preparations: string[]
-  /** The summed amount behind `amount` (null when no step states a number), so it can be scaled for servings. */
-  quantity?: number | null
-  unit?: ActionOnIngredient['unit']
-  customUnit?: string
 }
 
 /**
@@ -88,20 +94,22 @@ export type RecipeTimelineStep = {
   number: number
   /** Short heading ("Marinate chicken"), also used when other items refer to this step. */
   name: string
-  /** False when the heading would only repeat the sentence (a step without an action). */
-  showName: boolean
   /**
-   * What to do, as one continuous sentence built from the step's own fields — the action, what it
-   * works on (earlier results by name), its ingredients with their amounts, and heat, temperature
-   * and time: "Fry the marinated chicken with 2 tbsp oil over medium heat for 10 min."
+   * Whether the heading is the whole instruction ("Peel eggs" for "Peel the eggs."), which then needs no line of its
+   * own. Never when there is an amount to read.
+   */
+  nameSaysAll: boolean
+  /**
+   * What to do, as one sentence with everything the cook needs — amounts, earlier results by name, heat,
+   * temperature and time: "Fry the marinated chicken in 2 tbsp oil until golden (medium heat, 10 min)."
    */
   instruction: InstructionPart[]
   /** The same sentence as plain text. */
   instructionText: string
-  /** The step's own description, only when it adds something the sentence doesn't already say. */
+  /** The step explained in context, only when that adds something the sentence doesn't already say. */
   explanation: string
-  /** The expected result, only when the sentence and explanation don't already say it. */
-  readyWhen: string
+  /** What it should look like when done, only when the sentence and explanation don't already say it. */
+  lookFor: string
   icon: string
   imageUrl?: string
   /** How long the step takes, in seconds, when it states a duration (cook mode offers a timer for it). */
@@ -158,7 +166,7 @@ export type RecipeTimelineFlow = {
    * one image for the whole flow: then each point shows its own image.
    */
   stepImages: boolean
-  /** "Prepare <output>" (or "Preparation flow N" while the flow has no named output). */
+  /** "Prepare <output>" (or "Preparation N" while the flow has no named output). */
   title: string
   outputName: string
   stepCount: number
@@ -210,10 +218,6 @@ const firstSentence = (text: string, max = 64) => {
   return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence.replace(/[.]$/, '')
 }
 
-/** Ingredient names read in lower case inside a sentence ("Chop the onion"); custom names are kept as typed. */
-const ingredientNameInSentence = (entry: ActionOnIngredient) =>
-  entry.ingredientId === CUSTOM_INGREDIENT_ID ? getActionOnIngredientDisplayName(entry) : getActionOnIngredientDisplayName(entry).toLowerCase()
-
 /**
  * The basic ingredient behind a step's result: "chicken" for "the marinated chicken", followed
  * back through the steps that made it (marinated ← cut ← cleaned 500 g chicken).
@@ -238,9 +242,14 @@ const buildStepHeading = (step: RecipeStepFields, earlierBases: string[], resolv
     return description ? firstSentence(description) : 'Next step'
   }
   const own = step.actionOn.ingredients.map(ingredientNameInSentence)
-  const subjects = earlierBases.length > 0 ? earlierBases : worksOnAll(step) ? own : own.slice(0, 1)
+  const ingredients = earlierBases.length > 0 ? [] : worksOnAll(step) || step.action === 'season' ? own : own.slice(0, 1)
   // What the instruction names (@ annotations) comes first; otherwise what the step works on.
-  return deriveStepTitle({ actionName: getRecipeStepActionName(step), description: step.actionDescription, subjects, resolveLabel })
+  return deriveStepTitle({
+    actionName: getRecipeStepActionName(step),
+    description: step.actionDescription,
+    ...titleSubjects(step, earlierBases, ingredients),
+    resolveLabel,
+  })
 }
 
 /** What a step produces, in words: its Expected Output, else what it worked on. */
@@ -282,22 +291,27 @@ const heatLabel = (step: RecipeStepFields) => {
 /** "Mix" for "Mix / Combine" — the catalog's first name reads as a verb in a sentence. */
 const actionVerb = (step: RecipeStepFields) => actionVerbOf(getRecipeStepActionName(step))
 
-/** "onions" for 2 onion — only for plain counts of a catalog ingredient whose name isn't already plural. */
-const pluralize = (name: string) => {
-  if (/s$/i.test(name)) return name
-  if (/[^aeiou]y$/i.test(name)) return `${name.slice(0, -1)}ies`
-  if (/(x|ch|sh|o)$/i.test(name)) return `${name}es`
-  return `${name}s`
-}
-
 /** Preparation styles that read as a size or texture, said after the name: "1 onion (fine)". */
-const PREPARATION_AFTER_NAME = new Set(['fine', 'medium', 'large', 'smooth', 'chunky'])
+const PREPARATION_IN_BRACKETS = new Set(['fine', 'medium', 'large', 'smooth', 'chunky'])
+/** Styles that describe the ingredient, said before its name: "finely chopped", "boneless", "frozen". */
+const PREPARATION_BEFORE_NAME = /(?:ed|en|less|bone-in|skin-on|whole|torn|ground)$/
 
-/** "chopped", "chopped"/"choped", "minced" — the ways a verb's past participle can be spelled. */
-const participlesOf = (verb: string) => {
-  const lower = verb.toLowerCase()
-  return new Set([`${lower}ed`, `${lower}d`, `${lower}${lower.slice(-1)}ed`, /y$/.test(lower) ? `${lower.slice(0, -1)}ied` : ''].filter(Boolean))
+/** How an ingredient is prepared, in words that go before its name ("finely chopped") or after it ("in rings", "(fine)"). */
+const preparationWords = (entry: ActionOnIngredient, isCut = false): { before: string; after: string } => {
+  const styleId = entry.preparationStyleId ?? ''
+  const style = getPreparationStyleDisplayName(styleId, entry.customPreparationStyle).trim()
+  if (!style) return { before: '', after: '' }
+  if (styleId === CUSTOM_PREPARATION_STYLE_ID) return { before: '', after: `(${style})` }
+  const words = style.split(' / ')[0].toLowerCase()
+  if (PREPARATION_BEFORE_NAME.test(words)) return { before: words, after: '' }
+  if (PREPARATION_IN_BRACKETS.has(styleId)) return { before: '', after: `(${words})` }
+  if (styleId === 'paste') return { before: '', after: 'as a paste' }
+  if (styleId === 'room-temperature') return { before: '', after: 'at room temperature' }
+  // "sliced on the diagonal", else a shape: "in rings", "into chunks".
+  return { before: '', after: /^\w+ed\b/.test(words) ? words : `${isCut ? 'into' : 'in'} ${words}` }
 }
+
+const isPlainCount = (entry: ActionOnIngredient) => ingredientUnit(entry) === PIECE_UNIT_ID
 
 /** How the step's action shapes the sentence (see composeInstruction and ingredientParts). */
 type SentenceContext = { verb: string; isCut: boolean }
@@ -309,33 +323,39 @@ type SentenceContext = { verb: string; isCut: boolean }
  * and a cut says what it makes: "Cut 1 potato into bite-sized pieces".
  */
 const ingredientParts = (entry: ActionOnIngredient, context: SentenceContext): InstructionPart[] => {
-  const quantifiable = isQuantifiableUnit(entry.unit)
-  const amount = quantifiable ? formatQuantityWithUnit(entry.quantity, entry.unit, entry.customUnit) : ''
-  const isPlainCount = quantifiable && (entry.unit === '' || entry.unit === PIECE_UNIT_ID) && (entry.quantity ?? 0) > 1
-  const baseName = ingredientNameInSentence(entry)
-  const name = isPlainCount && entry.ingredientId !== CUSTOM_INGREDIENT_ID ? pluralize(baseName) : baseName
-
-  const styleId = entry.preparationStyleId ?? ''
-  const style = getPreparationStyleDisplayName(styleId, entry.customPreparationStyle).trim()
-  let before = ''
-  let after = ''
-  if (style) {
-    const lower = style.toLowerCase()
-    const words = lower.split(/\s+/)
-    const repeatsVerb = participlesOf(context.verb).has(words[words.length - 1])
-    if (repeatsVerb) after = words.length > 1 ? ` ${words.slice(0, -1).join(' ')}` : ''
-    else if (styleId === CUSTOM_PREPARATION_STYLE_ID || PREPARATION_AFTER_NAME.has(styleId)) after = ` (${styleId === CUSTOM_PREPARATION_STYLE_ID ? style : lower})`
-    else if (/ed$/.test(lower) || styleId === 'whole') before = `${lower} `
-    else if (styleId === 'paste') after = ' as a paste'
-    else after = ` ${context.isCut ? 'into' : 'in'} ${lower}`
-  }
-  const nonNumeric = !quantifiable && entry.unit !== CUSTOM_UNIT_ID ? ` ${formatQuantityWithUnit(entry.quantity, entry.unit).toLowerCase()}` : ''
-  const notes = entry.notes?.trim() ? ` (${entry.notes.trim()})` : ''
-
+  const { amount, suffix, name, before, after, notes } = ingredientWords(entry, context.isCut)
+  const counted = isPlainCount(entry) && (entry.quantity ?? 0) > 1 && entry.ingredientId !== CUSTOM_INGREDIENT_ID ? pluralOf(name) : name
+  const [style, ...manner] = before.split(' ').reverse()
+  const around = style && restatesText(style, [context.verb]) ? [counted, manner.join(' ')] : [before, counted, after]
   const parts: InstructionPart[] = []
   if (amount) parts.push({ text: amount, kind: 'amount' }, { text: ' ' })
-  parts.push({ text: `${before}${name}${after}${nonNumeric}${notes}` })
+  parts.push({ text: [...around, suffix, notes].filter(Boolean).join(' ') })
   return parts
+}
+
+/** The words for one of the step's ingredients: "1 tbsp", "olive oil"; "to taste" instead of an amount; its preparation and notes. */
+const ingredientWords = (entry: ActionOnIngredient, isCut = false) => {
+  const amount = ingredientAmountText(entry)
+  const takesNumber = isQuantifiableUnit(entry.unit)
+  return {
+    amount: takesNumber ? amount : '',
+    suffix: takesNumber ? '' : amount.toLowerCase(),
+    name: ingredientNameInSentence(entry),
+    ...preparationWords(entry, isCut),
+    notes: entry.notes?.trim() ? `(${entry.notes.trim()})` : '',
+  }
+}
+
+const sentenceIngredient = (entry: ActionOnIngredient): SentenceIngredient => {
+  const { notes, after, ...words } = ingredientWords(entry)
+  const customUnit = (entry.customUnit ?? '').trim().toLowerCase()
+  return {
+    ...words,
+    id: ingredientAnnotationId(entry),
+    quantity: words.suffix ? null : entry.quantity,
+    unitWords: isPlainCount(entry) ? [] : entry.unit === CUSTOM_UNIT_ID ? [customUnit, pluralOf(customUnit)] : getUnitWords(entry.unit),
+    after: [after, notes].filter(Boolean).join(' '),
+  }
 }
 
 /** "a, b and c" over runs of parts. */
@@ -351,11 +371,34 @@ const TEMPERATURE_PLACE: Record<string, string> = {
   liquid: 'with the liquid at',
 }
 
+const temperatureContextOf = (step: RecipeStepFields) => (step.action ? getStepActionById(step.action).temperatureContext : null)
+
+/** The step's heat, temperature and times, for its written instruction to add what it doesn't say. */
+const sentenceParameters = (step: RecipeStepFields) => {
+  const heat = heatLabel(step)
+  const temperature = getRecipeStepTemperatureLabel(step)
+  const context = temperatureContextOf(step)
+  const time = (value: string, unit: string, before = '') => {
+    const label = durationLabel(value, unit)
+    return label ? { seconds: Number(value) * (MINUTES_PER_UNIT[unit] ?? 0) * 60, text: `${before}${label}` } : null
+  }
+  return {
+    heat: heat ? { level: step.flameLevelId, text: step.flameLevelId === 'off' ? 'heat off' : heat.toLowerCase() } : null,
+    temperature: temperature ? {
+      value: Number(step.temperatureValue),
+      unit: step.temperatureUnit === 'F' ? 'F' as const : 'C' as const,
+      text: context && TEMPERATURE_PLACE[context] ? `${context} at ${temperature}` : temperature,
+    } : null,
+    duration: time(step.durationValue, step.durationUnit),
+    interval: time(step.repeatIntervalValue, step.repeatIntervalUnit, 'every '),
+  }
+}
+
 /** " over medium heat in the oven at 180 °C for 5 min, every 2 min" — whatever the step states. */
 const parametersText = (step: RecipeStepFields) => {
   const heat = heatLabel(step)
   const temperature = getRecipeStepTemperatureLabel(step)
-  const context = step.action ? getStepActionById(step.action).temperatureContext : null
+  const context = temperatureContextOf(step)
   const duration = durationLabel(step.durationValue, step.durationUnit)
   const repeat = durationLabel(step.repeatIntervalValue, step.repeatIntervalUnit)
   return [
@@ -377,7 +420,8 @@ const worksOnAll = (step: RecipeStepFields) => {
 }
 
 /**
- * A step as one continuous sentence, from its own fields only — nothing is guessed:
+ * A step as one sentence built from its fields only — nothing is guessed — for a step whose instruction is missing or
+ * doesn't name what it works on:
  * - earlier results it works on come first, by what they've become: "Fry the marinated chicken
  *   with 2 tbsp oil";
  * - otherwise, for cooking-type actions its first ingredient is what it works on and the rest are
@@ -404,14 +448,49 @@ const composeInstruction = (step: RecipeStepFields, products: InstructionPart[][
   return parts
 }
 
+/** An earlier result the step works on, and where it is made on this page. */
+type StepProduct = SentenceProduct & Pick<InstructionPart, 'anchorId' | 'source'>
+
 /** An earlier result as the sentence's object: "the marinated chicken", linked to where it's made. */
-const productParts = (label: string, anchorId: string | undefined, source: string | undefined): InstructionPart[] => {
-  const withThe = withArticle(label)
-  const article = withThe.slice(0, withThe.length - label.length)
-  return [...(article ? [{ text: article }] : []), { text: label, kind: 'product' as const, anchorId, source }]
+const productParts = ({ name, anchorId, source }: StepProduct): InstructionPart[] => {
+  const withThe = withArticle(name)
+  const article = withThe.slice(0, withThe.length - name.length)
+  return [...(article ? [{ text: article }] : []), { text: name, kind: 'product' as const, anchorId, source }]
 }
 
 const instructionText = (parts: InstructionPart[]) => parts.map((part) => part.text).join('')
+
+/**
+ * What to do in one sentence: the step's own instruction with its amounts filled in, when it names all the step works
+ * on. Otherwise the sentence built from its fields, continued with what the instruction adds ("Cut the cleaned chicken"
+ * + "into medium pieces"). `rest` is whatever the instruction says beyond that.
+ */
+const stepSentence = (
+  step: RecipeStepFields, products: StepProduct[], resolveLabel: AnnotationLabelResolver,
+): { parts: InstructionPart[]; rest: string } => {
+  const instruction = refreshSnapshotLabels(step.actionDescription, resolveLabel)
+  const written = writtenInstruction({
+    description: instruction,
+    ingredients: step.actionOn.ingredients.map(sentenceIngredient),
+    products,
+    ...sentenceParameters(step),
+  })
+  const writtenParts = (written?.runs ?? []).map(({ productId, ...run }): InstructionPart => {
+    const made = products.find((product) => product.id === productId)
+    return { ...run, anchorId: made?.anchorId, source: made?.source }
+  })
+  if (written?.complete) return { parts: writtenParts, rest: '' }
+
+  const description = toPlainText(instruction).trim()
+  const composed = composeInstruction(step, products.map(productParts))
+  const merge = composed.length > 0 && description ? descriptionTail(description, instructionText(composed)) : null
+  if (merge) {
+    const parts = merge.tail ? [...composed.slice(0, -1), { text: merge.tail }, composed[composed.length - 1]] : composed
+    return { parts, rest: merge.rest }
+  }
+  if (written) return { parts: writtenParts, rest: '' }
+  return composed.length > 0 ? { parts: composed, rest: description } : { parts: description ? [{ text: description }] : [], rest: '' }
+}
 
 const GENERIC_MAIN_NAME = /^\s*main(\s+process)?\s*$/i
 
@@ -436,8 +515,9 @@ const sectionTitleOf = (process: Process) => {
  *
  * `storyboardPanels`: the panels of the recipe's storyboard, when it has one. A panel's image sits on the last step
  * it covers; the steps before it are then grouped with it under that one image.
+ * `factor`: how many times the recipe is cooked; every amount follows it.
  */
-export const buildRecipePresentation = (processes: Process[], storyboardPanels: StoryboardPanelRef[] = []): RecipePresentation => {
+export const buildRecipePresentation = (processes: Process[], storyboardPanels: StoryboardPanelRef[] = [], factor = 1): RecipePresentation => {
   const orderedById = new Map(processes.map((process) => [process.id, orderProcessNodes(process)]))
   // A Preparation reads flow by flow, each flow in cooking order (see processExplanation.ts).
   const flowsById = new Map<number, ExplainedFlow[]>()
@@ -479,9 +559,8 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
     }
   }
 
-  // Summed across every step, grouped by ingredient + unit; a step that mentions an ingredient
-  // without an amount ("stir the onions") adds nothing to its total.
-  const ingredientTotals = new Map<string, Omit<RecipeIngredientLine, 'amount'> & { quantity: number | null; unit: ActionOnIngredient['unit']; customUnit: string }>()
+  // One line per ingredient, with what every step uses of it added up.
+  const ingredientLines = new Map<string, RecipeIngredientLine>()
   let totalMinutes = 0
   let heroImageUrl: string | undefined
   let fallbackImageUrl: string | undefined
@@ -490,6 +569,7 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
     const ordered = orderedById.get(process.id) as OrderedProcess
     const stepById = new Map(ordered.nodes.map((node) => [node.id, node]))
     const continuing = process.type === 'MAIN' ? nodesContinuingPrevious(process, ordered.nodes.map((node) => node.id)) : new Set<string>()
+    const flowOutputs = new Set(flowsById.get(process.id)?.map((flow) => flow.outputNodeId))
     const titles = new Map<string, string>()
     const indexOf = new Map(ordered.nodes.map((node, index) => [node.id, index]))
     const refOf = (nodeId: string): RecipeItemRef => ({
@@ -513,7 +593,7 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
         titles.set(node.id, normalizeConditionNodeData(node.data).condition.question.trim() || 'Check before continuing')
         continue
       }
-      const { step } = normalizeRecipeStepNodeData(node.data)
+      const step = withScaledAmounts(normalizeRecipeStepNodeData(node.data).step, factor)
       stepFields.set(node.id, step)
       const earlierBases = [
         ...step.actionOn.steps.map((entry) => rootIngredientName(stepById.get(entry.stepId), stepById)),
@@ -583,23 +663,21 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
       const { visualization } = normalizeRecipeStepNodeData(node.data)
 
       for (const entry of step.actionOn.ingredients) {
-        const ingredientKey = `${entry.ingredientId}:${entry.customIngredientName ?? ''}:${entry.unit}:${entry.customUnit ?? ''}`
-        const preparation = getPreparationStyleDisplayName(entry.preparationStyleId ?? '', entry.customPreparationStyle)
-        const existing = ingredientTotals.get(ingredientKey)
-        if (existing) {
-          if (entry.quantity != null) existing.quantity = (existing.quantity ?? 0) + entry.quantity
-          if (preparation && !existing.preparations.includes(preparation)) existing.preparations.push(preparation)
-        } else {
-          ingredientTotals.set(ingredientKey, {
-            key: ingredientKey,
-            name: getActionOnIngredientDisplayName(entry),
-            icon: getIngredientById(entry.ingredientId).icon,
-            preparations: preparation ? [preparation] : [],
-            quantity: entry.quantity,
-            unit: entry.unit,
-            customUnit: entry.customUnit ?? '',
-          })
+        const ingredientKey = `${entry.ingredientId}:${(entry.customIngredientName ?? '').trim().toLowerCase()}`
+        const line = ingredientLines.get(ingredientKey) ?? {
+          key: ingredientKey,
+          name: getActionOnIngredientDisplayName(entry),
+          icon: getIngredientById(entry.ingredientId).icon,
+          amounts: [],
+          preparations: [],
         }
+        ingredientLines.set(ingredientKey, line)
+        // A step that only mentions the ingredient ("stir the onions") adds no amount.
+        if (entry.quantity != null || !isQuantifiableUnit(entry.unit)) {
+          line.amounts = addAmount(line.amounts, { quantity: entry.quantity, unit: ingredientUnit(entry), customUnit: entry.customUnit ?? '' })
+        }
+        const preparation = getPreparationStyleDisplayName(entry.preparationStyleId ?? '', entry.customPreparationStyle)
+        if (preparation && !line.preparations.includes(preparation)) line.preparations.push(preparation)
       }
 
       totalMinutes += durationMinutes(step)
@@ -609,49 +687,43 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
         if (process.type === 'MAIN') heroImageUrl = visualization.imageUrl
       }
 
-      // Say each thing once: one sentence from the step's fields; its description and expected
+      // Say each thing once: one sentence with everything the cook needs; the step's explanation and expected
       // result only show when they add something that sentence doesn't already say.
       const name = titles.get(node.id) ?? ''
-      const description = toPlainText(step.actionDescription, resolveLabel).trim()
-      const products = [
-        ...step.actionOn.steps.flatMap((entry) => {
-          const label = stepProductLabel(stepById.get(entry.stepId))
+      const products: StepProduct[] = [
+        ...step.actionOn.steps.map((entry): StepProduct => {
           const number = numberOf.get(`${process.id}:${entry.stepId}`)
-          return label ? [productParts(label, itemAnchorId(process.id, entry.stepId), number ? `step ${number}` : undefined)] : []
+          return {
+            kind: 'step',
+            id: entry.stepId,
+            name: nameInSentence(stepProductLabel(stepById.get(entry.stepId))),
+            anchorId: itemAnchorId(process.id, entry.stepId),
+            source: number ? `step ${number}` : undefined,
+          }
         }),
-        ...step.actionOn.processes.flatMap((entry) => {
+        ...step.actionOn.processes.flatMap((entry): StepProduct[] => {
           const sub = processById.get(entry.processId)
           if (!sub) return []
           const shown = sectionProcesses.includes(sub)
-          // A Preparation step's output links to that step ("step 3"); a legacy whole-process use to its section.
-          if (entry.stepId) {
-            const number = numberOf.get(`${sub.id}:${entry.stepId}`)
-            return [productParts(productOf(entry) || 'prepared component', shown ? itemAnchorId(sub.id, entry.stepId) : undefined, number ? `step ${number}` : undefined)]
-          }
-          return [productParts(productOf(entry) || 'prepared component', shown ? sectionAnchorId(sub.id) : undefined, shown ? sectionTitleOf(sub) : undefined)]
+          const number = entry.stepId ? numberOf.get(`${sub.id}:${entry.stepId}`) : undefined
+          return [{
+            kind: 'prepared',
+            id: preparedAnnotationId(entry),
+            name: nameInSentence(productOf(entry)) || 'prepared component',
+            // A Preparation step's output links to that step ("step 3"); a legacy whole-process use to its section.
+            anchorId: !shown ? undefined : entry.stepId ? itemAnchorId(sub.id, entry.stepId) : sectionAnchorId(sub.id),
+            source: entry.stepId ? (number ? `step ${number}` : undefined) : shown ? sectionTitleOf(sub) : undefined,
+          }]
         }),
-      ]
-      // A description that opens by restating the built sentence only adds its tail ("Cut the
-      // chicken into medium pieces" → "Cut the cleaned chicken into medium pieces."), so the two
-      // read as one sentence; anything else it says stays a separate line.
-      let composed = composeInstruction(step, products)
-      let remaining = description
-      if (composed.length > 0 && description) {
-        const merge = descriptionTail(description, instructionText(composed))
-        if (merge) {
-          if (merge.tail) composed = [...composed.slice(0, -1), { text: ` ${merge.tail}` }, composed[composed.length - 1]]
-          remaining = merge.rest
-        }
-      }
-      const instruction = composed.length > 0 ? composed : [{ text: description || name }]
+      ].filter((product) => product.name)
+      const { parts, rest } = stepSentence(step, products, resolveLabel)
+      const instruction = parts.length > 0 ? parts : [{ text: name }]
       const sentence = instructionText(instruction)
-      // The step's summary is written to explain it in context, so it takes the place of the description's remainder.
-      const summary = step.summary.trim()
-      const explanation = summary
-        ? (restatesText(summary, [sentence]) ? '' : summary)
-        : composed.length > 0 && remaining && !restatesText(remaining, [sentence]) ? remaining : ''
-      const expected = step.expectedOutput.trim()
-      const readyWhen = expected && !restatesText(expected, [sentence, explanation]) ? expected : ''
+      const more = restatesText(rest, [sentence]) ? '' : rest
+      const explanation = [more, addedSentences(step.summary, [sentence, name, more])].filter(Boolean).join(' ')
+      // The last step of a preparation names what it makes; any other expected result says what to look for.
+      const expected = flowOutputs.has(node.id) ? '' : step.expectedOutput.trim()
+      const lookFor = shareOfNews(expected, [sentence, explanation, name, process.name]) >= 0.5 ? expected : ''
 
       // Only mention where to go next when it isn't simply the following item.
       const next = ordered.outgoing.get(node.id) ?? []
@@ -676,11 +748,11 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
         continues: continuing.has(node.id) && step.actionOn.ingredients.length === 0 && step.actionOn.processes.length === 0,
         number: numberOf.get(key) ?? 0,
         name,
-        showName: composed.length > 0,
+        nameSaysAll: !instruction.some((part) => part.kind === 'amount') && restatesText(sentence, [name]),
         instruction,
         instructionText: sentence,
         explanation,
-        readyWhen,
+        lookFor,
         icon: step.action ? getActionIcon(step.action) : '🍳',
         imageUrl: visualization?.imageUrl,
         durationSeconds: Math.round(durationMinutes(step) * 60) || undefined,
@@ -728,20 +800,9 @@ export const buildRecipePresentation = (processes: Process[], storyboardPanels: 
     }
   })
 
-  const ingredients = Array.from(ingredientTotals.values()).map<RecipeIngredientLine>(({ quantity, unit, customUnit, key, name, icon, preparations }) => ({
-    key,
-    name,
-    icon,
-    amount: formatQuantityWithUnit(quantity, unit, customUnit),
-    preparations,
-    quantity,
-    unit,
-    customUnit,
-  }))
-
   return {
     sections,
-    ingredients,
+    ingredients: [...ingredientLines.values()],
     stepCount: sections.reduce((count, section) => count + section.stepCount, 0),
     totalMinutes: totalMinutes > 0 ? Math.round(totalMinutes) : undefined,
     heroImageUrl: heroImageUrl ?? fallbackImageUrl,

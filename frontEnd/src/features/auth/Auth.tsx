@@ -5,7 +5,7 @@ import { ApiError, AuthenticationApi, KitchenApi } from '../../api'
 import type { Kitchen } from '../../types/kitchen'
 import { setStoredToken } from '../../api/authToken'
 import GoogleSignInButton from './GoogleSignInButton'
-import chefLogo from '../../assets/kitchen/blackShadowChef.png'
+import { LOGO_URL } from '../../shared/brand'
 import { errorMessage } from '../../shared/errors'
 import { clearDraft, draftKeys, readDraft, writeDraft } from '../../shared/drafts/draftStore'
 import './Auth.css'
@@ -286,7 +286,7 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
         )}
 
         <div className="auth-icon">
-          <img src={chefLogo} alt="Virtual Kitchen chef logo" />
+          <img src={LOGO_URL} alt="Virtual Kitchen chef logo" />
         </div>
 
         <h1 className="auth-title">Virtual Kitchen</h1>

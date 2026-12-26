@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useApiData } from '../../../shared/hooks/useApiData'
+import { useCurrentLinkInView } from '../../../shared/hooks/useCurrentLinkInView'
 import { AdminConfigApi } from './api/adminConfigApi'
 import './configLayout.css'
 
@@ -13,10 +14,11 @@ const linkClass = ({ isActive }: { isActive: boolean }) => `cfl-link ${isActive 
  */
 export default function ConfigLayout() {
   const sections = useApiData('config-sections', () => AdminConfigApi.list())
+  const tabsRef = useCurrentLinkInView<HTMLElement>(sections.data !== null)
 
   return (
     <div className="cfl-root">
-      <nav className="cfl-nav" aria-label="Config sections">
+      <nav ref={tabsRef} className="cfl-nav" aria-label="Config sections">
         <div className="cfl-title">Config</div>
         {sections.error && <div className="cfl-note" role="alert">{sections.error}</div>}
         {!sections.data && !sections.error && <div className="cfl-note">Loading…</div>}

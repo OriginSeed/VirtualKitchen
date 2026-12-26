@@ -1,0 +1,127 @@
+/* The lists of the admin area: rows on the left, the opened one beside them (Feedback, Users) or in a sheet (Catalog). */
+
+.admin-list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.admin-list-page > .vk-page-header {
+  margin-bottom: 4px;
+}
+
+.admin-list-muted {
+  margin: 0;
+  color: var(--flow-text-muted);
+  font-size: 0.8rem;
+}
+
+.admin-list-chip {
+  cursor: pointer;
+}
+
+.admin-list-chip.is-on {
+  border-color: var(--flow-accent);
+  background: var(--flow-accent);
+  color: var(--flow-on-accent);
+}
+
+.admin-list-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.admin-list-layout.has-selection {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.admin-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-list-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.25rem 0.6rem;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-md, 0.6rem);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-list-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-list-row:hover,
+.admin-list-row.is-selected {
+  border-color: var(--flow-accent);
+}
+
+.admin-list-row-more {
+  grid-column: 1 / -1;
+}
+
+.admin-list-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.admin-list-detail {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.1rem;
+  border: 1px solid var(--flow-border);
+  border-radius: var(--flow-radius-xl, 1rem);
+  background: var(--flow-surface);
+}
+
+.admin-list-count {
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.admin-list-detail h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-list-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .admin-list-layout.has-selection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-list-detail {
+    position: static;
+    order: -1;
+  }
+}

@@ -3,13 +3,23 @@ import { AuthenticationApi, KitchenApi } from '../../api'
 import { clearStoredToken, isAuthenticated, onSessionExpired } from '../../api/authToken'
 import { setReplayUser } from '../../shared/analytics/posthog'
 import { flushEvents } from '../../shared/analytics/tracker'
-import { clearAllCarts } from '../../shared/cart/cartStorage'
 import { clearAllDrafts } from '../../shared/drafts/draftStore'
 import { clearAllRecoveries } from '../../features/recipe-tool/session/persistence/recoveryStore'
+import { errorMessage } from '../../shared/errors'
 import { syncConsentOnSignIn } from '../../shared/privacy/consentSync'
 import type { Kitchen } from '../../types/kitchen'
 import type { User } from '../../types/User'
+import { isTemporaryFailure } from './restoreFailure'
 import type { SignedInSession } from './signedIn'
+
+/** The shop is gone: removes the carts it left in this browser. Can go once everyone has signed in or out since. */
+const clearOldCarts = () => {
+  try {
+    Object.keys(localStorage).filter((key) => key.startsWith('virtual-kitchen.cart.')).forEach((key) => localStorage.removeItem(key))
+  } catch {
+    // Storage is blocked: nothing was kept.
+  }
+}
 
 const loadSession = async (): Promise<SignedInSession> => {
   const user = await AuthenticationApi.me()
@@ -23,16 +33,23 @@ const loadSession = async (): Promise<SignedInSession> => {
 
 /**
  * The signed-in user and their kitchen for the whole app: restored from the stored token on start-up, set on
- * login, cleared on logout or when the backend rejects the token (an expired session signs the user out).
+ * login, cleared on logout or when the backend rejects the token (an expired session signs the user out). A server
+ * that can't answer right now doesn't sign anyone out: `restoreProblem` says so, and `retryRestore` tries again.
  */
 export function useAppSession() {
   const [session, setSession] = useState<SignedInSession | null>(null)
   const [restoring, setRestoring] = useState(isAuthenticated)
+  const [restoreProblem, setRestoreProblem] = useState<string | null>(null)
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
   // Why the user is signed out when it wasn't their choice; the sign-in form shows it until they sign in.
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
     clearAllDrafts(undefined, { onlyExpired: true })
+    clearOldCarts()
+  }, [])
+
+  useEffect(() => {
     if (!isAuthenticated()) return
     let cancelled = false
     loadSession()
@@ -42,9 +59,15 @@ export function useAppSession() {
         void syncConsentOnSignIn()
       })
       .catch((error) => {
+        if (cancelled) return
         console.error('Session restore failed:', error)
+        if (isTemporaryFailure(error)) {
+          setRestoreProblem(errorMessage(error, 'We couldn’t open your kitchen.'))
+          return
+        }
         clearStoredToken()
-        if (!cancelled) setNotice('We couldn’t restore your session. Please log in again.')
+        // An expired session already said so (see onSessionExpired below).
+        setNotice((current) => current ?? 'We couldn’t restore your session. Please log in again.')
       })
       .finally(() => {
         if (!cancelled) setRestoring(false)
@@ -52,6 +75,14 @@ export function useAppSession() {
     return () => {
       cancelled = true
     }
+  }, [restoreAttempt])
+
+  const retryRestore = useCallback(() => {
+    setRestoreProblem(null)
+    // Logged out in another tab meanwhile: nothing is left to restore, so the sign-in page is next.
+    if (!isAuthenticated()) return
+    setRestoring(true)
+    setRestoreAttempt((attempt) => attempt + 1)
   }, [])
 
   const endSession = useCallback(() => {
@@ -61,14 +92,15 @@ export function useAppSession() {
     setReplayUser(null)
     // Unsent drafts may hold recipe content; the next person on this browser shouldn't see them.
     clearAllDrafts()
+    clearOldCarts()
+    setRestoreProblem(null)
     setSession(null)
   }, [])
 
-  // Signing out on purpose also removes the recipe recovery copies (full steps of possibly private recipes) and
-  // saved carts, so the next person on a shared browser can't read them from storage.
+  // Signing out on purpose also removes the recipe recovery copies (full steps of possibly private recipes), so the
+  // next person on a shared browser can't read them from storage.
   const logout = useCallback(() => {
     clearAllRecoveries()
-    clearAllCarts()
     endSession()
   }, [endSession])
 
@@ -86,5 +118,5 @@ export function useAppSession() {
     void syncConsentOnSignIn()
   }, [])
 
-  return { session, restoring, notice, login, logout }
+  return { session, restoring, restoreProblem, retryRestore, notice, login, logout }
 }

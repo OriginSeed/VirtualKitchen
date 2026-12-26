@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AiApi, LOW_CREDIT_THRESHOLD, type UserAiCredit } from '../../../../api'
+import { useCreditChanges } from '../../../../shared/credits/creditSignal'
+import { accountPath } from '../../../../shared/navigation/accountPaths'
+import './AiCreditBadge.css'
 
 type AiCreditBadgeProps = {
-  /** Bump this (e.g. a counter) after an AI generation completes to force a refetch. */
-  refreshSignal?: number
+  /** Change this (e.g. a counter) after an AI generation completes to fetch the balance again. */
+  refreshSignal?: number | string
 }
 
 export type AiCreditSummary = {
@@ -16,44 +19,40 @@ export type AiCreditSummary = {
 }
 
 /**
- * The current user's AI credit balance, fetched on mount and whenever `refreshSignal` changes.
- * Null until loaded, and also if the request fails (e.g. unauthenticated) — callers then simply
- * show nothing rather than a broken/error state.
+ * The current user's AI credit balance, fetched on mount, whenever `refreshSignal` changes and after credits were
+ * spent or bought on this page (see creditSignal.ts).
+ * Null until loaded: callers then show nothing rather than an error. When a later refresh fails, the last known
+ * balance stays; the next page or AI job fetches it again.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- the badge and its data hook belong together
-export function useAiCredit(refreshSignal?: number): AiCreditSummary | null {
+export function useAiCredit(refreshSignal?: number | string): AiCreditSummary | null {
+  const changes = useCreditChanges()
   const [credit, setCredit] = useState<UserAiCredit | null>(null)
-  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
     AiApi.getMyCredits()
       .then((data) => {
-        if (!cancelled) {
-          setCredit(data)
-          setFailed(false)
-        }
+        if (!cancelled) setCredit(data)
       })
-      .catch(() => {
-        if (!cancelled) setFailed(true)
-      })
+      .catch(() => undefined)
 
     return () => {
       cancelled = true
     }
-  }, [refreshSignal])
+  }, [refreshSignal, changes])
 
-  if (failed || !credit) return null
+  if (!credit) return null
   const isLow = credit.availableBalance <= LOW_CREDIT_THRESHOLD
   return {
     credit,
     isLow,
-    description: `${credit.availableBalance} AI credits left${isLow ? ' — running low, AI features will automatically drop to a lower quality level. Click to buy more.' : '. Click to buy more.'}`,
+    description: `${credit.availableBalance} AI credits left.${isLow ? ' AI may use a lower quality until you add more.' : ''} Open to buy more.`,
   }
 }
 
-/** Self-contained "⚡ credits" badge (see useAiCredit); opens the Buy credits page. */
+/** Self-contained "⚡ credits" badge (see useAiCredit); opens the account's credits. */
 export default function AiCreditBadge({ refreshSignal }: AiCreditBadgeProps) {
   const summary = useAiCredit(refreshSignal)
   if (!summary) return null
@@ -61,21 +60,8 @@ export default function AiCreditBadge({ refreshSignal }: AiCreditBadgeProps) {
 
   return (
     <Link
-      to="/kitchen/credits"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '7px 10px',
-        borderRadius: 8,
-        border: `1px solid ${isLow ? 'var(--flow-warning-border)' : 'var(--flow-border)'}`,
-        background: isLow ? 'var(--flow-warning-soft)' : 'var(--flow-surface)',
-        color: isLow ? 'var(--flow-warning)' : 'var(--flow-text-muted)',
-        fontSize: 11,
-        fontWeight: 700,
-        whiteSpace: 'nowrap',
-        textDecoration: 'none',
-      }}
+      to={accountPath('credits')}
+      className={`ai-credit-badge${isLow ? ' is-low' : ''}`}
       title={description}
       aria-label={description}
     >

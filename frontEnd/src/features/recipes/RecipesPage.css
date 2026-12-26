@@ -1,0 +1,86 @@
+/* The Recipes page: search, tabs and sort above one grid, and the AI's picks in the same place. */
+
+.recipes-page .vk-page-header { margin-bottom: 14px; }
+
+.recipes-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+
+.recipes-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.recipes-tab {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--flow-border);
+  border-radius: 999px;
+  background: var(--flow-surface);
+  color: var(--flow-text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.recipes-tab:hover { color: var(--flow-text); }
+
+.recipes-tab.active {
+  border-color: var(--flow-accent);
+  background: var(--flow-accent-soft);
+  color: var(--flow-accent);
+}
+
+.recipes-tab:focus-visible {
+  outline: 2px solid var(--flow-accent);
+  outline-offset: 2px;
+}
+
+.recipe-card-reason {
+  margin: 0;
+  color: var(--flow-text);
+  font-size: 0.82rem;
+  line-height: 1.3rem;
+}
+
+.recipes-ai-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--flow-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.recipes-ai-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+  color: var(--flow-text-muted);
+  font-size: 0.85rem;
+}
+
+.recipes-ai-note {
+  margin: 14px 0 0;
+  color: var(--flow-text-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.recipes-ai-note a { color: var(--flow-accent); }
+
+@media (max-width: 640px) {
+  .recipes-bar { margin: 10px 0 12px; }
+  .recipes-tab { padding: 0 12px; }
+}

@@ -6,7 +6,7 @@ describe('isSafeReturnPath', () => {
   it('accepts kitchen paths with queries and hashes', () => {
     assert.equal(isSafeReturnPath('/kitchen'), true)
     assert.equal(isSafeReturnPath('/kitchen/recipes/12/tool/process'), true)
-    assert.equal(isSafeReturnPath('/kitchen/shop?cart=open'), true)
+    assert.equal(isSafeReturnPath('/kitchen/recipes?sort=name'), true)
     assert.equal(isSafeReturnPath('/kitchen#top'), true)
   })
 
@@ -22,7 +22,7 @@ describe('returnPathOr', () => {
   it('falls back to My Kitchen', () => {
     assert.equal(returnPathOr('https://evil.example'), '/kitchen')
     assert.equal(returnPathOr(null), '/kitchen')
-    assert.equal(returnPathOr('/kitchen/orders'), '/kitchen/orders')
+    assert.equal(returnPathOr('/kitchen/pantry'), '/kitchen/pantry')
   })
 })
 

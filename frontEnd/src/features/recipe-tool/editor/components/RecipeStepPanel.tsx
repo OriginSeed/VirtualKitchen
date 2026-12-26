@@ -444,7 +444,7 @@ export default function RecipeStepPanel({
             aria-label="Step summary"
           />
           <div style={{ marginTop: 4, fontSize: 10.5, color: 'var(--flow-text-subtle)' }}>
-            Shown on the recipe page and in Cook mode, and read aloud by narration.
+            Read aloud in Cook mode. The recipe page shows what it adds to the description above.
           </div>
         </div>
         <div className="flow-properties-field">
@@ -653,7 +653,7 @@ export default function RecipeStepPanel({
 
             {isPreparation && step.actionOn.processes.length > 0 && (
               <div style={{ fontSize: 11, color: 'var(--flow-text-muted)', background: 'var(--flow-warning-soft)', border: '1px solid var(--flow-warning-border)', borderRadius: 8, padding: '6px 8px' }}>
-                Preparation flows are independent: only main steps use prepared components. Connect these steps into one flow instead, or remove these.
+                Only cooking steps can use what you prepare. Remove these, or join the steps into one preparation.
               </div>
             )}
             {!isPreparation && !actionAllowsProcesses(step.action) && (
@@ -677,7 +677,7 @@ export default function RecipeStepPanel({
             <div
               style={{ fontSize: 10.5, color: 'var(--flow-text-muted)', background: 'var(--flow-warning-soft)', border: '1px solid var(--flow-warning-border)', borderRadius: 8, padding: '6px 8px' }}
             >
-              Prepared components are what the Preparation's steps make — each flow's last step names its output (its Expected Output). Rename one there.
+              These are made in Preparation. The last step of each preparation names what it makes (its Expected Output).
             </div>
           </div>
         )}
@@ -760,7 +760,7 @@ export default function RecipeStepPanel({
               </div>
             )}
             <div style={{ fontSize: 10.5, color: 'var(--flow-text-muted)', background: 'var(--flow-surface-muted)', border: '1px solid var(--flow-border)', borderRadius: 8, padding: '6px 8px' }}>
-              Every earlier step with an Expected Output is listed (by its connections, or its order while unconnected).
+              Every earlier step that names its result (its Expected Output) is listed.
               {stepsMissingOutput.length > 0 && (
                 <> Add an Expected Output to step{stepsMissingOutput.length > 1 ? 's' : ''} {stepsMissingOutput.map((source) => source.stepNumber).join(', ')} to use {stepsMissingOutput.length > 1 ? 'them' : 'it'} here.</>
               )}
@@ -777,7 +777,7 @@ export default function RecipeStepPanel({
             value={step.expectedOutput}
             maxLength={INPUT_LIMITS.stepText}
             onChange={(e) => updateStepField(node.id, 'expectedOutput', e.target.value)}
-            placeholder="Describe the expected result after this step"
+            placeholder={isPreparation ? 'What this makes, e.g. Chopped onions' : 'The result of this step, e.g. Golden onions'}
           />
         </div>
 

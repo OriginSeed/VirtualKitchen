@@ -147,11 +147,11 @@ public class InventoryService {
             ).orElse(null);
         }
 
-        // Fallback to user-scoped inventory for backward compatibility
+        // Fallback to user-scoped inventory for backward compatibility; a row of another of the user's kitchens is not it.
         if (inv == null) {
             inv = repo.findFirstByUserIdAndItemTypeAndItemIdOrderByIdAsc(
                     dto.getUserId(), dto.getItemType(), dto.getItemId()
-            ).orElse(null);
+            ).filter(row -> dto.getKitchenId() == null || row.getKitchenId() == null).orElse(null);
         }
         return inv;
     }
@@ -182,11 +182,11 @@ public class InventoryService {
 
     /**
      * Fetches all inventory items allocated to the given kitchen, enriching
-     * each result with the item's display name and catalog image URL looked
+     * each result with the item's display name, catalog image URL and icon looked
      * up from the ingredient or equipment repository based on its item type.
      *
      * @param kitchenId id of the kitchen
-     * @return the kitchen's inventory items, with item names and image URLs populated
+     * @return the kitchen's inventory items, with item names, image URLs and icons populated
      */
     public List<InventoryResponseDTO> getByKitchen(Long kitchenId){
         List<Inventory> rows = repo.findByKitchenId(kitchenId);
@@ -207,10 +207,12 @@ public class InventoryService {
                         Ingredient ing = ingredients.get(inv.getItemId());
                         dto.setItemName(ing.getName());
                         dto.setImageUrl(ing.getImageUrl());
+                        dto.setIcon(ing.getIcon());
                     } else if (inv.getItemType() == ItemType.EQUIPMENT && equipment.containsKey(inv.getItemId())) {
                         Equipment eq = equipment.get(inv.getItemId());
                         dto.setItemName(eq.getName());
                         dto.setImageUrl(eq.getImageUrl());
+                        dto.setIcon(eq.getIcon());
                     }
                     return dto;
                 })

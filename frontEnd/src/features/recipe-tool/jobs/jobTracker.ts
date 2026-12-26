@@ -7,13 +7,11 @@ import type {
   RecipeProcessGenerationRequest,
   RecipeProcessVisualizationJobResponse,
   RecipeStoryboardResponse,
-  StoryboardMode,
   StoryboardStepFixResponse,
 } from '../../../types/recipe'
 import type { RecipeAiWorkflowCreateRequest, RecipeAiWorkflowResponse, RecipeAiWorkflowStatus } from '../../../types/recipeAiWorkflow'
 import { errorMessage, friendlyJobError } from '../../../shared/errors'
 import { isDocumentHidden, pollDelay } from './pollTiming'
-import type { RunModels } from '../workflow/model/workflowSelection'
 
 /**
  * App-wide tracker for the recipe tool's long-running backend jobs (AI process generation, Generate
@@ -107,9 +105,7 @@ export type JobNotifier = {
   info: (message: string) => void
 }
 
-const ALREADY_GENERATING = 'The AI is already working on this recipe — showing its progress.'
-const ALREADY_VISUALIZING = 'Visuals are already being generated for this process — showing their progress.'
-const ALREADY_STORYBOARDING = 'Visualize is already running for this recipe — showing its progress.'
+const ALREADY_GENERATING = 'AI is already working on this recipe. Showing its progress.'
 
 export class JobTracker {
   private jobs = new Map<JobKey, TrackedJob>()
@@ -122,6 +118,8 @@ export class JobTracker {
   /** Keys `refresh` was asked for while their poll was in flight. */
   private refreshAfterPoll = new Set<JobKey>()
   private finishedCount = 0
+  /** Whose jobs these are (see `attach`). */
+  private userId: number | null = null
   /** Whether the page is hidden: polls slow down to HIDDEN_POLL_INTERVAL_MS until it is visible again. */
   private hidden = isDocumentHidden()
   private notifier: JobNotifier = { success: () => {}, error: () => {}, info: () => {} }
@@ -191,67 +189,8 @@ export class JobTracker {
       this.notifier.info(job.reused
         ? ALREADY_GENERATING
         : request.mode === 'EDIT'
-          ? 'The AI is working on your change. You can keep working; you will review it before anything changes.'
-          : 'Generating your recipe process in the background. You can keep working or come back later.')
-      return tracked
-    } finally {
-      this.starting.delete(key)
-    }
-  }
-
-  /** Starts (or joins the already-running) Generate Visuals job for a process. Resolves once the backend accepted it. */
-  async startVisuals(
-    recipeId: number,
-    processId: number,
-    modelKeys?: RunModels,
-    overwriteExisting = false,
-  ): Promise<TrackedVisualsJob | undefined> {
-    const key = visualsJobKey(processId)
-    if (this.starting.has(key)) return undefined
-    const current = this.jobs.get(key)
-    if (current?.kind === 'visuals' && isTrackedJobActive(current)) {
-      this.notifier.info(ALREADY_VISUALIZING)
-      return current
-    }
-
-    this.starting.add(key)
-    try {
-      const job = await RecipeProcessVisualizationApi.startJob(recipeId, processId, modelKeys, overwriteExisting)
-      const tracked: TrackedVisualsJob = { kind: 'visuals', recipeId, processId, job, connectionLost: false, pollError: null }
-      this.track(key, tracked)
-      this.notifier.info(job.reused
-        ? ALREADY_VISUALIZING
-        : `Generating visuals for ${job.totalSteps} step${job.totalSteps === 1 ? '' : 's'} in the background. You can keep working or come back later.`)
-      return tracked
-    } finally {
-      this.starting.delete(key)
-    }
-  }
-
-  /**
-   * Starts (or joins the already-running) storyboard generation for a recipe. Resolves once the backend accepted it.
-   * `regenerate`: plan the panels again instead of continuing a failed attempt on the same recipe.
-   */
-  async startStoryboard(
-    recipeId: number,
-    options: { modelKeys?: RunModels; overwriteExisting?: boolean; regenerate?: boolean; mode?: StoryboardMode } = {},
-  ): Promise<TrackedStoryboard | undefined> {
-    const key = storyboardJobKey(recipeId)
-    if (this.starting.has(key)) return undefined
-    const current = this.jobs.get(key)
-    if (current?.kind === 'storyboard' && isTrackedJobActive(current)) {
-      this.notifier.info(ALREADY_STORYBOARDING)
-      return current
-    }
-
-    this.starting.add(key)
-    try {
-      const job = await RecipeStoryboardApi.startJob(recipeId, options)
-      const tracked: TrackedStoryboard = { kind: 'storyboard', recipeId, job, connectionLost: false, pollError: null }
-      this.track(key, tracked)
-      this.notifier.info(job.reused
-        ? ALREADY_STORYBOARDING
-        : 'Visualizing the recipe in the background. You can keep working or come back later.')
+          ? 'AI is working out the changes. You check them before anything is changed.'
+          : 'AI is writing the steps. You can keep working or come back later.')
       return tracked
     } finally {
       this.starting.delete(key)
@@ -260,7 +199,7 @@ export class JobTracker {
 
   /** Starts (or joins the running) fix of one step's image from the cook's feedback. Resolves once accepted. */
   async startStepFix(
-    recipeId: number, processId: number, stepId: string, feedback: string, modelKeys?: RunModels,
+    recipeId: number, processId: number, stepId: string, feedback: string,
   ): Promise<TrackedStepFix | undefined> {
     const key = stepFixJobKey(recipeId, stepId)
     if (this.starting.has(key)) return undefined
@@ -269,12 +208,12 @@ export class JobTracker {
 
     this.starting.add(key)
     try {
-      const job = await RecipeStoryboardApi.fixStep(recipeId, stepId, { processId, feedback, modelKeys })
+      const job = await RecipeStoryboardApi.fixStep(recipeId, stepId, { processId, feedback })
       const tracked: TrackedStepFix = { kind: 'stepfix', recipeId, job, connectionLost: false, pollError: null }
       this.track(key, tracked)
       this.notifier.info(job.reused
-        ? 'This step image is already being fixed — showing its progress.'
-        : 'Fixing this step image in the background.')
+        ? 'This picture is already being drawn.'
+        : 'Drawing the picture in the background.')
       return tracked
     } finally {
       this.starting.delete(key)
@@ -288,7 +227,7 @@ export class JobTracker {
     if (current?.kind !== 'stepfix' || current.job.status !== 'COMPLETED' || current.job.reverted) return
     const job = await RecipeStoryboardApi.revertFix(recipeId, current.job.fixId)
     this.set(key, { ...current, job })
-    this.notifier.info('The step image is back to how it was.')
+    this.notifier.info('The picture is back to how it was.')
   }
 
   /**
@@ -306,7 +245,7 @@ export class JobTracker {
     try {
       const workflow = await RecipeAiWorkflowApi.create(recipeId, request)
       const tracked = this.applyWorkflow(recipeId, workflow)
-      if (workflow.reused) this.notifier.info('AI Recipe Creation is already in progress for this recipe — showing it.')
+      if (workflow.reused) this.notifier.info('AI is already working on this recipe. Showing its progress.')
       return tracked
     } finally {
       this.starting.delete(key)
@@ -367,6 +306,27 @@ export class JobTracker {
     } catch (error) {
       // Not fatal: the tool still works; it just can't show jobs started before this page load.
       console.error('Unable to load this recipe\'s running jobs:', error)
+    }
+  }
+
+  /**
+   * Finds the user's running recipes again after a reload (or a sign-in), so every page can show them. Someone else's
+   * jobs from before are forgotten.
+   */
+  async attach(userId: number) {
+    if (this.userId !== userId) {
+      this.pause()
+      this.jobs.clear()
+      this.userId = userId
+      this.emit()
+    }
+    try {
+      const recipeIds = await RecipeAiWorkflowApi.getOpenRecipeIds()
+      if (this.userId !== userId) return
+      await Promise.all(recipeIds.filter((id) => !this.jobs.has(workflowJobKey(id))).map((id) => this.discover(id)))
+    } catch (error) {
+      // Not fatal: opening a recipe still finds its own jobs.
+      console.error('Unable to load your running AI work:', error)
     }
   }
 
@@ -472,9 +432,9 @@ export class JobTracker {
       // Before approval, a failure is the generation's own and is announced with it.
       const { job } = tracked
       if (!job.approvedAt) return
-      if (job.status === 'COMPLETED') this.notifier.success('AI Recipe Creation finished — your recipe experience is ready.')
-      else if (job.status === 'PARTIALLY_COMPLETED') this.notifier.error('Your recipe was created, but some AI tasks failed. Open AI Recipe Creation to retry them.')
-      else if (job.status === 'FAILED') this.notifier.error('AI Recipe Creation could not create the visuals or narration. Open it to retry.')
+      if (job.status === 'COMPLETED') this.notifier.success('The pictures and voice are ready.')
+      else if (job.status === 'PARTIALLY_COMPLETED') this.notifier.error('Some pictures or voice didn’t finish. Open the recipe to try again.')
+      else if (job.status === 'FAILED') this.notifier.error('The pictures and voice didn’t finish. Open the recipe to try again.')
     } else if (tracked.kind === 'visuals') {
       const { job } = tracked
       const succeeded = job.steps.filter((step) => step.success).length
@@ -483,17 +443,16 @@ export class JobTracker {
       else this.notifier.error(friendlyJobError(job.errorMessage, 'Unable to generate visuals right now.'))
     } else if (tracked.kind === 'storyboard') {
       const { job } = tracked
-      if (job.status === 'COMPLETED') {
-        this.notifier.success(job.warnings.length > 0
-          ? 'The visuals are ready, with a note — open them from the AI menu.'
-          : 'The visuals are ready — open them from the AI menu.')
-      } else {
-        this.notifier.error(friendlyJobError(job.errorMessage, 'Unable to visualize this recipe right now.'))
+      // Part of a run that also makes the voice: said once, when both are done.
+      if (this.jobs.has(workflowJobKey(tracked.recipeId))) return
+      if (job.status === 'COMPLETED') this.notifier.success('The pictures are ready.')
+      else {
+        this.notifier.error(friendlyJobError(job.errorMessage, 'Unable to draw the pictures right now.'))
       }
     } else if (tracked.kind === 'stepfix') {
       const { job } = tracked
-      if (job.status === 'COMPLETED') this.notifier.success('The step image was redrawn. You can undo it from the step.')
-      else this.notifier.error(friendlyJobError(job.errorMessage, 'Unable to fix this step image right now.'))
+      if (job.status === 'COMPLETED') this.notifier.success('The picture was redrawn. You can undo it from the step.')
+      else this.notifier.error(friendlyJobError(job.errorMessage, 'Unable to fix this picture right now.'))
     } else if (tracked.job.status === 'FAILED') {
       // A successful generation is announced by the editor once it has loaded the result.
       this.notifier.error(friendlyJobError(tracked.job.errorMessage,

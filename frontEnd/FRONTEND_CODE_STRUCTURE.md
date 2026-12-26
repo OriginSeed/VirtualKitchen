@@ -26,29 +26,36 @@ src/
 │                     imported first by main.tsx
 ├── api/              HTTP client (auth header, 401 → sign-out, envelope unwrapping) + one module per backend area
 │                     — now in packages/core; these files re-export it (config.ts adds the web Google client id)
-├── types/            domain types shared across features (kitchen, recipe, process, recipe order, …)
+├── types/            domain types shared across features (kitchen, recipe, process, …)
 ├── shared/           feature-independent building blocks
 │   ├── catalog/           step & ingredient catalogs (stepCatalogs.data.json is also read by the backend build)
-│   ├── components/        confirm dialog, notifications, payment gateway, ActionMenu, ListEnd, SearchableSelect, …
+│   ├── components/        confirm dialog, notifications, BottomSheet, ActionMenu, ListEnd, SearchableSelect, …
 │   │   └── page/              PageHeader, EmptyState, ErrorState, SkeletonGrid + page.css (vk-btn, vk-chip, …)
 │   ├── format/            money, date, number formatting
-│   ├── hooks/             useApiData (load/reload/mutate), useIncrementalReveal
-│   ├── cart/              cartStorage (fires CART_CHANGED_EVENT) and useCartCount (the navbar badge)
+│   ├── hooks/             useApiData (load/reload/mutate), useIncrementalReveal, useViewport (screen size;
+│   │                      isTouchScreen: don't focus text fields by yourself there, it opens the keyboard),
+│   │                      useCurrentLinkInView (tabs that scroll sideways: brings the open one into view)
+│   ├── credits/           creditSignal (tells the top bar the balance changed), labels for purchases and changes
+│   ├── navigation/        accountPaths: links to the Account page's sections
 │   ├── drafts/  theme/
+│   ├── brand.ts           LOGO_URL
 │   ├── clipboard.ts       copyText(text)
 │   └── errors.ts          errorMessage(error, fallback)
 ├── styles/           global.css (Tailwind), theme-tokens.css, flow-ui.css (shared flow-* component classes)
 └── features/
-    ├── home/              landing page
+    ├── home/              landing page (hero, sample recipe, FAQ)
     ├── auth/              login / signup / OTP / password reset
-    ├── kitchen/           layout/ (navbar, KitchenWorkspaceLayout side nav, kitchenSections), overview/ (My Kitchen
-    │                      dashboard), inventory/ (the read-only pantry: Ingredients / Equipment), shop/, orders/
-    ├── recipes/           RecipeLibraryPage (scope "mine" = My Recipes, "discover" = Discover), create dialog
-    ├── recipe-order/      entry/ (the "Order" dialog: coming soon + demo), the demo order wizard:
-    │                      confirm → ingredients → payment → receipt → track   (public API: index.ts)
+    ├── kitchen/           layout/ (top bar, phone tab bar, account menu, kitchenSections), home/ (search, AI in
+    │                      progress, continue, community), pantry/ (add, change and remove ingredients and equipment)
+    ├── recipes/           RecipesPage: All / Mine / Discover (`?show=`), search, and the AI search (useAiRecipeSearch)
+    ├── create-recipe/     the Create page: the form, the chat beside it (a sheet on phones), saving before leaving
+    ├── assistant/         the recipe chat used by Create and by a recipe
+    ├── public-recipe/     a shared recipe, readable signed out
+    ├── credits/           balance, buying and purchases, shown on the Account page
     ├── recipe-tool/       the recipe tool                                                       (public API: index.ts)
-    ├── settings/          account settings (AI models, narration voice, credits)
-    └── admin/             admin layout, AI analytics, AI evaluation, runtime config
+    ├── settings/          the Account page: profile, credits, diet & allergies, AI quality, privacy, help
+    └── admin/             layout/ (sub-navbar, shared list styles), AI analytics, AI evaluation, users/, catalog/
+                           (ingredients, equipment and their pictures), feedback, runtime config
 ```
 
 ### Inside `features/recipe-tool`
@@ -57,16 +64,19 @@ src/
 recipe-tool/
 ├── index.ts          everything other features and the app may use
 ├── recipeToolRoutes.ts
-├── page/             RecipeToolPage (editor ⇄ view tabs), its header (readiness, save status, Cook mode, Publish /
-│                     Copy link, Order), useCookMode, summary and edit-details dialog
+├── page/             RecipeToolPage (editor ⇄ view), its header (readiness, save status, Cook, Ask AI, ⋯ menu),
+│                     RecipeAiHost (puts AI results into the recipe, on every screen size), MakingRecipeCard (AI
+│                     progress and the one check, can be closed), UpdateMediaCard (pictures and voice),
+│                     RecipePhoneBar and StepListEditor (phones), useCookMode, edit-details dialog
 ├── model/            the step/condition data model and graph logic, shared by every folder below
 │                     (incl. preparationFlows / mergePreparations: the one Preparation and its flows,
 │                     recipeReadiness: whole-recipe Preparation + Main checks, stepAnnotations: @ annotations
 │                     in step descriptions, stepTitle: derived step titles)
 ├── session/          RecipeSessionProvider: the one in-memory editing session (autosave, undo/redo,
 │                     crash recovery in useRecoveryMirror, generated images in useVisualsApplier,
-│                     live readiness + the gate for ordering/cook mode in useRecipeReadiness)
-├── jobs/             JobTracker: app-wide polling of AI generation, visuals and workflow jobs; AiJobIndicator (navbar)
+│                     live readiness + the gate for cook mode in useRecipeReadiness)
+├── jobs/             JobTracker: app-wide polling of AI work, found again after signing in on another device;
+│                     AiNavStatus (top bar: progress and credits), AiWorkList (Kitchen home)
 ├── editor/           the React Flow editor: components/, hooks/, adapters/ (process ⇄ canvas, AI edits),
 │                     model/ (layout, slides, deletion wording), nodes/, context/, styles/;
 │                     components/annotations/: the @ description editor, its suggestions and amount popover
@@ -81,42 +91,41 @@ recipe-tool/
 
 ```text
 /                         landing page (sign-in dialog)          /auth?from=…  sign-in page, returns to `from`
-/kitchen                  My Kitchen (side nav, a tab strip on narrow screens — kitchen/layout/kitchenSections.ts):
-    (index)  Overview · recipes  My Recipes · ingredients / equipment  Pantry · shop · orders
-/kitchen/discover         public recipes
-/kitchen/recipes/:id/tool/editor|process   Recipe Editor / Recipe Process (full screen, outside the side nav)
-/kitchen/recipe-orders/:id/:view           demo recipe order (full screen)
-/kitchen/settings         account settings          /kitchen/admin/*   admin (ADMIN only)
+/kitchen                  Kitchen home
+/kitchen/recipes          Recipes (?show=mine | discover)        /kitchen/create  Create a recipe
+/kitchen/pantry           Pantry: ingredients                    /kitchen/pantry/equipment
+/kitchen/recipes/:id/tool/editor|process   the recipe (full screen on phones)
+/kitchen/settings         Account; #credits, #diet-health, … open a section
+/kitchen/admin/*          admin (ADMIN only)
 ```
 
-The navbar has the areas (My Kitchen, Discover, Admin for admins), then "+ New recipe" (`/kitchen/recipes?create=1`),
-the background-AI indicator, the cart (`/kitchen/shop?cart=open`), theme and the account menu. Old addresses
-(`/kitchen/inventory`, `?tab=global`, the removed standalone process pages) redirect.
+The top bar has Kitchen, Recipes, Pantry and Admin (admins), then the AI progress, the credits, "+ Create" and the
+account menu (which also holds the theme). `kitchen/layout/kitchenSections.ts` decides what is highlighted. Old
+addresses (`/kitchen/shop`, `/kitchen/orders`, `/kitchen/inventory`, `/kitchen/discover`, `/kitchen/credits`,
+`?create=1`, the standalone process pages) redirect.
+
+There is no shop, cart or recipe order any more. The backend still has the order code and data for one release;
+nutrition and the AI search use `RecipeRequirementCalculator` from it.
 
 Breakpoints: phone ≤ 640px (or a landscape phone ≤ 500px tall), tablet 641–1024px, desktop above
-(`styles/responsive.css`, `shared/hooks/useViewport.ts`). Older rules also use 480px, 768px (kitchen padding),
-900px (side nav → tab strip) and 1000px (landing menu).
+(`styles/responsive.css`, `shared/hooks/useViewport.ts`). Older rules also use 480px, 768px (kitchen padding)
+and 1000px (landing menu).
 
 **Phones (≤ 640px)** follow [`docs/mobile/MOBILE_UX_ARCHITECTURE.md`](../docs/mobile/MOBILE_UX_ARCHITECTURE.md):
-- `kitchen/layout/MobileTabBar` is a bottom tab bar (Home · Recipes · Create · Kitchen · Me). It replaces the
-  navbar's area links and "+ New recipe"; Me opens an account `BottomSheet`. `kitchenSections.mobileTabOf` picks
-  the active tab.
-- Full-screen flows hide the tab bar (`isFullScreenFlow`: the recipe tool, recipe orders), and on recipe pages the
-  kitchen navbar too.
+- `kitchen/layout/MobileTabBar` is a bottom tab bar (Home · Recipes · Create · Pantry · Me). It replaces the top
+  bar's links and "+ Create"; Me opens an account `BottomSheet`. `kitchenSections.mobileTabOf` picks the active tab.
+- Full-screen flows hide the tab bar (`isFullScreenFlow`: creating a recipe and the recipe pages), and on recipe
+  pages the top bar too.
 - Fixed elements near the bottom offset by `--vk-bottom-nav-height`.
-- The Kitchen tab opens `kitchen/hub` (pantry, shop, cart, orders); My Kitchen's section strip is hidden on phones.
-  The cart drawer becomes a bottom sheet, and the assistant chat fills the screen above the keyboard
-  (`shared/hooks/useKeyboardInset`).
+- The recipe chat fills the screen above the keyboard (`shared/hooks/useKeyboardInset`).
 - Cook mode (all screen sizes) opens with `CookPrepSheet` (ingredient checklist, servings scale), keeps the screen
   on (`shared/hooks/useWakeLock`) and offers step timers (`walkthrough/cookTimers`, `CookTimerPanel`).
-- The recipe editor isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
-  and "Show me" open `ReadinessIssuesSheet` (issues scroll to their step), and the AI pill opens the Recipe Process.
-- AI Recipe Creation works without the editor: new recipes open on the Recipe Process, `page/PhoneAiCreation` runs
-  the workflow there, and `workflow/useGeneratedProcessApplier` (shared with `RecipeEditorView`) loads the draft into
-  the session. Only one applier runs per recipe (the editor's once it is mounted).
-- Dialogs on the confirm / recipe-modal / Order frames become bottom sheets.
+- The recipe's canvas isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
+  and "Show me" open `ReadinessIssuesSheet` (issues scroll to their step).
+- Cook, Ask AI and Edit are in a bar at the bottom (`page/RecipePhoneBar`).
+- Dialogs on the confirm / recipe-modal frames become bottom sheets.
 - Steps are edited as lists (`page/StepListEditor`, graph rules in `model/stepList.ts`), reusing `RecipeStepPanel`
-  and writing through the session; opened from "Edit steps" on the Recipe Process and from the readiness sheet.
+  and writing through the session; opened from "Edit" in the bottom bar and from the readiness sheet.
 
 ## Shared code: `packages/core`
 
@@ -131,14 +140,16 @@ Imports only go downward; there are no cycles between folders.
 
 ```text
 app ──► features ──► shared / api / types
-kitchen, recipes ──► recipe-order ──► recipe-tool          (other features: no feature imports)
-app ──► recipe-tool for the navbar's AiJobIndicator, passed into KitchenLayout as `navbarExtras`
+kitchen/home ──► recipes;  create-recipe, recipe-tool ──► assistant ──► kitchen/pantry ("Use my pantry")
+home, recipes, create-recipe, kitchen, admin ──► recipe-tool (its index.ts, and its paths)
+admin ──► kitchen (catalog pictures and search)
+kitchen/layout ──► recipe-tool for AiNavStatus
 recipe-tool: page ──► editor / view / workflow ──► session / jobs / walkthrough ──► model
 ```
 
-- Code outside `recipe-tool` or `recipe-order` imports only from that feature's `index.ts`.
-- `recipe-tool` never imports another feature: actions it needs from elsewhere (e.g. "Order recipe") are passed in
-  as props by the app's route components.
+- Code outside `recipe-tool` imports only from its `index.ts` and `recipeToolRoutes.ts`.
+- `recipe-tool` imports no other feature than `assistant`: actions it needs from elsewhere (e.g. going back) are
+  passed in as props by the app's route components.
 - `shared` never imports a feature; `api` only imports `types`.
 
 ## Conventions

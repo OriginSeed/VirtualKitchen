@@ -86,26 +86,26 @@ public class RecipeReadinessEvaluator {
                 referencesOf(fieldsOf(node)).forEach(reference -> usedAnywhere.add(reference.processId()))));
 
         if (main == null) {
-            issues.add(new Issue("MAIN_MISSING", Severity.BLOCKER, null, null, "The recipe has no main process."));
+            issues.add(new Issue("MAIN_MISSING", Severity.BLOCKER, null, null, "The recipe has no cooking steps yet."));
         } else {
             if (stepsOf(main).isEmpty()) {
-                issues.add(new Issue("MAIN_EMPTY", Severity.BLOCKER, main.getId(), null, "The main process has no steps yet."));
+                issues.add(new Issue("MAIN_EMPTY", Severity.BLOCKER, main.getId(), null, "The recipe has no cooking steps yet."));
             }
             List<List<Process.ProcessNode>> stray = strayComponents(main);
             for (List<Process.ProcessNode> component : stray) {
                 issues.add(new Issue("MAIN_DISCONNECTED", Severity.BLOCKER, main.getId(), component.get(0).getId(),
-                        describe(main, component.get(0)) + " is not connected to the rest of the main process."));
+                        describe(main, component.get(0)) + " is not connected to the other cooking steps."));
             }
             List<Process.ProcessNode> starts = startNodesOf(main);
             if (stray.isEmpty() && starts.size() > 1) {
                 issues.add(new Issue("MAIN_MULTIPLE_STARTS", Severity.WARNING, main.getId(), starts.get(1).getId(),
-                        "The main process starts in " + starts.size() + " places."));
+                        "The cooking starts in " + starts.size() + " places."));
             }
         }
 
         for (Process extra : preparations.stream().skip(1).toList()) {
             issues.add(new Issue("PREP_MULTIPLE_PROCESSES", Severity.WARNING, extra.getId(), null,
-                    "\"" + text(extra.getName()) + "\" is a separate preparation process; a recipe has one Preparation with several flows."));
+                    "\"" + text(extra.getName()) + "\" is a second Preparation. A recipe has one, and everything made ready first goes there."));
         }
 
         for (Process preparation : preparations) {
@@ -120,17 +120,17 @@ public class RecipeReadinessEvaluator {
                 String outputName = flow.output() == null ? "" : expectedOutputOf(flow.output());
                 if (outputName.isEmpty()) {
                     issues.add(new Issue("PREP_OUTPUT_MISSING", Severity.BLOCKER, preparation.getId(), anchor.getId(),
-                            "A preparation flow has no named output: give its last step an Expected Output."));
+                            "A preparation needs a name for what it makes: its last step's Expected Output."));
                 }
                 if (flow.endSteps().size() > 1) {
                     issues.add(new Issue("PREP_MULTIPLE_ENDS", Severity.WARNING, preparation.getId(), flow.endSteps().get(1).getId(),
-                            "A preparation flow ends in " + flow.endSteps().size() + " steps."));
+                            "A preparation ends in " + flow.endSteps().size() + " steps. It should end in one."));
                 }
                 boolean used = wholeUsedByMain.contains(preparation.getId())
                         || flow.nodes().stream().anyMatch(node -> stepsUsedByMain.contains(preparation.getId() + ":" + node.getId()));
                 if (main != null && !outputName.isEmpty() && !used) {
                     issues.add(new Issue("PREP_OUTPUT_UNUSED", Severity.WARNING, preparation.getId(), anchor.getId(),
-                            "No main step uses \"" + outputName + "\" yet."));
+                            "\"" + outputName + "\" is prepared, but no cooking step uses it yet."));
                 }
             }
         }
@@ -141,17 +141,17 @@ public class RecipeReadinessEvaluator {
             Map<String, Process.ProcessNode> nodesById = nodesById(process);
             for (Process.ProcessNode node : stepsOf(process)) {
                 Map<?, ?> fields = fieldsOf(node);
-                String stepLabel = describe(process, node) + " in " + label(process);
+                String stepLabel = describe(process, node);
 
                 String action = text(fields.get("action"));
                 if (action.isEmpty()) {
-                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " has no action."));
+                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " has no action yet."));
                 } else if (CUSTOM_ID.equals(action) && text(fields.get("customActionName")).isEmpty()) {
-                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " uses a custom action without a name."));
+                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " has its own action, but the action has no name."));
                 } else if (!CUSTOM_ID.equals(action) && !actionIds.contains(action)) {
                     issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " has an unknown action: " + action));
                 } else if (process.getType() == ProcessType.MAIN && instructionOf(fields).isEmpty()) {
-                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " has no instruction."));
+                    issues.add(new Issue("STEP_INCOMPLETE", Severity.BLOCKER, process.getId(), node.getId(), stepLabel + " doesn't say what to do yet."));
                 }
 
                 for (Reference reference : referencesOf(fields)) {
@@ -160,20 +160,20 @@ public class RecipeReadinessEvaluator {
                     if (target == null || target.getType() != ProcessType.SUBPROCESS
                             || (Objects.equals(target.getId(), process.getId()) && reference.stepId() == null)) {
                         issues.add(new Issue("REF_DANGLING", Severity.BLOCKER, process.getId(), node.getId(),
-                                stepLabel + " uses a prepared component that no longer exists."));
+                                stepLabel + " uses something prepared that no longer exists."));
                         continue;
                     }
                     if (reference.stepId() != null) {
                         Process.ProcessNode source = nodesById(target).get(reference.stepId());
                         if (source == null || source.getKind() != ProcessNodeKind.STEP || expectedOutputOf(source).isEmpty()) {
                             issues.add(new Issue("REF_DANGLING", Severity.BLOCKER, process.getId(), node.getId(),
-                                    stepLabel + " uses a prepared component whose preparation step is gone or has no Expected Output."));
+                                    stepLabel + " uses something prepared, but the step that made it is gone or has no Expected Output."));
                             continue;
                         }
                     }
                     if (process.getType() == ProcessType.SUBPROCESS) {
                         issues.add(new Issue("PREP_REFERENCES_PROCESS", Severity.WARNING, process.getId(), node.getId(),
-                                stepLabel + " uses a prepared component; only main steps should."));
+                                stepLabel + " uses something else that is prepared. Only cooking steps can do that."));
                     }
                 }
 
@@ -181,7 +181,7 @@ public class RecipeReadinessEvaluator {
                     Process.ProcessNode source = nodesById.get(stepId);
                     if (source == null || source.getKind() != ProcessNodeKind.STEP || source == node || expectedOutputOf(source).isEmpty()) {
                         issues.add(new Issue("REF_DANGLING", Severity.BLOCKER, process.getId(), node.getId(),
-                                stepLabel + " uses the output of a step that no longer provides one."));
+                                stepLabel + " uses the result of a step that is gone or has no Expected Output."));
                     }
                 }
 
@@ -189,7 +189,7 @@ public class RecipeReadinessEvaluator {
                 if (!unbacked.isEmpty()) {
                     issues.add(new Issue("ANNOTATION_DANGLING", Severity.WARNING, process.getId(), node.getId(),
                             stepLabel + " mentions " + String.join(", ", unbacked.stream().map(a -> "\"" + a.label() + "\"").toList())
-                                    + ", which the step no longer uses."));
+                                    + ", which is no longer among what it uses."));
                 }
 
                 for (Map<?, ?> ingredient : ingredientsOf(fields)) {
@@ -197,14 +197,14 @@ public class RecipeReadinessEvaluator {
                         String ingredientName = text(ingredient.get("customIngredientName"));
                         if (customIngredients.add(ingredientName.toLowerCase(Locale.ROOT))) {
                             issues.add(new Issue("CUSTOM_INGREDIENT", Severity.WARNING, process.getId(), node.getId(),
-                                    "\"" + ingredientName + "\" isn't in the ingredient catalog."));
+                                    "\"" + ingredientName + "\" isn't in the ingredient list, so it is left out of the nutrition."));
                         }
                     }
                     if (CUSTOM_ID.equals(text(ingredient.get("unit")))) {
                         String unitName = text(ingredient.get("customUnit"));
                         if (customUnits.add(unitName.toLowerCase(Locale.ROOT))) {
                             issues.add(new Issue("CUSTOM_UNIT", Severity.WARNING, process.getId(), node.getId(),
-                                    "The unit \"" + unitName + "\" can't be converted for ordering."));
+                                    "The unit \"" + unitName + "\" can't be converted, so what is measured with it is left out of the nutrition."));
                         }
                     }
                 }
@@ -348,15 +348,12 @@ public class RecipeReadinessEvaluator {
         }).toList();
     }
 
-    private static String label(Process process) {
-        return process.getType() == ProcessType.MAIN ? "the main process" : "Preparation";
-    }
-
+    /** The step's instruction in quotes, or what kind of step it is while it has none. Starts a sentence. */
     private static String describe(Process process, Process.ProcessNode node) {
         String description = instructionOf(fieldsOf(node));
         if (description.isEmpty() && node.getData() != null) description = text(node.getData().get("title"));
         if (!description.isEmpty()) return "\"" + (description.length() > 48 ? description.substring(0, 45) + "..." : description) + "\"";
-        List<Process.ProcessNode> sameKind = process.getNodes().stream().filter(n -> n != null && n.getKind() == node.getKind()).toList();
-        return (node.getKind() == ProcessNodeKind.CONDITION ? "check " : "step ") + (sameKind.indexOf(node) + 1);
+        if (node.getKind() == ProcessNodeKind.CONDITION) return "A check";
+        return process.getType() == ProcessType.MAIN ? "A cooking step" : "A preparation step";
     }
 }

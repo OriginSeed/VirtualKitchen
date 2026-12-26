@@ -12,11 +12,13 @@ type Props = {
   onDevelop?: (idea: RecipeIdea) => void
   /** Opens an existing recipe. */
   onOpenRecipe?: (recipeId: number) => void
+  /** The button that asks for the idea's full process. */
+  developLabel?: string
   disabled?: boolean
 }
 
 /** Recipe ideas from the recipe creator: what each dish is and why it fits, with "Develop this" to get its process. */
-export default function RecipeIdeaCards({ ideas, onDevelop, onOpenRecipe, disabled = false }: Props) {
+export default function RecipeIdeaCards({ ideas, onDevelop, onOpenRecipe, developLabel = 'Develop this', disabled = false }: Props) {
   return (
     <div className="creator-ideas">
       {ideas.map((idea) => (
@@ -30,7 +32,7 @@ export default function RecipeIdeaCards({ ideas, onDevelop, onOpenRecipe, disabl
           <div className="creator-idea-actions">
             {onDevelop && (
               <button type="button" className="assistant-chip is-on" disabled={disabled} onClick={() => onDevelop(idea)}>
-                Develop this →
+                {developLabel} →
               </button>
             )}
             {idea.recipeId != null && onOpenRecipe && (

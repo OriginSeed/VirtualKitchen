@@ -13,6 +13,12 @@ public final class EffectiveNutrition {
     private EffectiveNutrition() {
     }
 
+    /** Whether the values of {@link #of} are for the whole recipe: nobody has said how many it serves. */
+    public static boolean isWholeRecipe(RecipeTemplate recipe) {
+        DerivedNutrition derived = recipe.getDerivedNutrition();
+        return derived != null && derived.getCountedLines() > 0 && derived.getPerServing() == null;
+    }
+
     /** Null when the recipe has neither manual nor derived nutrition. */
     public static NutritionInfo of(RecipeTemplate recipe) {
         NutritionInfo manual = recipe.getNutrition();

@@ -1,3 +1,4 @@
+import { formatKitchenAmount } from '@vk/core/format/kitchenAmount'
 import stepCatalogsData from './stepCatalogs.data.json'
 import {
   buildAliasLookup,
@@ -64,15 +65,23 @@ export const resolveUnitId = (value: unknown): UnitId | '' => resolveCatalogId(u
 
 export const isQuantifiableUnit = (unitId: UnitId | '') => !unitId || getUnitById(unitId).quantifiable
 
+/** Every way a unit is written, in lower case: "tbsp", "tablespoon", "tablespoons". */
+export const getUnitWords = (unitId: UnitId): string[] => {
+  const { label, shortLabel, aliases } = getUnitById(unitId)
+  const word = label.split(/ [(/]/)[0]
+  return [shortLabel, word, `${word}s`, ...aliases].map((name) => name.toLowerCase())
+}
+
 /**
- * "200 g", "2 tbsp", "2" (a plain piece count), "1 knob" (a custom unit's own name), "to taste" (non-numeric),
+ * "200 g", "⅓ cup", "2" (a plain piece count), "1 knob" (a custom unit's own name), "to taste" (non-numeric),
  * or "" when there's nothing to show.
  */
 export const formatQuantityWithUnit = (quantity: number | null | undefined, unitId: UnitId | '', customUnit = '') => {
   if (unitId && !isQuantifiableUnit(unitId)) return getUnitById(unitId).shortLabel
   if (quantity == null) return ''
-  const unitLabel = unitId === CUSTOM_UNIT_ID
-    ? customUnit.trim()
-    : unitId && unitId !== PIECE_UNIT_ID ? getUnitById(unitId).shortLabel : ''
-  return unitLabel ? `${quantity} ${unitLabel}` : String(quantity)
+  if (unitId === CUSTOM_UNIT_ID) {
+    const own = customUnit.trim()
+    return formatKitchenAmount(quantity, { id: CUSTOM_UNIT_ID, label: own, shortLabel: own })
+  }
+  return formatKitchenAmount(quantity, unitId && unitId !== PIECE_UNIT_ID ? getUnitById(unitId) : null)
 }

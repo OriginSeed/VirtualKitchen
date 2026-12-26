@@ -33,9 +33,9 @@ describe('explainPreparationFlows', () => {
 
   it('never invents a name for a flow without a named output', () => {
     const [flow] = explainPreparationFlows(prep([step('a')]), ['a'])
-    assert.equal(flow.title, 'Preparation flow 1')
+    assert.equal(flow.title, 'Preparation 1')
     assert.equal(flow.outputName, '')
-    assert.equal(preparationFlowTitle('  ', 2), 'Preparation flow 3')
+    assert.equal(preparationFlowTitle('  ', 2), 'Preparation 3')
   })
 })
 

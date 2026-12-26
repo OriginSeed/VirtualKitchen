@@ -67,8 +67,8 @@
   color: var(--flow-text);
 }
 
-/* Phones: top-right toasts covered the navbar's cart and account buttons. Show them at the bottom instead,
-   above the floating cart button and the home indicator. */
+/* Phones: top-right toasts covered the navbar's buttons. Show them at the bottom instead, above the tab bar and
+   the home indicator. */
 @media (max-width: 640px) {
   .notification-container {
     top: auto;

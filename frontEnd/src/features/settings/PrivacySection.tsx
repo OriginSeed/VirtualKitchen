@@ -7,13 +7,13 @@ import { getConsent, setConsent, subscribeConsent, type ConsentChoice } from '..
 import { REPLAY_AVAILABLE } from '../../shared/privacy/privacyConfig'
 
 const SOURCE_LABELS: Record<ConsentChoice['source'], string> = {
-  banner: 'the privacy banner',
-  settings: 'Settings',
-  gpc: 'your browser’s Global Privacy Control signal',
+  banner: 'in the privacy banner',
+  settings: 'here',
+  gpc: 'by your browser’s Global Privacy Control signal',
 }
 
 /**
- * Account Settings → Privacy: change the analytics choice at any time, download what we hold about your usage, or
+ * Account → Privacy: change the analytics choice at any time, download what we hold about your usage, or
  * erase it.
  */
 export default function PrivacySection() {
@@ -54,7 +54,7 @@ export default function PrivacySection() {
     const ok = await confirm({
       eyebrow: 'Delete usage data',
       title: 'Delete your usage history?',
-      message: 'This permanently deletes the record of how you used the app. Your recipes, orders and account are not affected. It cannot be undone.',
+      message: 'This permanently deletes the record of how you used the app. Your recipes, pantry and account are not affected. It cannot be undone.',
       confirmLabel: 'Delete',
     })
     if (!ok) return
@@ -90,7 +90,7 @@ export default function PrivacySection() {
       )}
       <p className="account-settings-muted" style={{ fontSize: '0.8rem' }}>
         {choice
-          ? <>Chosen via {SOURCE_LABELS[choice.source]}{choice.decidedAt ? ` on ${new Date(choice.decidedAt).toLocaleDateString()}` : ''}.</>
+          ? <>Chosen {SOURCE_LABELS[choice.source]}{choice.decidedAt ? ` on ${new Date(choice.decidedAt).toLocaleDateString()}` : ''}.</>
           : 'You haven’t chosen yet, so nothing optional is recorded.'}
       </p>
 

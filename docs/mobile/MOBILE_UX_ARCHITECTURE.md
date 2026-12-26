@@ -3,6 +3,7 @@
 | | |
 |---|---|
 | **Status** | Agreed direction; Phases 1–5 implemented (web + `packages/core`) (branch `feature/mobileUx`) |
+| **Changed since** | The simplified app (25 Dec 2026, [`docs/design/SIMPLIFIED_APP_PLAN.md`](../design/SIMPLIFIED_APP_PLAN.md)): no shop or orders, Create is a page, the pantry can be edited, one card shows the AI's progress. Sections 3 and 4 follow it |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 
@@ -23,7 +24,7 @@ A native app is coming soon. This document is the single UX spec for the mobile 
 
 **Decisions (2026-12-01):**
 - **Native stack:** React Native / Expo, sharing TypeScript logic with the web.
-- **Scope:** every user feature on mobile: cook along, discover & save, quick AI capture, shop & order.
+- **Scope:** every user feature on mobile: cook along, discover & save, quick AI capture, pantry.
 - **Authoring:** AI creation plus a simple step-list editor on phones. Branching checks (Yes/No wiring) stay on desktop.
 
 ## 2. Principles
@@ -44,44 +45,39 @@ A native app is coming soon. This document is the single UX spec for the mobile 
 
 | Tab | Goes to | Content |
 |---|---|---|
-| 🏠 **Home** | `/kitchen` | Continue cooking, recent recipes, AI jobs running or waiting for approval, pantry and cart summary, recent orders |
-| 📖 **Recipes** | `/kitchen/recipes` | My Recipes, with Discover one tap away (Mine / Discover), search and sort |
-| ➕ **Create** (raised centre button) | `/kitchen/recipes?create=1` | Create sheet: Describe or paste (AI), Photo / Voice (native, later), Blank → step list, Import file |
-| 🥕 **Kitchen** | `/kitchen/hub` | Pantry (Ingredients, Equipment), Shop, Cart, Orders as one list. On phones the hub and tabs replace My Kitchen's section strip |
-| 👤 **Me** | a sheet, not a page | Account settings, AI credits, theme, feedback, Admin (admins), Log out |
+| 🏠 **Home** | `/kitchen` | Search or ask AI, AI work running or waiting for a check, continue where you were, recipes from the community |
+| 📖 **Recipes** | `/kitchen/recipes` | One list: All / Mine / Discover, search, sort, AI search |
+| ➕ **Create** (raised centre button) | `/kitchen/create` | The form, with Ask AI as a chat sheet |
+| 🥕 **Pantry** | `/kitchen/pantry` | Ingredients and Equipment: add, change, remove |
+| 👤 **Me** | a sheet, not a page | Account, AI credits, theme, feedback, Admin (admins), Log out |
 
-`mobileTabOf(pathname, search)` in `frontEnd/src/features/kitchen/layout/kitchenSections.ts` decides which tab is highlighted. Discover counts as Recipes; settings, credits and admin count as Me.
+`mobileTabOf(pathname, search)` in `frontEnd/src/features/kitchen/layout/kitchenSections.ts` decides which tab is highlighted. Account and admin count as Me.
 
 ### 3.2 Top bar on phones
 
-The brand mark, the background-AI pill, the cart with its badge, the theme toggle and the avatar. "+ New recipe" moves to the Create tab, and the area links move to the tabs.
+The brand mark, the AI progress and the credits. Create and the area links are tabs; the theme is in the Me sheet.
 
 ### 3.3 Full-screen flows (no tab bar, own header with Back)
 
 These flows hide the tab bar; `isFullScreenFlow()` lists them:
 - Recipe detail (Recipe Process) and the recipe tool
-- Recipe order wizard
+- Creating a recipe
 
-Planned: Cook mode, the step-list editor, AI Review, Assistant chat and Checkout.
+Planned: Cook mode, the step-list editor, AI Review, and the assistant chat.
 
 On phones the recipe pages also hide the kitchen navbar. The recipe's own bar has Back and the actions.
 
 ### 3.4 Navigation map (mobile)
 
 ```text
-Tabs ─┬─ Home ───────────── recipe card ─► Recipe detail ─► Cook mode
-      ├─ Recipes ─┬─ Mine ─ recipe card ─► Recipe detail ─┬─► Cook mode
-      │           └─ Discover ─ card ───► Recipe detail   ├─► Ask AI (chat)
-      │                                                   ├─► Edit steps (step-list editor, Phase 4)
-      │                                                   ├─► Readiness sheet
-      │                                                   └─► Order ─► order wizard ─► track
-      ├─ Create ─ sheet ─┬─ Describe / paste ─► AI job ─► AI Review (list) ─► Approve ─► visuals + narration
-      │                  ├─ Blank ─► step-list editor
-      │                  └─ Import file
-      ├─ Kitchen ─┬─ Pantry (Ingredients / Equipment)
-      │           ├─ Shop ─► Cart sheet ─► Payment
-      │           └─ Orders ─► Receipt / Track
-      └─ Me ─ sheet ─► Settings · Credits · Theme · Feedback · Admin · Log out
+Tabs ─┬─ Home ───────────── search / Ask AI ─► Recipes;  recipe card ─► Recipe detail
+      ├─ Recipes ── All / Mine / Discover ─ card ─► Recipe detail ─┬─► Cook mode
+      │                                                            ├─► Ask AI (chat)
+      │                                                            ├─► Edit steps (step-list editor)
+      │                                                            └─► Readiness sheet
+      ├─ Create ─ form + Ask AI ─► saved ─► Recipe detail with AI progress ─► check the steps ─► pictures + voice
+      ├─ Pantry ─ Ingredients / Equipment ─ add sheet
+      └─ Me ─ sheet ─► Account · Credits · Theme · Feedback · Admin · Log out
 ```
 
 ## 4. Feature flows on mobile
@@ -89,10 +85,11 @@ Tabs ─┬─ Home ───────────── recipe card ─► R
 ### 4.1 Recipe detail
 - The Recipe Process view *is* the recipe page on phones: hero, ingredients, the steps timeline, the storyboard and nutrition.
 - **Actions:**
-  - Cook, Ask AI and Share stay visible.
-  - Order, Publish, Versions, Edit name and Delete sit in the ⋯ menu (already done at ≤ 640px).
-  - Edit steps (step-list editor) arrives in Phase 4.
-- **Readiness:** the badge opens a **Readiness sheet** listing blockers and warnings (Phase 1). In Phase 4, each issue links to the step in the step-list editor. Issues about branches say "fix on a tablet or computer".
+  - Cook, Ask AI and Edit sit in a bar at the bottom (`page/RecipePhoneBar`). Readers of someone else's recipe get
+    Add in place of Edit.
+  - Back, the name, the versions and ⋯ are in the header. The ⋯ menu has Edit name & description, sharing, Print,
+    Export and Delete.
+- **Readiness:** the badge opens a **Readiness sheet** listing blockers and warnings, with a way into Edit steps. Issues about branches say "fix on a tablet or computer".
 
 ### 4.2 Cook mode (the core mobile experience)
 - Already there: the full-screen slideshow, swipe between steps, narration with word-by-word highlighting, Check choices that jump.
@@ -118,22 +115,18 @@ Tabs ─┬─ Home ───────────── recipe card ─► R
    - Edit a step's text and ingredients inline; remove or reorder steps.
 4. **Approve** → visuals and narration run in the background, with a notification when they're done.
 
-The workflow logic (`useRecipeAiWorkflow`, `jobTracker`, `workflow/model`) has no canvas dependency. **Phase 3:** applying a finished
-draft moved out of the editor into `workflow/useGeneratedProcessApplier` (the editor uses it while mounted;
-`page/PhoneAiCreation` uses it otherwise — one applier per recipe). On phones the draft is reviewed on the Recipe
-Process page, a status bar offers "Approve…", and the approval card (models, keep/replace images) approves through the
-same `useRecipeAiWorkflow.approve` (save, then approve the saved revision). Editing the draft inline arrives with the
-step-list editor (Phase 4).
+The workflow logic (`useRecipeAiWorkflow`, `jobTracker`, `workflow/model`) has no canvas dependency, so phones and
+computers use the same pieces:
+- `page/RecipeAiHost` puts the steps AI wrote into the recipe (`workflow/useGeneratedProcessApplier`).
+- `page/MakingRecipeCard` shows the progress and asks for the one check ("Looks good"); pictures and voice follow. The
+  card can be closed; the pill in the header opens it again.
 
-AI on an existing recipe (phones): `page/PhoneAiMenu` is the editor's "✨ AI" menu as a bottom sheet (Create Flow from
-Text, Visualize, Narration, Do Everything, View Visuals, AI credits). It sits with the Recipe Process actions and in the
-Edit steps header, and its button shows the running workflow's badge. `page/PhoneAiStatusBar` (writing, waiting for
-approval, adding pictures and narration, needs attention, drawing visuals) shows on the Recipe Process and inside Edit
-steps. A recipe with no steps also offers "Describe it for AI". "Edit Process with AI" stays canvas-only; Ask AI covers
-changes on phones.
+AI on an existing recipe: Ask AI covers changes. They are worked out as exact edits, shown for a check
+(`page/AiChangesReview`) and then made, with Undo. After the steps changed, `page/UpdateMediaCard` offers one button that
+brings the pictures and the voice up to date together.
 
 ### 4.4 Step-list editor (phones; desktop keeps the canvas) — Phase 4 ✅ (web)
-- **Opened from:** "✏️ Edit steps" on the Recipe Process page, "✏️ Add steps" in its empty state, and "Fix in Edit
+- **Opened from:** "✏️ Edit" in the recipe's bottom bar, "Add steps yourself" when it has none, and "Fix in Edit
   steps" in the readiness sheet (`page/StepListEditor`). Only while the canvas isn't mounted: both edit the same
   processes and the canvas keeps its own copy.
 - **Sections:** Preparation (one list per flow, titled with its output) with "+ New preparation flow" (creates the
@@ -152,40 +145,35 @@ changes on phones.
 ### 4.5 Discover & save
 - Card feed (one column), Add to My Recipes, Open your copy.
 - Sharing uses `navigator.share`, which opens the phone's native share sheet.
-- **Ask AI (global)** is a full-screen chat:
-  - The input stays above the on-screen keyboard (`visualViewport`).
-  - Safe-area padding.
-  - Recommended recipes appear as tappable cards.
+- **AI search:** ✨ beside the search box answers a question with about 5 recipes and a reason for each, then up to 10
+  more. It replaced the global chat.
 
-### 4.6 Shop & orders
-- **Shop:** a two-column grid.
-- **Cart:** a bottom sheet on phones (Phase 2): items scroll, the total and "Proceed to payment" stay at the bottom. The floating cart button sits above the tab bar (Phase 1).
-- **Recipe orders:** the wizard (confirm → ingredients → payment → receipt → track) is already phone-ready.
-- **Order status:** push notifications in native.
+### 4.6 Pantry and credits
+- **Pantry:** a list with − / + and a sheet to add several things at once.
 - **AI credits:** bought through Razorpay; native uses the Razorpay SDK against the same order / verify / webhook endpoints.
   - ⚠️ **Product decision before an iOS launch:** Apple's in-app purchase rules for digital credits.
 
 ### 4.7 Me, settings, admin
-- **Me sheet:** settings, credits, theme, feedback and log out.
-- **Settings and Credits:** already single-column.
-- **Admin:** desktop-only by design. On mobile only the Feedback inbox is meant for use (read and reply); analytics, evaluation and config show "best on a computer".
+- **Me sheet:** account, credits, theme, feedback and log out.
+- **Account:** one single-column page with sections.
+- **Admin:** desktop-only by design. On mobile the Feedback inbox, Users and Catalog are meant for use; analytics, evaluation and config show "best on a computer".
 
 ## 5. Component system
 
 | Web (now) | Native (Expo) | Use |
 |---|---|---|
-| `shared/components/BottomSheet` (Phase 1) | Bottom sheet | Menus, short dialogs, readiness, cart |
+| `shared/components/BottomSheet` (Phase 1) | Bottom sheet | Menus, short dialogs, readiness, adding to the pantry |
 | `kitchen/layout/MobileTabBar` (Phase 1) | Tab navigator | Root navigation |
 | Recipe tool bar / page header | Stack header | Title, back, actions |
-| StickyActionBar (Phase 2) | Same | Cook / Approve / Checkout at the bottom |
+| StickyActionBar (Phase 2) | Same | Cook / Approve at the bottom |
 | `vk-chip`, segmented control | Same | Filters, Mine / Discover |
 | Toasts at the bottom (already) | Toast | Feedback above the tab bar |
 
 **Rules:**
-- **Touch targets:** at least 44px. A small visual control gets a larger invisible tap area (`::after` with `inset`), as the ⋯ menu and the Overview zoom badge do.
-- **No hover-only information.** Anything in a `title` that matters gets helper text or a tap-to-reveal ⓘ (see `OrderEntryDialog`).
+- **Touch targets:** at least 44px. A small visual control gets a larger invisible tap area (`::after` with `inset`), as the ⋯ menu does.
+- **No hover-only information.** Anything in a `title` that matters gets helper text or a tap-to-reveal ⓘ.
 - **Safe areas:** `viewport-fit=cover` is set in `index.html`, and fixed elements use `env(safe-area-inset-*)`.
-- **Above the tab bar:** fixed elements near the bottom offset by `--vk-bottom-nav-height`, which is set while the tab bar is on screen. Today that is the floating cart and the consent banner; toasts already sit 5rem up.
+- **Above the tab bar:** fixed elements near the bottom offset by `--vk-bottom-nav-height`, which is set while the tab bar is on screen. Today that is the consent banner; toasts already sit 5rem up.
 - **Breakpoints:** phone ≤ 640 (or a landscape phone ≤ 500 tall), tablet 641–1024, desktop above that. `shared/hooks/useViewport.ts` is the source of truth in code. New rules should not add other breakpoints.
 - **Inputs:** at least 16px on touch screens (prevents iOS zoom).
 
@@ -242,7 +230,7 @@ New dependencies (Expo, React Native libraries) are installed only through the c
 | **1 ✅** | Web | Bottom tab bar, Me sheet, slimmer phone top bar, shared `BottomSheet`. Dead ends removed: the readiness sheet replaces "Show me", the AI pill opens the recipe, and editor links are hidden on phones. Recipe pages are full screen on phones. `viewport-fit=cover` and `theme-color`. 44px tap areas. Fixed elements sit above the tab bar |
 | **2 ✅** | Web | Cook mode: wake lock, step timers, ingredient checklist with servings scaling. Cart as a bottom sheet. Kitchen hub page (`/kitchen/hub`), section strip hidden on phones. Assistant chat: full screen, above the keyboard, safe areas, 16px input. `BottomSheet` gains a footer and is a centred dialog on wider screens |
 | **2b ✅** | Web | Confirm, share, feedback, recipe modals and the Order dialog are bottom sheets on phones (CSS on their shared frames). AI quality "unavailable" shown on the button, not only in a tooltip |
-| **3 ✅** | Web | AI Recipe Creation on phones: "Describe it for AI" in the create dialog, the draft loaded into the recipe without the canvas (`workflow/useGeneratedProcessApplier`, shared with the editor), reviewed as the Recipe Process list and approved from the approval card (`page/PhoneAiCreation` with its status bar). Readiness issues scroll to their step |
+| **3 ✅** | Web | AI Recipe Creation on phones: "Describe it for AI" in the create dialog, the draft loaded into the recipe without the canvas (`workflow/useGeneratedProcessApplier`, shared with the editor), reviewed as the Recipe Process list and approved from the approval card (since replaced by `page/MakingRecipeCard`). Readiness issues scroll to their step |
 | **4 ✅** | Web | Step-list editor: per-flow and main lists, add / duplicate / delete / reorder, the editor's step form, undo/redo; edges follow list order (`model/stepList.ts`) |
 | **5 ✅** | Repo | `packages/core` (types, API client + modules, formatting, recipe model/persistence/view/workflow/jobs/walkthrough logic) with platform adapters (`configureApi`, `configureTokenStorage`). Wired by path alias, no install; old web paths re-export. `npm run typecheck:core` checks it standalone |
 | 6 | Native | Expo app: auth, Home, Recipes/Discover, Recipe detail, Cook mode, AI capture and Review. Backend items 1–4 |

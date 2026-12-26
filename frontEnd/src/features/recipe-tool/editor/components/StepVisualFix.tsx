@@ -1,15 +1,11 @@
 import { useState } from 'react'
-import type { RunModelCapability } from '../../../../types/recipeAiWorkflow'
 import { errorMessage, friendlyJobError } from '../../../../shared/errors'
 import { isTrackedJobActive, stepFixJobKey } from '../../jobs/jobTracker'
 import { useJobTracker, useTrackedJob } from '../../jobs/useJobTracker'
-import { ModelChoiceDialog } from '../../workflow/components/RunModelPicker'
 import ZoomableImage from '../../../../shared/components/image-viewer/ZoomableImage'
 
-const FIX_MODELS: RunModelCapability[] = ['TEXT_TO_TEXT', 'TEXT_TO_IMAGE']
-
 /**
- * A step's visual in the editor: its image and image prompt, and "Fix this image": the cook says what is wrong, the
+ * A step's picture in the editor, and "Fix this picture": the cook says what is wrong, the
  * prompt is rewritten from it and the image redrawn with the current one as the reference. The fix runs in the
  * background (followed by the app's job tracker) and can be undone once.
  */
@@ -25,17 +21,15 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
   const running = isTrackedJobActive(tracked)
   const fix = tracked?.job
   const [feedback, setFeedback] = useState('')
-  const [choosingModels, setChoosingModels] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const start = async (modelKeys: Parameters<typeof jobTracker.startStepFix>[4]) => {
-    setChoosingModels(false)
+  const start = async () => {
     setError(null)
     try {
-      await jobTracker.startStepFix(recipeId, processId, stepId, feedback.trim(), modelKeys)
+      await jobTracker.startStepFix(recipeId, processId, stepId, feedback.trim())
       setFeedback('')
     } catch (failure) {
-      setError(errorMessage(failure, 'Unable to fix this image right now.'))
+      setError(errorMessage(failure, 'Unable to fix this picture right now.'))
     }
   }
 
@@ -61,7 +55,7 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
         </div>
       ) : (
         <div style={{ fontSize: 11, color: 'var(--flow-text-subtle)' }}>
-          No image on this step. Visualize (in the ✨ AI menu) puts one image on the last step of each panel; describe one below to draw it for this step.
+          No picture on this step yet. Describe one below to draw it for this step only.
         </div>
       )}
       {imagePrompt && (
@@ -72,7 +66,7 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
       )}
 
       <label className="flow-properties-label" htmlFor={`fix-${stepId}`}>
-        {imageUrl ? 'Fix this image' : 'Draw an image for this step'}
+        {imageUrl ? 'Fix this picture' : 'Draw a picture for this step'}
       </label>
       <textarea
         id={`fix-${stepId}`}
@@ -87,35 +81,24 @@ export default function StepVisualFix({ recipeId, processId, stepId, imageUrl, i
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           type="button"
-          className="recipe-storyboard-button is-primary"
+          className="vk-btn vk-btn-primary vk-btn-sm"
           disabled={running || !feedback.trim()}
-          onClick={() => setChoosingModels(true)}
+          onClick={() => void start()}
         >
-          {running ? 'Redrawing…' : imageUrl ? '✨ Fix image' : '✨ Draw image'}
+          {running ? 'Drawing…' : imageUrl ? '✨ Fix picture' : '✨ Draw picture'}
         </button>
         {fix?.status === 'COMPLETED' && !fix.reverted && (
-          <button type="button" className="recipe-storyboard-button" onClick={() => void undo()} title="Put back the image and prompt the step had before this fix">
+          <button type="button" className="vk-btn vk-btn-secondary vk-btn-sm" onClick={() => void undo()} title="Put back the picture the step had before">
             Undo fix
           </button>
         )}
       </div>
-      {running && <div role="status" style={{ fontSize: 11, color: 'var(--flow-magic)' }}>Rewriting the prompt and redrawing the image…</div>}
+      {running && <div role="status" style={{ fontSize: 11, color: 'var(--flow-magic)' }}>AI is drawing the picture. You can close this step; it carries on.</div>}
       {fix?.status === 'COMPLETED' && fix.promptFromTemplate && !fix.reverted && (
         <div style={{ fontSize: 10.5, color: 'var(--flow-text-subtle)' }}>Your feedback was added to the old prompt as it was.</div>
       )}
-      {fix?.status === 'FAILED' && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>{friendlyJobError(fix.errorMessage, 'The image could not be fixed.')}</div>}
+      {fix?.status === 'FAILED' && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>{friendlyJobError(fix.errorMessage, 'The picture could not be fixed.')}</div>}
       {error && <div role="alert" style={{ fontSize: 11, color: 'var(--flow-danger)' }}>{error}</div>}
-
-      {choosingModels && (
-        <ModelChoiceDialog
-          title={imageUrl ? '✨ Fix this image' : '✨ Draw this step'}
-          description="AI rewrites the image prompt from your feedback, then redraws the picture, using the current image as the reference when it can. Higher quality costs more credits."
-          capabilities={FIX_MODELS}
-          confirmLabel={imageUrl ? 'Fix image' : 'Draw image'}
-          onCancel={() => setChoosingModels(false)}
-          onConfirm={(modelKeys) => void start(modelKeys)}
-        />
-      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 package com.processVisualisation.virtualKitchen.store.service;
 
 import com.processVisualisation.virtualKitchen.common.persistence.SequenceGeneratorService;
+import com.processVisualisation.virtualKitchen.store.exception.CatalogNameTakenException;
 import com.processVisualisation.virtualKitchen.store.dto.EquipmentRequestDTO;
 import com.processVisualisation.virtualKitchen.store.dto.EquipmentResponseDTO;
 import com.processVisualisation.virtualKitchen.store.mapper.EquipmentMapper;
@@ -37,15 +38,35 @@ public class EquipmentService {
      *
      * @param dto the equipment name and description to create
      * @return the created equipment
-     * @throws RuntimeException if equipment with the same name already exists
+     * @throws CatalogNameTakenException if equipment with the same name already exists
      */
     public EquipmentResponseDTO create(EquipmentRequestDTO dto){
-        if(repo.existsByName(dto.getName())){
-            throw new RuntimeException("Already exists");
-        }
+        dto.setName(dto.getName().strip());
+        requireFreeName(dto.getName(), null);
         Equipment e = mapper.toEntity(dto);
         e.setId(seq.generateSequence(Equipment.SEQUENCE_NAME));
         return mapper.toDTO(repo.save(e));
+    }
+
+    /**
+     * Changes an equipment entry's name and description; its picture stays.
+     *
+     * @throws java.util.NoSuchElementException if no equipment exists with the given id
+     * @throws CatalogNameTakenException if another entry has the name
+     */
+    public EquipmentResponseDTO update(Long id, EquipmentRequestDTO dto){
+        Equipment e = repo.findById(id).orElseThrow();
+        String name = dto.getName().strip();
+        requireFreeName(name, id);
+        e.setName(name);
+        e.setDescription(dto.getDescription());
+        return mapper.toDTO(repo.save(e));
+    }
+
+    private void requireFreeName(String name, Long ownId){
+        if(repo.findByNameIgnoreCase(name).stream().anyMatch(other -> !other.getId().equals(ownId))){
+            throw new CatalogNameTakenException(name);
+        }
     }
 
     /**

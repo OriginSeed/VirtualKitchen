@@ -15,8 +15,8 @@ type SuggestionPickerProps = {
 }
 
 /**
- * The improvements of one reply as checkbox cards. The user ticks the ones they want, may add a note, and applies
- * them: by default into a new version of the recipe, so the original stays as it was.
+ * The improvements of one reply as checkbox cards. The user ticks the ones they want, may add a note, and uses them
+ * in the recipe (undoable) or in a new version of it.
  */
 export default function SuggestionPicker({ message, canApply, busy, onApply }: SuggestionPickerProps) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(message.suggestions.map((s) => s.id)))
@@ -79,26 +79,26 @@ export default function SuggestionPicker({ message, canApply, busy, onApply }: S
             {canApply === 'owner' ? (
               <>
                 <button type="button" className="vk-btn vk-btn-primary" disabled={disabled || picked.length === 0}
-                  onClick={() => onApply(picked, note, 'NEW_VERSION')}
-                  title="Copy this version and apply the changes there; the original stays as it is">
-                  Apply as new version
+                  onClick={() => onApply(picked, note, 'THIS_VERSION')}
+                  title="Change this recipe; you can undo it afterwards">
+                  Use these changes
                 </button>
                 <button type="button" className="vk-btn vk-btn-secondary" disabled={disabled || picked.length === 0}
-                  onClick={() => onApply(picked, note, 'THIS_VERSION')}
-                  title="Apply the changes to this version; you can undo them in the editor">
-                  Apply here
+                  onClick={() => onApply(picked, note, 'NEW_VERSION')}
+                  title="Make the changes in a copy of this version; this one stays as it is">
+                  Save as new version
                 </button>
               </>
             ) : (
               <button type="button" className="vk-btn vk-btn-primary" disabled={disabled || picked.length === 0}
                 onClick={() => onApply(picked, note, 'COPY')}
                 title="Add this recipe to your kitchen and apply the changes to your copy">
-                Copy to my recipes &amp; apply
+                Add to my recipes with these changes
               </button>
             )}
           </div>
           <div className="assistant-hint">
-            The editor opens with the exact changes for you to review before they’re applied.
+            You see the exact changes and decide before anything is changed.
           </div>
         </>
       )}

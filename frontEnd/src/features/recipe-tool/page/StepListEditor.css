@@ -46,6 +46,19 @@
   padding-left: 6px;
 }
 
+/* A conflict needs an answer, so it gets a row of its own under the buttons. */
+.step-list-header:has(.step-list-save-status [role='alert']) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.step-list-save-status:has([role='alert']) {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.step-list-save-status [role='alert'] button { min-height: 44px; }
+
 .step-list-header-btn.is-icon {
   min-width: 40px;
   padding: 0 6px;
@@ -183,11 +196,9 @@
 }
 
 .step-list-text small {
-  overflow: hidden;
   color: var(--flow-text-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.4;
 }
 
 .step-list-issues {
@@ -292,11 +303,8 @@
 }
 
 .step-list-text strong {
-  overflow: hidden;
   font-size: 14px;
   line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Side by side, so each arrow is a full finger-sized target (stacked, each was only half the row: 25px). */

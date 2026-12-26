@@ -4,13 +4,12 @@ import { normalizePath } from '../src/shared/analytics/eventQueue.ts'
 import { replayBlockedOn, scrubEvent } from '../src/shared/analytics/replayPolicy.ts'
 
 describe('replay blocked pages', () => {
-  it('never records sign-in, settings, payments, orders, admin or shared links', () => {
+  it('never records sign-in, settings, payments, admin or shared links', () => {
     for (const path of [
       '/auth',
       '/r/abc123',
       '/kitchen/settings',
       '/kitchen/credits',
-      '/kitchen/recipe-orders/7/payment',
       '/kitchen/admin/config/models',
     ]) {
       assert.equal(replayBlockedOn(path), true, path)

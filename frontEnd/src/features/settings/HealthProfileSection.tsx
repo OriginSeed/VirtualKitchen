@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { HealthProfileApi, type HealthProfile, type HealthProfileUpdate } from '../../api'
 import { useNotifications } from '../../shared/components/notifications/notificationContext'
 import { errorMessage } from '../../shared/errors'
@@ -60,8 +60,8 @@ function ChipList({ label, presets, values, onChange, disabled }: {
 }
 
 /**
- * Account Settings → Diet & health: what the recipe assistant should keep in mind (diet, allergies, conditions,
- * goals). Sent to the AI provider only with assistant messages, and only while "Use in AI chat" is on.
+ * Account → Diet & allergies: what the AI chat and AI search should keep in mind (diet, allergies, conditions, goals).
+ * Sent to the AI provider only with those, and only while the switch is on.
  */
 export default function HealthProfileSection() {
   const loaded = useApiData('health-profile', () => HealthProfileApi.get())
@@ -70,17 +70,6 @@ export default function HealthProfileSection() {
   const [saving, setSaving] = useState(false)
   const current = draft ?? (loaded.data ? toUpdate(loaded.data) : null)
   const dirty = draft != null
-  const ready = loaded.data != null
-
-  // Opened from the assistant's "Set up" / "Edit" link: scroll to this section once it has its content.
-  useEffect(() => {
-    if (!ready || window.location.hash !== '#diet-health') return undefined
-    // After the sections above (credits, AI quality) have loaded too, so the page doesn't shift afterwards.
-    const timer = window.setTimeout(() => {
-      document.getElementById('diet-health')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 600)
-    return () => window.clearTimeout(timer)
-  }, [ready])
 
   const patch = (change: Partial<HealthProfileUpdate>) => {
     if (current) setDraft({ ...current, ...change })
@@ -93,7 +82,7 @@ export default function HealthProfileSection() {
       const saved = await HealthProfileApi.save(draft)
       loaded.mutate(() => saved)
       setDraft(null)
-      notifySuccess('Diet & health profile saved.')
+      notifySuccess('Diet and allergies saved.')
     } catch (error) {
       notifyError(errorMessage(error, 'Unable to save your profile'))
     } finally {
@@ -103,10 +92,10 @@ export default function HealthProfileSection() {
 
   return (
     <section className="account-settings-card" id="diet-health" aria-labelledby="diet-health-title">
-      <h2 id="diet-health-title">Diet &amp; health</h2>
+      <h2 id="diet-health-title">Diet &amp; allergies</h2>
       <p className="account-settings-muted">
-        The recipe assistant uses this to suggest recipes and improvements that suit you. It is sent to our AI provider
-        only when you chat with the assistant. AI suggestions aren’t medical advice.
+        The AI chat and AI search use this to find and write recipes that suit you. It is sent to our AI provider only
+        when you use them. AI suggestions aren’t medical advice.
       </p>
       {loaded.error && !loaded.data && <p className="account-settings-error" role="alert">{loaded.error}</p>}
       {!current && !loaded.error && <p className="account-settings-muted">Loading…</p>}
@@ -115,7 +104,7 @@ export default function HealthProfileSection() {
           <label className="health-toggle">
             <input type="checkbox" checked={current.useInAi} disabled={saving}
               onChange={(event) => patch({ useInAi: event.target.checked })} />
-            <span>Use in AI chat</span>
+            <span>Use in AI chat and search</span>
           </label>
 
           <label className="account-settings-field">

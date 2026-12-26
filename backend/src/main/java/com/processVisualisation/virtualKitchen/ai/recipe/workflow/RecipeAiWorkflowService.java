@@ -240,6 +240,11 @@ public class RecipeAiWorkflowService {
         }
     }
 
+    /** Approximate credits for a complete new recipe (steps, pictures and voice), before the recipe exists. */
+    public RecipeAiWorkflowEstimateDTO estimateNewRecipe(Long userId) {
+        return estimator.estimate(userId, List.of(RecipeAiTaskType.values()), estimator.assumedStepCounts());
+    }
+
     /**
      * What approving this workflow would cost now: its downstream tasks priced against the recipe's
      * currently saved steps (so edits made during review are reflected).
@@ -597,6 +602,13 @@ public class RecipeAiWorkflowService {
         return workflow.map(found -> toDto(found, refresh(userId, found), false, null));
     }
 
+    /** The recipes the user's open workflows (running, or waiting for their check) belong to, newest run first. */
+    public List<Long> findOpenRecipeIds(Long userId) {
+        return workflowRepository.findTop10ByUserIdAndActiveKeyNotNullOrderByCreatedAtDesc(userId).stream()
+                .map(RecipeAiWorkflow::getRecipeId)
+                .toList();
+    }
+
     // --- internals -----------------------------------------------------------------------------
 
     private RecipeProcessGenerationJobResponseDTO startGeneration(Long userId, RecipeAiWorkflow workflow) {
@@ -812,12 +824,11 @@ public class RecipeAiWorkflowService {
     }
 
     /**
-     * Image calls still needed ({@link RecipeProcessVisualizationService#missingImageCalls}) and steps without usable
-     * narration: what approval would pay for.
-     */
-    /**
-     * What a run on the saved steps would still generate, and what the steps already have. With {@code overwrite},
-     * existing images and narration are generated again, so every step counts (the scene anchor is always kept).
+     * What a run on the saved steps would still generate, and so pay for: image calls still needed
+     * ({@link RecipeProcessVisualizationService#missingImageCalls}) and steps without usable narration; and what the
+     * steps already have. With {@code overwrite}, existing images and narration are generated again, so every step
+     * counts (the scene anchor is always kept). A storyboard is drawn again as a whole once the recipe has changed,
+     * even when every step still has its old image.
      */
     private RemainingWork remainingWork(Long userId, Long recipeId, Map<Long, List<String>> steps, boolean overwrite) {
         int visual = 0;
@@ -851,11 +862,19 @@ public class RecipeAiWorkflowService {
                 narration += entry.getValue().size();
             }
         }
+        if (visual == 0 && existingImages > 0 && storyboardOutdated(userId, recipeId)) {
+            visual = 1;
+        }
         boolean sceneImageNeeded = stepSource.findScene(recipeId)
                 .map(scene -> scene.getImageUrl() == null || scene.getImageUrl().isBlank())
                 .orElse(true);
         return new RemainingWork(RecipeAiWorkflowEstimator.StepCounts.exact(visual, narration, sceneImageNeeded),
                 existingImages, existingNarrations);
+    }
+
+    private boolean storyboardOutdated(Long userId, Long recipeId) {
+        return visualsAsStoryboard()
+                && storyboardJobService.findLatest(userId, recipeId).map(RecipeStoryboardResponseDTO::isOutdated).orElse(false);
     }
 
     /** {@link #remainingWork}'s result: the counts to price, and how many steps already have an image or narration. */

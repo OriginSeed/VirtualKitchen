@@ -26,6 +26,7 @@ public class IngredientMapper {
         ingredient.setDescription(dto.getDescription());
         ingredient.setDefaultUnit(dto.getDefaultUnit());
         ingredient.setImageUrl(dto.getImageUrl());
+        ingredient.setCategory(dto.getCategory());
         return ingredient;
     }
 

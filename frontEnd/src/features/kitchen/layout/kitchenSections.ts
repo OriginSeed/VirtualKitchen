@@ -1,57 +1,52 @@
-/** One entry in the My Kitchen side navigation. `path` is relative to /kitchen ('' is the Overview). */
-export interface KitchenSection {
-  path: string
-  label: string
-  icon: string
-  /** Sections sharing a group are listed under its heading. */
-  group?: string
-}
-
+/**
+ * The signed-in app's places. The same few on PC (top bar) and phones (bottom tabs): Kitchen, Recipes, Pantry, plus
+ * Create, the account and (for admins) Admin.
+ */
 export const KITCHEN_BASE = '/kitchen'
 
-/** My Kitchen's sections, in side-nav order. */
-export const KITCHEN_SECTIONS: KitchenSection[] = [
-  { path: '', label: 'Overview', icon: '🏠' },
-  { path: 'recipes', label: 'My Recipes', icon: '📖' },
-  { path: 'ingredients', label: 'Ingredients', icon: '🥕', group: 'Pantry' },
-  { path: 'equipment', label: 'Equipment', icon: '🍳', group: 'Pantry' },
-  { path: 'shop', label: 'Shop', icon: '🛒' },
-  { path: 'orders', label: 'Orders', icon: '🧾' },
+/** Where every "Create" button goes. */
+export const NEW_RECIPE_PATH = `${KITCHEN_BASE}/create`
+
+export type KitchenArea = 'home' | 'recipes' | 'create' | 'pantry' | 'account' | 'admin'
+
+export interface AreaLink {
+  area: KitchenArea
+  label: string
+  to: string
+}
+
+const MAIN_AREAS: AreaLink[] = [
+  { area: 'home', label: 'Kitchen', to: KITCHEN_BASE },
+  { area: 'recipes', label: 'Recipes', to: `${KITCHEN_BASE}/recipes` },
+  { area: 'pantry', label: 'Pantry', to: `${KITCHEN_BASE}/pantry` },
 ]
 
-export const kitchenSectionPath = (section: KitchenSection) =>
-  section.path ? `${KITCHEN_BASE}/${section.path}` : KITCHEN_BASE
+/** The top bar's links. */
+export const areaLinks = (isAdmin: boolean): AreaLink[] =>
+  isAdmin ? [...MAIN_AREAS, { area: 'admin', label: 'Admin', to: `${KITCHEN_BASE}/admin` }] : MAIN_AREAS
 
-/** The sections in order, with a group heading wherever a new group starts. */
-export const groupKitchenSections = (sections: KitchenSection[] = KITCHEN_SECTIONS) => {
-  const rows: Array<{ heading: string } | { section: KitchenSection }> = []
-  let currentGroup: string | undefined
-  for (const section of sections) {
-    if (section.group && section.group !== currentGroup) rows.push({ heading: section.group })
-    currentGroup = section.group
-    rows.push({ section })
-  }
-  return rows
+const isUnder = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`)
+
+/** Address prefixes (under /kitchen) of each place besides home. */
+const AREA_PATHS: [string, KitchenArea][] = [
+  ['recipes', 'recipes'],
+  ['discover', 'recipes'],
+  ['create', 'create'],
+  ['pantry', 'pantry'],
+  ['settings', 'account'],
+  ['credits', 'account'],
+  ['admin', 'admin'],
+]
+
+/** Which place a signed-in address belongs to, or null when none should be highlighted. */
+export const kitchenAreaOf = (pathname: string): KitchenArea | null => {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  if (path === KITCHEN_BASE) return 'home'
+  return AREA_PATHS.find(([prefix]) => isUnder(path, `${KITCHEN_BASE}/${prefix}`))?.[1] ?? null
 }
 
-/**
- * Which top-level navbar area a signed-in path belongs to: Discover, Admin, Account settings, or (everything
- * else under /kitchen — sections, the Recipe Tool, recipe orders) My Kitchen.
- */
-export type KitchenArea = 'kitchen' | 'discover' | 'admin' | 'settings'
-
-export const kitchenAreaOf = (pathname: string): KitchenArea => {
-  if (pathname.startsWith(`${KITCHEN_BASE}/discover`)) return 'discover'
-  if (pathname.startsWith(`${KITCHEN_BASE}/admin`)) return 'admin'
-  if (pathname.startsWith(`${KITCHEN_BASE}/settings`)) return 'settings'
-  return 'kitchen'
-}
-
-/*
- * Phone navigation: a bottom tab bar replaces the navbar's area links (see docs/mobile/MOBILE_UX_ARCHITECTURE.md).
- * "me" is not a page: it opens the account sheet.
- */
-export type MobileTab = 'home' | 'recipes' | 'create' | 'kitchen' | 'me'
+/** Phone tabs. "me" is not a page: it opens the account sheet. */
+export type MobileTab = 'home' | 'recipes' | 'create' | 'pantry' | 'me'
 
 export interface MobileTabItem {
   tab: MobileTab
@@ -64,31 +59,20 @@ export interface MobileTabItem {
 export const MOBILE_TABS: MobileTabItem[] = [
   { tab: 'home', label: 'Home', icon: '🏠', to: KITCHEN_BASE },
   { tab: 'recipes', label: 'Recipes', icon: '📖', to: `${KITCHEN_BASE}/recipes` },
-  { tab: 'create', label: 'Create', icon: '+', to: `${KITCHEN_BASE}/recipes?create=1` },
-  { tab: 'kitchen', label: 'Kitchen', icon: '🥕', to: `${KITCHEN_BASE}/hub` },
+  { tab: 'create', label: 'Create', icon: '+', to: NEW_RECIPE_PATH },
+  { tab: 'pantry', label: 'Pantry', icon: '🥕', to: `${KITCHEN_BASE}/pantry` },
   { tab: 'me', label: 'Me', icon: '👤' },
 ]
 
-const isUnder = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`)
-
-/** Which tab a signed-in address belongs to, or null when none should be highlighted. */
-export const mobileTabOf = (pathname: string, search = ''): MobileTab | null => {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  if (path === KITCHEN_BASE) return 'home'
-  if (isUnder(path, `${KITCHEN_BASE}/recipes`)) {
-    return new URLSearchParams(search).get('create') === '1' ? 'create' : 'recipes'
-  }
-  if (isUnder(path, `${KITCHEN_BASE}/discover`)) return 'recipes'
-  if (['hub', 'ingredients', 'equipment', 'shop', 'orders'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) {
-    return 'kitchen'
-  }
-  if (['settings', 'credits', 'admin'].some((section) => isUnder(path, `${KITCHEN_BASE}/${section}`))) return 'me'
-  return null
+/** Which tab a signed-in address belongs to. */
+export const mobileTabOf = (pathname: string): MobileTab | null => {
+  const area = kitchenAreaOf(pathname)
+  return area === 'account' || area === 'admin' ? 'me' : area
 }
 
 /**
- * Full-screen flows with their own header and back button (the recipe tool, recipe orders): the phone tab bar
- * is hidden there so the flow gets the whole screen.
+ * Full-screen flows with their own header and back button (creating a recipe, the recipe tool): the phone tab bar is
+ * hidden there so the flow gets the whole screen.
  */
 export const isFullScreenFlow = (pathname: string) =>
-  /^\/kitchen\/recipes\/[^/]+\/tool(\/|$)/.test(pathname) || isUnder(pathname, `${KITCHEN_BASE}/recipe-orders`)
+  /^\/kitchen\/recipes\/[^/]+\/tool(\/|$)/.test(pathname) || isUnder(pathname, NEW_RECIPE_PATH)

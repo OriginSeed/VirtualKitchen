@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import SearchableSelect from '../../../../shared/components/SearchableSelect'
 import { useNotifications } from '../../../../shared/components/notifications/notificationContext'
+import { PageHeader } from '../../../../shared/components/page'
 import { errorMessage } from '../../../../shared/errors'
 import { useApiData } from '../../../../shared/hooks/useApiData'
 import { AdminModelApi, type ModelCapability, type ProviderModelListing } from '../api/adminConfigApi'
@@ -123,22 +124,20 @@ export default function AddModelPage() {
 
   return (
     <div className="aia-root">
-      <header className="aia-header acf-header">
-        <div>
-          <h1>{editing ? `Edit ${form.displayName || modelKey}` : 'Add a model'}</h1>
-          <p className="aia-muted">
-            {editing
-              ? 'Change the provider model id, name or prices. Credits, fallback and availability are set on Models & Credits.'
-              : 'For a provider the app already supports. The model works as soon as it is saved; a new provider still needs code.'}
-          </p>
-        </div>
-        <div className="acf-actions">
-          <Link to={MODELS_PAGE} className="aia-button">Cancel</Link>
-          <button type="button" className="aia-button aia-button--primary" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : editing ? 'Save' : 'Add model'}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        title={editing ? `Edit ${form.displayName || modelKey}` : 'Add a model'}
+        subtitle={editing
+          ? 'Change the provider model id, name or prices. Credits, fallback and availability are set on Models & Credits.'
+          : 'For a provider the app already supports. The model works as soon as it is saved; a new provider still needs code.'}
+        actions={(
+          <>
+            <Link to={MODELS_PAGE} className="aia-button">Cancel</Link>
+            <button type="button" className="aia-button aia-button--primary" disabled={saving} onClick={() => void save()}>
+              {saving ? 'Saving…' : editing ? 'Save' : 'Add model'}
+            </button>
+          </>
+        )}
+      />
 
       {touched && problem && <div className="aia-alert aia-alert--bad" role="alert">{problem}</div>}
 

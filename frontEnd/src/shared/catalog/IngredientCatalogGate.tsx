@@ -8,7 +8,7 @@ type IngredientCatalogGateProps = {
 
 /**
  * Renders its children only once the ingredient catalog (from the database — see
- * ingredientCatalog.ts) is loaded, since the step editor, the Recipe Process and recipe orders all
+ * ingredientCatalog.ts) is loaded, since the step editor and the Recipe Process both
  * look ingredients up synchronously during render. Loads once per page session; later visits render
  * straight away.
  */

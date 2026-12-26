@@ -1,4 +1,10 @@
-/** Searching and sorting a list of recipes (My Recipes and Discover share it). Pure, so it is unit-tested. */
+/** Which recipes the Recipes page lists, and searching and sorting them. Pure, so it is unit-tested. */
+
+/** The page's tabs: everything, the user's own, or other people's public ones. */
+export type RecipesShown = 'all' | 'mine' | 'discover'
+
+export const recipesShownOf = (value: string | null | undefined): RecipesShown =>
+  value === 'mine' || value === 'discover' ? value : 'all'
 
 export type RecipeSort = 'updated' | 'newest' | 'oldest' | 'name'
 
@@ -44,9 +50,27 @@ export const compareByTime = (
   return a.time - b.time || a.id - b.id
 }
 
+/**
+ * The recipes of one tab. In "all", a public recipe the user already has a copy of is left out: their copy is there,
+ * and two cards of one dish look like a mistake.
+ */
+export const recipesOf = <T extends { id: number; copiedFromRecipeId?: number | null }>(
+  shown: RecipesShown,
+  mine: T[],
+  publicRecipes: T[],
+): T[] => {
+  if (shown === 'mine') return mine
+  if (shown === 'discover') return publicRecipes
+  const copied = new Set(mine.map((recipe) => recipe.copiedFromRecipeId))
+  return [...mine, ...publicRecipes.filter((recipe) => !copied.has(recipe.id))]
+}
+
+/** The words of a search: punctuation is not part of them, so "dal (spicy)" finds what "dal spicy" does. */
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+
 /** Recipes whose name or description contains every word of `query` (case-insensitive). */
 export const searchRecipes = <T extends Listable>(recipes: T[], query: string): T[] => {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = wordsOf(query)
   if (words.length === 0) return recipes
   return recipes.filter((recipe) => {
     const haystack = `${recipe.name} ${recipe.description ?? ''}`.toLowerCase()
@@ -72,4 +96,13 @@ export const sortRecipes = <T extends Listable>(recipes: T[], sort: RecipeSort):
     return sort === 'oldest' ? compareByTime(a, b) : compareByTime(b, a)
   })
   return indexed.map((entry) => entry.recipe)
+}
+
+/** Recipes matching a search in the chosen order, those with the words in their name before the others. */
+export const findRecipes = <T extends Listable>(recipes: T[], query: string, sort: RecipeSort): T[] => {
+  const found = sortRecipes(searchRecipes(recipes, query), sort)
+  const words = wordsOf(query)
+  if (words.length === 0) return found
+  const inName = (recipe: T) => words.every((word) => recipe.name.toLowerCase().includes(word))
+  return [...found.filter(inName), ...found.filter((recipe) => !inName(recipe))]
 }

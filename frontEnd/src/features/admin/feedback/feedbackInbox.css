@@ -1,21 +1,4 @@
-/* Admin → Feedback inbox. */
-
-.feedback-inbox {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.feedback-inbox-header h1 {
-  margin: 0;
-  font-size: 1.4rem;
-}
-
-.feedback-inbox-muted {
-  margin: 0;
-  color: var(--flow-text-muted);
-  font-size: 0.8rem;
-}
+/* Admin → Feedback: its filters and one report. The list itself is layout/adminList.css. */
 
 .feedback-inbox-filters {
   display: flex;
@@ -35,103 +18,9 @@
   margin-left: 0;
 }
 
-.feedback-inbox-chip {
-  cursor: pointer;
-}
-
-.feedback-inbox-chip.is-on {
-  border-color: var(--flow-accent);
-  background: var(--flow-accent);
-  color: var(--flow-on-accent);
-}
-
-.feedback-inbox-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.feedback-inbox-layout.has-selection {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-}
-
-.feedback-inbox-list ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.feedback-inbox-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.25rem 0.6rem;
-  width: 100%;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-md, 0.6rem);
-  background: var(--flow-surface);
-  color: var(--flow-text);
-  font: inherit;
-  font-size: 0.85rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.feedback-inbox-row strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feedback-inbox-row:hover,
-.feedback-inbox-row.is-selected {
-  border-color: var(--flow-accent);
-}
-
-.feedback-inbox-row-date {
-  grid-column: 1 / -1;
-}
-
 .feedback-inbox-status.is-new {
   border-color: var(--flow-accent);
   color: var(--flow-accent);
-}
-
-.feedback-inbox-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.feedback-inbox-detail {
-  position: sticky;
-  top: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.1rem;
-  border: 1px solid var(--flow-border);
-  border-radius: var(--flow-radius-xl, 1rem);
-  background: var(--flow-surface);
-}
-
-.feedback-inbox-detail h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  overflow-wrap: anywhere;
-}
-
-.feedback-inbox-detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.85rem;
 }
 
 .feedback-inbox-description {
@@ -191,15 +80,4 @@
 .feedback-inbox-triage small {
   color: var(--flow-text-muted);
   font-weight: 400;
-}
-
-@media (max-width: 900px) {
-  .feedback-inbox-layout.has-selection {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .feedback-inbox-detail {
-    position: static;
-    order: -1;
-  }
 }

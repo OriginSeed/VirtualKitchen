@@ -10,7 +10,7 @@ type RecipeReadinessPanelProps = {
 }
 
 /**
- * The editor's live readiness summary: "Ready to cook", or how many issues block cooking/ordering (✖) and how many
+ * The editor's live readiness summary: "Ready to cook", or how many issues block cooking (✖) and how many
  * are only warnings (⚠). Expands into the list of issues; each opens its process and selects its step. Never
  * interrupts editing — blocked operations explain themselves when they're started (see useReadinessGate).
  */
@@ -41,12 +41,12 @@ export default function RecipeReadinessPanel({ readiness, onNavigate, openToken 
             aria-expanded={expanded}
             aria-label={`${label} — ${expanded ? 'hide' : 'show'} details`}
             title={blockers.length > 0
-              ? `${label}: these must be fixed before cooking, ordering or creating visuals for the whole recipe`
-              : `${label}: cooking, ordering and whole-recipe visuals are available`}
+              ? `${label}: these must be fixed before cooking or making pictures and voice`
+              : `${label}: you can cook it and make its pictures and voice`}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
               padding: '2px 8px', borderRadius: 999, cursor: 'pointer',
-              // Red while something blocks cooking/ordering; amber when only warnings remain.
+              // Red while something blocks cooking; amber when only warnings remain.
               border: `1px solid ${blocked ? 'var(--flow-danger-border)' : 'var(--flow-warning-border)'}`,
               background: blocked ? 'var(--flow-danger-soft)' : 'var(--flow-warning-soft)',
               fontSize: 11, fontWeight: 700, color: blocked ? 'var(--flow-danger)' : 'var(--flow-warning)',

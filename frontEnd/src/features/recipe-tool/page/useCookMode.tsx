@@ -5,7 +5,7 @@ import { useShare } from '../../../shared/components/share/shareContext'
 import { useRecipeSession } from '../session/sessionContext'
 import { useCookModeGate } from '../session/useRecipeReadiness'
 import { buildCookModeSlides } from '../view/model/cookModeSlides'
-import { buildRecipePresentation, type RecipePresentation } from '../view/model/recipeView'
+import { buildRecipePresentation, type RecipeIngredientLine, type RecipeTimelineSection } from '../view/model/recipeView'
 import RecipeVisualizationSlideshow, { type SlideshowStep } from '../walkthrough/RecipeVisualizationSlideshow'
 import CookPrepSheet from './CookPrepSheet'
 
@@ -20,15 +20,19 @@ export function useCookMode(recipeId: number, shareAs?: { name: string; isPublic
   const session = useRecipeSession()
   const gate = useCookModeGate()
   const { shareRecipe } = useShare()
-  const [prep, setPrep] = useState<{ presentation: RecipePresentation; preview: boolean } | null>(null)
+  const [prep, setPrep] = useState<{
+    ingredients: RecipeIngredientLine[]
+    sectionsFor: (factor: number) => RecipeTimelineSection[]
+    preview: boolean
+  } | null>(null)
   const [walkthrough, setWalkthrough] = useState<{ steps: SlideshowStep[]; preview: boolean; ready: Promise<boolean> } | null>(null)
   const [reachedEnd, setReachedEnd] = useState(false)
 
   const available = Boolean(session && !session.loading && !session.loadError)
 
-  const startWalkthrough = (presentation: RecipePresentation, preview: boolean) => {
+  const startWalkthrough = (sections: RecipeTimelineSection[], preview: boolean) => {
     // The gate has already saved the owner's edits, so narration can follow the saved steps right away.
-    const steps = buildCookModeSlides(presentation.sections)
+    const steps = buildCookModeSlides(sections)
     setPrep(null)
     setReachedEnd(false)
     setWalkthrough({ steps, preview, ready: Promise.resolve(true) })
@@ -41,20 +45,21 @@ export function useCookMode(recipeId: number, shareAs?: { name: string; isPublic
     if (!decision) return
     // With a storyboard, steps that share a panel show its image; without one (or if it cannot be read) nothing changes.
     const storyboard = await RecipeStoryboardApi.getLatest(recipeId).catch(() => null)
-    const presentation = buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? [])
+    const present = (factor?: number) => buildRecipePresentation(session.getProcesses(), storyboard?.panels ?? [], factor)
+    const { ingredients, sections } = present()
     const preview = decision === 'preview'
-    if (presentation.ingredients.length > 0) setPrep({ presentation, preview })
-    else startWalkthrough(presentation, preview)
+    if (ingredients.length > 0) setPrep({ ingredients, sectionsFor: (factor) => present(factor).sections, preview })
+    else startWalkthrough(sections, preview)
   }
 
   const element = (
     <>
       {prep && (
         <CookPrepSheet
-          ingredients={prep.presentation.ingredients}
+          ingredients={prep.ingredients}
           servings={shareAs?.servings}
           preview={prep.preview}
-          onStart={() => startWalkthrough(prep.presentation, prep.preview)}
+          onStart={(factor) => startWalkthrough(prep.sectionsFor(factor), prep.preview)}
           onClose={() => setPrep(null)}
         />
       )}

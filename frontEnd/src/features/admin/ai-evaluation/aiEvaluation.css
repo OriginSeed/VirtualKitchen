@@ -32,7 +32,7 @@
   background: var(--flow-surface); color: var(--flow-text); font: inherit; font-size: 0.85rem; cursor: pointer;
 }
 .aie-rating-button:hover { border-color: var(--flow-accent); }
-.aie-rating-button.is-active { background: var(--flow-accent); border-color: var(--flow-accent); color: #fff; font-weight: 600; }
+.aie-rating-button.is-active { background: var(--flow-accent); border-color: var(--flow-accent); color: var(--flow-on-accent); font-weight: 600; }
 .aie-chip--major { border-style: dashed; }
 .aie-note { display: flex; flex-direction: column; gap: 0.25rem; }
 .aie-note textarea {

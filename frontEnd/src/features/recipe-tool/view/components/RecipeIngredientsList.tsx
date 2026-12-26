@@ -1,3 +1,5 @@
+import { amountsText } from '@vk/core/recipe/view/ingredientAmounts'
+import { formatQuantityWithUnit } from '../../../../shared/catalog/unitCatalog'
 import type { RecipeIngredientLine } from '../model/recipeView'
 
 type RecipeIngredientsListProps = {
@@ -20,18 +22,21 @@ export default function RecipeIngredientsList({ ingredients }: RecipeIngredients
 
   return (
     <ul className="rp-ingredients">
-      {ingredients.map((ingredient) => (
-        <li key={ingredient.key} className="rp-ingredient">
-          <span className="rp-ingredient-icon" aria-hidden>{ingredient.icon}</span>
-          <span className="rp-ingredient-text">
-            <span className="rp-ingredient-name">{ingredient.name}</span>
-            {ingredient.amount && <span className="rp-ingredient-amount">{ingredient.amount}</span>}
-            {ingredient.preparations.length > 0 && (
-              <span className="rp-ingredient-prep">{ingredient.preparations.join(', ')}</span>
-            )}
-          </span>
-        </li>
-      ))}
+      {ingredients.map((ingredient) => {
+        const amount = amountsText(ingredient.amounts, 1, formatQuantityWithUnit)
+        return (
+          <li key={ingredient.key} className="rp-ingredient">
+            <span className="rp-ingredient-icon" aria-hidden>{ingredient.icon}</span>
+            <span className="rp-ingredient-text">
+              <span className="rp-ingredient-name">{ingredient.name}</span>
+              {amount && <span className="rp-ingredient-amount">{amount}</span>}
+              {ingredient.preparations.length > 0 && (
+                <span className="rp-ingredient-prep">{ingredient.preparations.join(', ')}</span>
+              )}
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }

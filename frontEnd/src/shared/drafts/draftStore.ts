@@ -102,8 +102,6 @@ export const clearRecipeDrafts = (recipeId: number, storage: DraftStorage | null
 
 /** Draft keys used across the app, in one place so a form and whoever clears its draft agree. */
 export const draftKeys = {
-  aiRecipeCreation: (recipeId: number) => `recipe.${recipeId}.aiRecipeCreation`,
-  aiEdit: (recipeId: number) => `recipe.${recipeId}.aiEdit`,
   nutrition: (recipeId: number) => `recipe.${recipeId}.nutrition`,
   stepIngredient: (stepId: string) => `step.${stepId}.newIngredient`,
   newRecipe: () => 'newRecipe',

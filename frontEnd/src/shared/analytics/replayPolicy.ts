@@ -3,16 +3,15 @@
  */
 
 /**
- * Pages never recorded, even with replay consent: sign-in, account / health profile / privacy settings, credits and
- * recipe orders (payment and delivery details), the admin area, and shared recipe links (the token in the URL is a
- * working link to someone's recipe).
+ * Pages never recorded, even with replay consent: sign-in, account / health profile / privacy settings, credits
+ * (payment details), the admin area, and shared recipe links (the token in the URL is a working link to someone's
+ * recipe).
  */
 const BLOCKED_PATHS: RegExp[] = [
   /^\/auth(\/|$)/,
   /^\/r\//,
   /^\/kitchen\/settings(\/|$)/,
   /^\/kitchen\/credits(\/|$)/,
-  /^\/kitchen\/recipe-orders(\/|$)/,
   /^\/kitchen\/admin(\/|$)/,
 ]
 
