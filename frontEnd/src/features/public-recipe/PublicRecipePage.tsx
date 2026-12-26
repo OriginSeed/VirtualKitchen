@@ -62,7 +62,7 @@ export default function PublicRecipePage({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="public-recipe-shell">
       <header className="public-recipe-nav">
-        <Link to={signedIn ? '/kitchen' : '/'} className="public-recipe-brand">
+        <Link to="/" className="public-recipe-brand">
           <img src="/logo-round.png" alt="" width={28} height={28} />
           <span>Virtual Kitchen</span>
         </Link>

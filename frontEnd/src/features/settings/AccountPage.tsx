@@ -39,11 +39,17 @@ export default function AccountPage({ account }: { account: { name: string; emai
         {SECTIONS.map((section) => <Link key={section.id} to={accountPath(section.id)}>{section.label}</Link>)}
       </nav>
 
-      <CreditsSection />
-      <HealthProfileSection />
-      <AiQualitySection />
-      <PrivacySection />
-      <HelpFeedbackSection />
+      <div className="account-settings-columns">
+        <div className="account-settings-column">
+          <CreditsSection />
+          <HealthProfileSection />
+        </div>
+        <div className="account-settings-column">
+          <AiQualitySection />
+          <PrivacySection />
+          <HelpFeedbackSection />
+        </div>
+      </div>
     </div>
   )
 }

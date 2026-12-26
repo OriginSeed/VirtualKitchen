@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  max-width: 1400px;
+  max-width: var(--vk-page-width);
   margin: 0 auto 1.25rem;
   border-bottom: 1px solid var(--flow-border);
   overflow-x: auto;

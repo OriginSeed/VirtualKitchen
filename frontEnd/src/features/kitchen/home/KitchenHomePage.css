@@ -2,16 +2,8 @@
 
 .kitchen-home {
   display: flex;
-  max-width: 1100px;
   flex-direction: column;
-  gap: 32px;
-}
-
-.kitchen-home-ask {
-  width: 100%;
-  max-width: 760px;
-  margin: 24px auto 0;
-  text-align: center;
+  gap: 24px;
 }
 
 .kitchen-home-ask p {
@@ -21,7 +13,7 @@
 }
 
 .kitchen-home-ask h1 {
-  margin: 4px 0 20px;
+  margin: 2px 0 14px;
   color: var(--flow-text);
   font-size: 2rem;
   font-weight: 800;
@@ -145,7 +137,7 @@
 
 @media (max-width: 640px) {
   .kitchen-home { gap: 20px; }
-  .kitchen-home-ask { margin-top: 8px; text-align: left; }
+  .kitchen-home-ask { margin-top: 8px; }
   .kitchen-home-ask p { font-size: 0.85rem; }
   .kitchen-home-ask h1 { margin: 2px 0 12px; font-size: 1.4rem; }
   .kitchen-home-row-header { margin-bottom: 8px; }

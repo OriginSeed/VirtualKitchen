@@ -1,9 +1,5 @@
 /* The Pantry: two tabs over one list of rows, and the sheets that add to it. */
 
-.pantry-page {
-  max-width: 820px;
-}
-
 /* ---------- Tabs ---------- */
 
 .pantry-tabs {
@@ -266,6 +262,23 @@
   margin: 0 0 8px;
   color: var(--flow-danger);
   font-size: 0.85rem;
+}
+
+/* Room for two or more: every item is a card of its own. */
+@media (min-width: 1000px) {
+  .pantry-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+    gap: 10px;
+    border: 0;
+    background: none;
+  }
+
+  .pantry-list > .pantry-row {
+    border: 1px solid var(--flow-border);
+    border-radius: var(--flow-radius-lg);
+    background: var(--flow-surface);
+  }
 }
 
 @media (max-width: 640px) {

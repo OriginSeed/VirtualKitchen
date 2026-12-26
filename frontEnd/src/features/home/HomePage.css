@@ -3,7 +3,7 @@
    leaking into the rest of the app. */
 
 .home-page {
-  --home-max: 1160px;
+  --home-max: var(--vk-page-width);
   --home-gutter: max(24px, calc((100% - var(--home-max)) / 2));
   --home-gradient: linear-gradient(135deg, var(--flow-accent), var(--flow-accent-secondary));
 
@@ -249,7 +249,7 @@
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   align-items: center;
   gap: 56px;
-  padding: 80px var(--home-gutter) 96px;
+  padding: 48px var(--home-gutter) 64px;
   isolation: isolate;
 }
 
@@ -561,7 +561,7 @@
    ========================================================= */
 
 .home-section {
-  padding: 96px var(--home-gutter);
+  padding: 64px var(--home-gutter);
 }
 
 .home-band {
@@ -623,9 +623,12 @@
 
 .home-faq {
   display: grid;
-  max-width: 780px;
+  align-items: start;
   gap: 10px;
-  margin: 0 auto;
+}
+
+@media (min-width: 1000px) {
+  .home-faq { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .home-faq details {
@@ -680,13 +683,11 @@
 /* ---------- Final CTA ---------- */
 
 .home-cta {
-  padding: 96px var(--home-gutter);
+  padding: 64px var(--home-gutter);
 }
 
 .home-cta-card {
   position: relative;
-  max-width: 980px;
-  margin: 0 auto;
   padding: 64px 32px;
   overflow: hidden;
   border-radius: var(--flow-radius-xl);
