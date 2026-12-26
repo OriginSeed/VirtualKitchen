@@ -63,8 +63,39 @@ export function onSessionExpired(listener: () => void): () => void {
   }
 }
 
-/** The backend rejected the stored token (HTTP 401): forget it and tell the app, which signs the user out. */
-export function expireSession(): void {
+/**
+ * The backend rejected `rejected` (HTTP 401): forget it and tell the app, which signs the user out. An answer that
+ * arrives after someone signed in again is about the old session and ends nothing.
+ */
+export function expireSession(rejected: string): void {
+  if (getStoredToken() !== rejected) return
   clearStoredToken()
   expiryListeners.forEach((listener) => listener())
+}
+
+const elsewhereListeners = new Set<(token: string | null) => void>()
+
+/** Calls `listener` when another tab of this browser signs in or out; returns a function that unsubscribes it. */
+export function onTokenChangedElsewhere(listener: (token: string | null) => void): () => void {
+  elsewhereListeners.add(listener)
+  return () => {
+    elsewhereListeners.delete(listener)
+  }
+}
+
+/** For the platform's setup: the saved token was changed by another tab. */
+export function tokenChangedElsewhere(): void {
+  const next = getStoredToken()
+  elsewhereListeners.forEach((listener) => listener(next))
+}
+
+/** The id of the user a token belongs to, or null when it can't be read. Never trusted: the backend checks the token. */
+export function tokenUserId(value: string | null): number | null {
+  try {
+    const payload = JSON.parse(atob((value ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown }
+    const id = Number(payload.sub)
+    return Number.isInteger(id) && id > 0 ? id : null
+  } catch {
+    return null
+  }
 }

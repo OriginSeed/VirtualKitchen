@@ -115,6 +115,7 @@ export const API = {
     startJob: (recipeId: number) => `/api/v1/recipes/${recipeId}/processes/generate/jobs`,
     jobStatus: (recipeId: number, jobId: string) => `/api/v1/recipes/${recipeId}/processes/generate/jobs/${jobId}`,
     markApplied: (recipeId: number, jobId: string) => `/api/v1/recipes/${recipeId}/processes/generate/jobs/${jobId}/applied`,
+    claimResult: (recipeId: number, jobId: string) => `/api/v1/recipes/${recipeId}/processes/generate/jobs/${jobId}/claim`,
   },
 
   // AI Recipe Creation: one workflow over process generation, visuals and narration, gated by approval.

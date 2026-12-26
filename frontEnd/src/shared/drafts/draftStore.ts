@@ -53,6 +53,27 @@ export const writeDraft = <T>(key: string, value: T, storage: DraftStorage | nul
   }
 }
 
+/** The kept drafts whose key starts with `prefix`, with when each was saved. */
+export const listDrafts = (prefix: string, storage: DraftStorage | null = browserDraftStorage()): { key: string; savedAt: number }[] => {
+  if (!storage) return []
+  try {
+    const found: { key: string; savedAt: number }[] = []
+    for (let index = 0; index < storage.length; index++) {
+      const name = storage.key(index)
+      if (!name?.startsWith(storageKey(prefix))) continue
+      try {
+        const envelope = JSON.parse(storage.getItem(name) ?? 'null') as Partial<DraftEnvelope<unknown>> | null
+        if (typeof envelope?.savedAt === 'number') found.push({ key: name.slice(KEY_PREFIX.length), savedAt: envelope.savedAt })
+      } catch {
+        // Unreadable: as good as none.
+      }
+    }
+    return found
+  } catch {
+    return []
+  }
+}
+
 export const clearDraft = (key: string, storage: DraftStorage | null = browserDraftStorage()) => {
   if (!storage) return
   try {
@@ -103,7 +124,11 @@ export const clearRecipeDrafts = (recipeId: number, storage: DraftStorage | null
 /** Draft keys used across the app, in one place so a form and whoever clears its draft agree. */
 export const draftKeys = {
   nutrition: (recipeId: number) => `recipe.${recipeId}.nutrition`,
+  chefsNotes: (recipeId: number) => `recipe.${recipeId}.chefsNotes`,
+  preparationNotes: (recipeId: number) => `recipe.${recipeId}.preparationNotes`,
+  review: (recipeId: number) => `recipe.${recipeId}.review`,
   stepIngredient: (stepId: string) => `step.${stepId}.newIngredient`,
+  /** The Create form; each open tab adds its own id (features/create-recipe/model/createDraftStore.ts). */
   newRecipe: () => 'newRecipe',
   /** The sign-up / login form's step, name and email — never its passwords or codes. */
   auth: () => 'auth',

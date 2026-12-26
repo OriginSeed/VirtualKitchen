@@ -3,11 +3,12 @@
  * Wraps fetch API with common error handling and configuration
  */
 
-import { API_CONFIG } from './config'
-import { expireSession, getStoredToken } from './authToken'
+import { API_CONFIG } from './config.ts'
+import { expireSession, getStoredToken } from './authToken.ts'
 
 interface FetchOptions extends RequestInit {
   params?: Record<string, string | number | boolean>
+  /** Milliseconds until the call is given up; calls that wait for an AI answer pass LONG_TIMEOUT_MS. 0 waits for ever. */
   timeout?: number
   /**
    * Names the user action (e.g. `editor.save`) this request belongs to, sent as `X-UI-Action` so the
@@ -48,7 +49,7 @@ export class ApiError extends Error {
   }
 }
 
-/** A request that never got an answer: offline, server unreachable, blocked by CORS, or timed out. */
+/** A request that never got a whole answer: offline, server unreachable, blocked by CORS, broken off, or timed out. */
 export class NetworkError extends Error {
   readonly code: 'NETWORK' | 'TIMEOUT'
 
@@ -94,39 +95,46 @@ function buildUrl(endpoint: string, params?: Record<string, string | number | bo
   return url.toString()
 }
 
-/**
- * Generic HTTP request method
- */
-async function request<T>(
-  endpoint: string,
-  options: FetchOptions = {}
-): Promise<T> {
-  const { params, timeout = API_CONFIG.timeout, uiAction, ...fetchOptions } = options
-
-  const url = buildUrl(endpoint, params)
-  const controller = new AbortController()
-  const externalSignal = fetchOptions.signal
-
-  if (externalSignal?.aborted) {
-    controller.abort(externalSignal.reason)
-  } else if (externalSignal) {
-    externalSignal.addEventListener('abort', () => controller.abort(externalSignal.reason), { once: true })
+/** The failure an answer with an error status stands for, with the backend's own message and code when it sent them. */
+async function errorOf(response: Response, token: string | null): Promise<ApiError> {
+  const errorData: { message?: unknown; code?: unknown; requestId?: unknown } =
+    (await response.json().catch(() => null)) ?? {}
+  // Only a 401 about the user's own session signs them out: security's bare 401 has no code, the app's says
+  // UNAUTHORIZED. A 401 carrying another code (e.g. an upstream service refusing a key) is an ordinary error.
+  if (response.status === 401 && token && (errorData.code == null || errorData.code === 'UNAUTHORIZED')) {
+    expireSession(token)
   }
+  return new ApiError(
+    typeof errorData.message === 'string' ? errorData.message : '',
+    response.status,
+    response.headers.get('X-Request-ID')
+      ?? (typeof errorData.requestId === 'string' ? errorData.requestId : undefined),
+    typeof errorData.code === 'string' ? errorData.code : undefined,
+    parseRetryAfter(response.headers.get('Retry-After')),
+  )
+}
+
+/** Sends a request and reads its answer with `read`. The time limit covers both: an answer can also stall halfway. */
+async function send<T>(endpoint: string, options: FetchOptions, read: (response: Response) => Promise<T>): Promise<T> {
+  const { params, timeout = API_CONFIG.timeout, uiAction, signal: externalSignal, ...fetchOptions } = options
+
+  const controller = new AbortController()
+  const passAbortOn = () => controller.abort(externalSignal?.reason)
+  if (externalSignal?.aborted) passAbortOn()
+  else externalSignal?.addEventListener('abort', passAbortOn, { once: true })
 
   const timedOut = new DOMException('Request timed out', 'TimeoutError')
   const timeoutId = timeout > 0
     ? globalThis.setTimeout(() => controller.abort(timedOut), timeout)
-    : null
+    : undefined
   const token = getStoredToken()
   // Multipart bodies set their own Content-Type (with the boundary); the JSON default would break them.
   const isForm = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData
   const { 'Content-Type': _jsonContentType, ...headersWithoutContentType } = API_CONFIG.headers
   void _jsonContentType
 
-  let response: Response
-
   try {
-    response = await fetch(url, {
+    const response = await fetch(buildUrl(endpoint, params), {
       ...fetchOptions,
       signal: controller.signal,
       headers: {
@@ -136,42 +144,41 @@ async function request<T>(
         ...fetchOptions.headers,
       },
     })
+    if (!response.ok) throw await errorOf(response, token)
+    return await read(response)
   } catch (error) {
+    if (error instanceof ApiError || error instanceof NetworkError) throw error
     // Only our own timeout is reported as one; a caller's abort is passed through for it to recognise.
-    if (controller.signal.reason === timedOut) {
-      throw new NetworkError('TIMEOUT', { cause: error })
-    }
-    if (controller.signal.aborted) {
-      throw error
-    }
-
-    // fetch rejects with a TypeError when the server can't be reached at all.
+    if (controller.signal.reason === timedOut) throw new NetworkError('TIMEOUT', { cause: error })
+    if (controller.signal.aborted) throw error
+    // fetch rejects with a TypeError when the server can't be reached at all, and reading the answer when the
+    // connection breaks off in the middle of it.
     throw new NetworkError('NETWORK', { cause: error })
   } finally {
-    if (timeoutId != null) {
-      globalThis.clearTimeout(timeoutId)
-    }
+    globalThis.clearTimeout(timeoutId)
+    externalSignal?.removeEventListener('abort', passAbortOn)
   }
+}
 
-  if (!response.ok) {
-    const errorData: { message?: unknown; code?: unknown; requestId?: unknown } =
-      await response.json().catch(() => ({}))
-    // Only a 401 about the user's own session signs them out: security's bare 401 has no code, the app's says
-    // UNAUTHORIZED. A 401 carrying another code (e.g. an upstream service refusing a key) is an ordinary error.
-    if (response.status === 401 && token && (errorData.code == null || errorData.code === 'UNAUTHORIZED')) {
-      expireSession()
-    }
-    throw new ApiError(
-      typeof errorData.message === 'string' ? errorData.message : '',
-      response.status,
-      response.headers.get('X-Request-ID')
-        ?? (typeof errorData.requestId === 'string' ? errorData.requestId : undefined),
-      typeof errorData.code === 'string' ? errorData.code : undefined,
-      parseRetryAfter(response.headers.get('Retry-After')),
-    )
+/** The answer's JSON, or null when it has none. Half an answer is a failure, never "nothing". */
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text()
+  if (!text.trim()) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch (cause) {
+    throw new NetworkError('NETWORK', { cause })
   }
+}
 
-  const raw: unknown = await response.json().catch(() => null)
+/**
+ * Generic HTTP request method
+ */
+async function request<T>(
+  endpoint: string,
+  options: FetchOptions = {}
+): Promise<T> {
+  const raw = await send(endpoint, options, readJson)
 
   // Support two response shapes:
   // 1) API wrapper: { success: boolean, message?: string, data: T }
@@ -229,31 +236,8 @@ export async function apiPostForm<T>(
 /**
  * GET a binary response (e.g. an image only an authorized user may see) as a Blob.
  */
-export async function apiGetBlob(endpoint: string): Promise<Blob> {
-  const token = getStoredToken()
-  let response: Response
-  try {
-    response = await fetch(buildUrl(endpoint), {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-  } catch (error) {
-    throw new NetworkError('NETWORK', { cause: error })
-  }
-  if (!response.ok) {
-    // Keep the backend's message and code, like request() does, so the user sees what actually went wrong.
-    const errorData: { message?: unknown; code?: unknown } = await response.json().catch(() => ({}))
-    if (response.status === 401 && token && (errorData.code == null || errorData.code === 'UNAUTHORIZED')) {
-      expireSession()
-    }
-    throw new ApiError(
-      typeof errorData.message === 'string' ? errorData.message : '',
-      response.status,
-      response.headers.get('X-Request-ID') ?? undefined,
-      typeof errorData.code === 'string' ? errorData.code : undefined,
-      parseRetryAfter(response.headers.get('Retry-After')),
-    )
-  }
-  return response.blob()
+export async function apiGetBlob(endpoint: string, options?: FetchOptions): Promise<Blob> {
+  return send(endpoint, { ...options, method: 'GET' }, (response) => response.blob())
 }
 
 /**

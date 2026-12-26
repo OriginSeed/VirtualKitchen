@@ -61,9 +61,10 @@ export function track(name: string, props?: QueuedEvent['props']): void {
   }
 }
 
-/** Sends what's queued now, e.g. before signing out (after that the token is gone). */
+/** Sends what's queued now, before signing out: after that the token is gone, and the page may be too. */
 export function flushEvents(): Promise<void> {
-  return queue.flush()
+  flushingOnHide = true
+  return queue.flush().finally(() => { flushingOnHide = false })
 }
 
 if (typeof window !== 'undefined') {

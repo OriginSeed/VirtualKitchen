@@ -77,7 +77,7 @@ function AccountRoute() {
 function AuthRoute({ signedIn, notice, onLoginSuccess }: {
   signedIn: boolean
   notice: string | null
-  onLoginSuccess: (user: User, kitchen: Kitchen) => void
+  onLoginSuccess: (user: User, kitchen: Kitchen | null) => void
 }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()

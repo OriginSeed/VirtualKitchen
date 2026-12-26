@@ -5,8 +5,10 @@ import {
   applyGpcDefault,
   DEFAULT_POLICY_VERSION,
   getConsent,
+  reconcileConsent,
   replayAllowed,
   setConsent,
+  setConsentAccount,
   setConsentStorage,
   setCurrentPolicyVersion,
   subscribeConsent,
@@ -21,6 +23,42 @@ function memoryStorage() {
     data,
   }
 }
+
+describe('the choice on sign-in', () => {
+  const local = (over: object = {}) => ({
+    analytics: false, replay: false, policyVersion: DEFAULT_POLICY_VERSION, source: 'banner' as const,
+    decidedAt: '2026-12-20T10:00:00Z', ...over,
+  })
+  const account = (updatedAt: string | null) => ({ decided: updatedAt !== null, updatedAt })
+
+  it('is the later one of the account and this browser', () => {
+    assert.equal(reconcileConsent(local(), account('2026-12-19T10:00:00Z'), 7), 'save-local')
+    assert.equal(reconcileConsent(local(), account('2026-12-21T10:00:00Z'), 7), 'use-account')
+    assert.equal(reconcileConsent(null, account('2026-12-21T10:00:00Z'), 7), 'use-account')
+  })
+
+  it('is asked for when only someone else chose here', () => {
+    assert.equal(reconcileConsent(local({ accountId: 8 }), account(null), 7), 'ask')
+    assert.equal(reconcileConsent(local({ accountId: 8 }), account('2026-12-01T10:00:00Z'), 7), 'use-account')
+    assert.equal(reconcileConsent(local({ accountId: 7 }), account(null), 7), 'save-local')
+    assert.equal(reconcileConsent(null, account(null), 7), 'ask')
+  })
+
+  it('is not undone by the browser signal alone', () => {
+    assert.equal(reconcileConsent(local({ source: 'gpc' }), account('2026-12-01T10:00:00Z'), 7), 'use-account')
+    assert.equal(reconcileConsent(local({ source: 'gpc' }), account(null), 7), 'save-local')
+  })
+
+  it('remembers which account it was made with', () => {
+    setConsentStorage(memoryStorage())
+    setConsentAccount(7)
+    setConsent(true, false, 'settings')
+    assert.equal(getConsent()?.accountId, 7)
+    setConsentAccount(null)
+    setConsent(true, false, 'banner')
+    assert.equal(getConsent()?.accountId, undefined)
+  })
+})
 
 describe('consent', () => {
   let storage: ReturnType<typeof memoryStorage>

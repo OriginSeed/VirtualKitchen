@@ -1,12 +1,37 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GOOGLE_CLIENT_ID } from '../../api/config'
+
+const SCRIPT_WAIT_MS = 10_000
 
 type GoogleSignInButtonProps = {
   onCredential: (idToken: string) => void
   disabled?: boolean
 }
 
+/** Whether Google's script (index.html loads it beside the page) is ready to draw its button yet, or can't be had. */
+function useGoogleScript() {
+  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>(() => (window.google?.accounts?.id ? 'ready' : 'loading'))
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || state !== 'loading') return undefined
+    const check = () => setState(window.google?.accounts?.id ? 'ready' : 'unavailable')
+    const script = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]')
+    script?.addEventListener('load', check)
+    script?.addEventListener('error', check)
+    // It may have failed (or be blocked) before this form opened, which no event will tell.
+    const giveUp = window.setTimeout(check, SCRIPT_WAIT_MS)
+    return () => {
+      script?.removeEventListener('load', check)
+      script?.removeEventListener('error', check)
+      window.clearTimeout(giveUp)
+    }
+  }, [state])
+
+  return state
+}
+
 export default function GoogleSignInButton({ onCredential, disabled }: GoogleSignInButtonProps) {
+  const script = useGoogleScript()
   const buttonRef = useRef<HTMLDivElement>(null)
   // Google keeps the callback it was initialised with; the ref lets it always call the latest prop.
   const onCredentialRef = useRef(onCredential)
@@ -15,7 +40,7 @@ export default function GoogleSignInButton({ onCredential, disabled }: GoogleSig
   }, [onCredential])
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || disabled) {
+    if (!GOOGLE_CLIENT_ID || disabled || script !== 'ready') {
       return
     }
 
@@ -59,10 +84,14 @@ export default function GoogleSignInButton({ onCredential, disabled }: GoogleSig
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [disabled])
+  }, [disabled, script])
 
   if (!GOOGLE_CLIENT_ID) {
     return null
+  }
+
+  if (script === 'unavailable') {
+    return <p className="auth-helper-text">Google sign-in can’t be reached right now. Please use your email.</p>
   }
 
   return <div ref={buttonRef} className="auth-google-button" />
