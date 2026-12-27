@@ -156,6 +156,38 @@ ai:
       display-name: Chatterbox Turbo
       user-selectable: false
 
+    # ---------------------------------------------------------------------------------------------------
+    # Cook mode's voices in other languages (ai.narration.languages in config/ai-providers.properties). They are in no
+    # quality level, so they never stand in for the English voice, and English never stands in for them.
+    # ---------------------------------------------------------------------------------------------------
+    - key: gemini-flash-lite-tts-telugu
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: geminiTtsProvider
+      provider-model-id: "${GEMINI_TELUGU_TTS_MODEL:gemini-3.8-flash-lite-tts}"
+      credit-cost: 1
+      # From 1 January 2027; half of it until then.
+      input-usd-per-million: 1.00
+      output-usd-per-million: 12.00
+      enabled: true
+      display-name: Gemini 3.8 Flash-Lite TTS (Telugu)
+      user-selectable: false
+      options:
+        voice: Kore
+        language-code: te-IN
+
+    - key: deepinfra-chatterbox-hindi
+      capability: TEXT_TO_SPEECH
+      tier: PAID
+      provider-bean: deepInfraTtsProvider
+      provider-model-id: "${DEEPINFRA_HINDI_TTS_MODEL:ResembleAI/chatterbox-multilingual}"
+      credit-cost: 1
+      enabled: true
+      display-name: Chatterbox Multilingual (Hindi)
+      user-selectable: false
+      options:
+        language-id: hi
+
 # Prices for models that are not billed per token.
 vk:
   ai:
@@ -172,3 +204,4 @@ vk:
         deepinfra-mimo-tts: 0
         # $1 per 1M characters, at ~15 spoken characters per second.
         deepinfra-chatterbox-turbo: 0.000015
+        deepinfra-chatterbox-hindi: 0.000015

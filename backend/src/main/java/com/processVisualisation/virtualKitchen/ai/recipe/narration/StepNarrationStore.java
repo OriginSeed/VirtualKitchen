@@ -47,10 +47,13 @@ public interface StepNarrationStore {
      */
     boolean renewLease(String narrationKey, String token, Instant leaseUntil, Instant now);
 
-    /** Every READY narration of the recipe, whatever process it belongs to. */
+    /** Every READY narration of the recipe, whatever process or language it belongs to. */
     List<StepNarration> findReadyByRecipeId(Long recipeId);
 
-    /** The READY narration whose audio is at {@code audioUrl}, if there still is one. */
+    /** Whether any step of the recipe has a READY English narration. */
+    boolean hasEnglish(Long recipeId);
+
+    /** The READY English narration whose audio is at {@code audioUrl}, if there still is one. */
     Optional<StepNarration> findReadyByAudioUrl(String audioUrl);
 
     /**
@@ -62,6 +65,9 @@ public interface StepNarrationStore {
 
     /** Deletes the record and returns it, so its audio can be deleted too. */
     Optional<StepNarration> delete(String narrationKey);
+
+    /** Deletes the recipes' records in every language but English, and returns them. */
+    List<StepNarration> deleteTranslated(Collection<Long> recipeIds);
 
     record Claim(
             String narrationKey,
@@ -75,8 +81,15 @@ public interface StepNarrationStore {
             Instant leaseUntil,
             boolean force,
             /** False when the step was just seen to have no record yet: the claim then tries to create it first. */
-            boolean recorded
+            boolean recorded,
+            /** Null for English. */
+            String language
     ) {
+        public Claim(String narrationKey, Long recipeId, Long processId, String stepId, String sourceTextHash, String token,
+                     Long userId, Instant now, Instant leaseUntil, boolean force, boolean recorded) {
+            this(narrationKey, recipeId, processId, stepId, sourceTextHash, token, userId, now, leaseUntil, force, recorded, null);
+        }
+
         public Claim(String narrationKey, Long recipeId, Long processId, String stepId, String sourceTextHash, String token,
                      Long userId, Instant now, Instant leaseUntil, boolean force) {
             this(narrationKey, recipeId, processId, stepId, sourceTextHash, token, userId, now, leaseUntil, force, true);

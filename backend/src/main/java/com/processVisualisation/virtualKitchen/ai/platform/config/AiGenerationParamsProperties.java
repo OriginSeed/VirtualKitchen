@@ -42,6 +42,9 @@ public class AiGenerationParamsProperties {
     /** The recipe creator chat: ideas or a whole recipe draft (ingredients and steps), as JSON. */
     private Call recipeCreator = new Call(0.6, 4000);
 
+    /** Cook mode in Telugu or Hindi: a part of the recipe's texts, translated (those scripts take many tokens). */
+    private Call cookTranslation = new Call(0.2, 16000);
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

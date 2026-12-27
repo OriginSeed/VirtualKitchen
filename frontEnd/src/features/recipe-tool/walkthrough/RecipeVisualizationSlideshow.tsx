@@ -11,6 +11,7 @@ import AnimatedInstruction, { type InstructionRevealMode, type ProgressSource } 
 import CookTimerPanel from './CookTimerPanel'
 import { useCookTimers } from './useCookTimers'
 import { useWakeLock } from '../../../shared/hooks/useWakeLock'
+import { englishCookWords, type CookLanguageCode, type CookWords } from '@vk/core/recipe/cooklanguage/cookWords'
 import { nextStageView, stageKeyFor, type StageView } from './slideshowStage'
 import './RecipeVisualizationSlideshow.css'
 import '../styles/modals.css'
@@ -23,6 +24,8 @@ export type SlideshowStep = {
   /** The instruction with its amounts marked. While the main text is the voice's own words, which leave the amounts
    *  out, it is shown under the title. */
   instructionParts?: { text: string; kind?: 'amount' | 'product' }[]
+  /** Shows `instructionParts` also while the main text is not the voice's (a translated step's list of amounts). */
+  alwaysShowParts?: boolean
   /** Supporting details (targets, timing, expected result) shown under the title. */
   description?: string
   imageUrl?: string
@@ -65,6 +68,7 @@ type StepStageProps = {
   paused: boolean
   progress: ProgressSource
   narrationDurationSeconds?: number | null
+  words: CookWords
 }
 
 /**
@@ -72,13 +76,13 @@ type StepStageProps = {
  * it: until the image has actually loaded, the text fills the stage, and once it has, the image
  * fades in and the text moves to a caption overlay. Image state never touches narration.
  */
-function StepStage({ step, narrationText, revealMode, paused, progress, narrationDurationSeconds }: StepStageProps) {
+function StepStage({ step, narrationText, revealMode, paused, progress, narrationDurationSeconds, words }: StepStageProps) {
   const imageUrl = step.imageUrl
   const [image, setImage] = useState<{ url: string; status: 'loaded' | 'error' } | null>(null)
   const imageStatus = !imageUrl ? 'none' : image?.url === imageUrl ? image.status : 'loading'
   const showImage = imageStatus === 'loaded'
   // Until the narration state has loaded (or when a step has none), fall back to the step's own text.
-  const text = narrationText?.trim() || step.instruction?.trim() || step.title.trim() || 'Untitled step'
+  const text = narrationText?.trim() || step.instruction?.trim() || step.title.trim() || words.untitledStep
   // Full-size view: click the image (mouse/touch) or its corner button (keyboard). Opens over the walkthrough.
   const lightbox = useImageLightbox()
   const fullImage = imageUrl ? { src: imageUrl, alt: step.title, caption: step.instruction?.trim() || step.title } : null
@@ -113,7 +117,7 @@ function StepStage({ step, narrationText, revealMode, paused, progress, narratio
           yet" would wrongly suggest something is missing. */}
       {!showImage && !(imageStatus === 'none' && step.choices?.length) && (
         <span className="recipe-slideshow-media-status">
-          {imageStatus === 'loading' ? 'Image loading…' : imageStatus === 'error' ? 'Image unavailable' : '🖼️ Image not generated yet'}
+          {imageStatus === 'loading' ? words.imageLoading : imageStatus === 'error' ? words.imageUnavailable : `🖼️ ${words.imageMissing}`}
         </span>
       )}
     </div>
@@ -177,6 +181,11 @@ type RecipeVisualizationSlideshowProps = {
   onReachEnd?: () => void
   /** Cook mode: keeps the screen on and offers step timers. */
   cookMode?: boolean
+  /**
+   * Cook mode in another language: `steps` are translated already, and these are the words around them. Without a
+   * `voice` in that language its controls are hidden, and nothing is spoken.
+   */
+  translated?: { language: CookLanguageCode; words: CookWords; voice: boolean }
 }
 
 /**
@@ -193,9 +202,11 @@ export default function RecipeVisualizationSlideshow({
   onClose,
   onReachEnd,
   cookMode = false,
+  translated,
 }: RecipeVisualizationSlideshowProps) {
   // Cooking: the screen stays on, and steps with a duration get a timer that rings even on another step.
   useWakeLock(cookMode)
+  const words = translated?.words ?? englishCookWords
   const cookTimers = useCookTimers()
   const playerSteps = useMemo(
     () => steps.map((step) => ({
@@ -204,7 +215,8 @@ export default function RecipeVisualizationSlideshow({
     })),
     [steps],
   )
-  const silentStepIds = useMemo(() => steps.filter((step) => step.silent).map((step) => step.id), [steps])
+  const speaks = !translated || translated.voice
+  const silentStepIds = useMemo(() => steps.filter((step) => step.silent || !speaks).map((step) => step.id), [steps, speaks])
   // Fixed for this opening, like the narration player itself.
   const [pictures] = useState(() => loadPictures(steps))
   const [imagesReady, setImagesReady] = useState(() => !steps.slice(0, STEPS_WITH_PICTURE_TO_START).some((step) => step.imageUrl))
@@ -223,6 +235,7 @@ export default function RecipeVisualizationSlideshow({
     processId,
     steps: playerSteps,
     silentStepIds,
+    language: translated?.voice ? translated.language : undefined,
     ready: narrationReady,
     pictureOf,
   })
@@ -309,7 +322,7 @@ export default function RecipeVisualizationSlideshow({
   }
 
   const isPlaying = state.autoplay && state.phase !== 'blocked'
-  const playLabel = isPlaying ? '⏸ Pause' : state.finished ? '↺ Play again' : '▶ Play'
+  const playLabel = isPlaying ? `⏸ ${words.pause}` : state.finished ? `↺ ${words.playAgain}` : `▶ ${words.play}`
 
   return (
     <div className="flow-canvas-export-modal-overlay" onClick={onClose}>
@@ -319,21 +332,22 @@ export default function RecipeVisualizationSlideshow({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        lang={translated?.language}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={trapFocus}
       >
         <div className="recipe-slideshow-header">
           <div id={titleId} className="recipe-slideshow-title">{heading}</div>
-          <button ref={closeRef} type="button" className="recipe-slideshow-close-btn" onClick={onClose} aria-label="Close">✕</button>
+          <button ref={closeRef} type="button" className="recipe-slideshow-close-btn" onClick={onClose} aria-label={words.close}>✕</button>
         </div>
 
         {!hasSteps ? (
           <div className="recipe-slideshow-empty">
-            No recipe steps yet. Add steps to preview them here.
+            {words.noSteps}
           </div>
         ) : !imagesReady ? (
           <div className="recipe-slideshow-empty" role="status" aria-live="polite">
-            Loading the pictures…
+            {words.loadingPictures}
           </div>
         ) : (
           <>
@@ -352,6 +366,7 @@ export default function RecipeVisualizationSlideshow({
                   paused={state.phase === 'paused'}
                   progress={player}
                   narrationDurationSeconds={narration?.durationSeconds}
+                  words={words}
                 />
               )}
 
@@ -361,13 +376,13 @@ export default function RecipeVisualizationSlideshow({
                 className={`recipe-slideshow-caption${nextView.heldImage ? ' recipe-slideshow-text-enter' : ''}`}
               >
                 <div className="recipe-slideshow-step-label">
-                  {currentStep?.label ?? `Step ${currentStep?.stepNumber ?? index + 1} of ${steps.length}`}
+                  {currentStep?.label ?? words.stepOf(currentStep?.stepNumber ?? index + 1, steps.length)}
                 </div>
                 {/* With a custom label the title is optional (a check has none: its question is the main text). */}
                 {(currentStep?.title || currentStep?.label == null) && (
-                  <div className="recipe-slideshow-step-title">{currentStep?.title || 'Untitled step'}</div>
+                  <div className="recipe-slideshow-step-title">{currentStep?.title || words.untitledStep}</div>
                 )}
-                {narration?.text?.trim() && currentStep?.instructionParts && (
+                {(narration?.text?.trim() || currentStep?.alwaysShowParts) && currentStep?.instructionParts && (
                   <p className="recipe-slideshow-step-instruction">
                     {currentStep.instructionParts.map((part, at) => (
                       part.kind === 'amount' ? <strong key={at}>{part.text}</strong> : <span key={at}>{part.text}</span>
@@ -409,6 +424,7 @@ export default function RecipeVisualizationSlideshow({
                 onResume={cookTimers.resume}
                 onClear={cookTimers.clear}
                 onGoTo={(target) => player.goTo(target)}
+                words={words}
               />
             )}
 
@@ -419,7 +435,7 @@ export default function RecipeVisualizationSlideshow({
                 onClick={() => player.previous()}
                 disabled={index === 0}
               >
-                ⏮ Previous
+                ⏮ {words.previous}
               </button>
               <button
                 type="button"
@@ -434,17 +450,20 @@ export default function RecipeVisualizationSlideshow({
                 onClick={() => player.next()}
                 disabled={index === steps.length - 1}
               >
-                Next ⏭
+                {words.next} ⏭
               </button>
             </div>
 
-            <NarrationControls
-              player={player}
-              state={state}
-              stepId={currentStep?.id}
-              unavailable={unavailable}
-              syncWarning={syncWarning}
-            />
+            {speaks && (
+              <NarrationControls
+                player={player}
+                state={state}
+                stepId={currentStep?.id}
+                unavailable={unavailable}
+                syncWarning={syncWarning}
+                words={words.voice}
+              />
+            )}
           </>
         )}
       </div>

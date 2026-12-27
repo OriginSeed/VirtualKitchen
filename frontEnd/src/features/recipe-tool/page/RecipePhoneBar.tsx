@@ -15,7 +15,7 @@ type RecipePhoneBarProps = {
 /** Phones: the recipe's main actions within thumb reach. Everything else is in the header's ⋯ menu. */
 export default function RecipePhoneBar({ recipe, onAskAi, onEditSteps, addToMyRecipes }: RecipePhoneBarProps) {
   const session = useRecipeSession()
-  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings }, addToMyRecipes)
   const hasSteps = session?.getProcesses().some((process) => process.nodes.some((node) => node.kind === 'STEP')) ?? false
   const hasCopy = addToMyRecipes?.existingCopyId != null
 

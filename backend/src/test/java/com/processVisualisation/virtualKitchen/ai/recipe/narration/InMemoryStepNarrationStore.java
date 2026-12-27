@@ -40,6 +40,7 @@ class InMemoryStepNarrationStore implements StepNarrationStore {
             record.setNarrationKey(claim.narrationKey());
             record.setRecipeId(claim.recipeId());
             record.setStepId(claim.stepId());
+            record.setLanguage(claim.language());
             record.setCreatedAt(claim.now());
             records.put(claim.narrationKey(), record);
         } else {
@@ -129,9 +130,22 @@ class InMemoryStepNarrationStore implements StepNarrationStore {
     @Override
     public synchronized Optional<StepNarration> findReadyByAudioUrl(String audioUrl) {
         return records.values().stream()
-                .filter(r -> audioUrl.equals(r.getAudioUrl()) && r.getStatus() == StepNarrationStatus.READY)
+                .filter(r -> audioUrl.equals(r.getAudioUrl()) && r.getStatus() == StepNarrationStatus.READY && r.getLanguage() == null)
                 .map(InMemoryStepNarrationStore::copy)
                 .findFirst();
+    }
+
+    @Override
+    public synchronized boolean hasEnglish(Long recipeId) {
+        return findReadyByRecipeId(recipeId).stream().anyMatch(r -> r.getLanguage() == null);
+    }
+
+    @Override
+    public synchronized List<StepNarration> deleteTranslated(Collection<Long> recipeIds) {
+        List<StepNarration> removed = records.values().stream()
+                .filter(r -> recipeIds.contains(r.getRecipeId()) && r.getLanguage() != null).toList();
+        records.values().removeAll(removed);
+        return removed;
     }
 
     @Override
@@ -155,6 +169,7 @@ class InMemoryStepNarrationStore implements StepNarrationStore {
         copy.setRecipeId(source.getRecipeId());
         copy.setProcessId(source.getProcessId());
         copy.setStepId(source.getStepId());
+        copy.setLanguage(source.getLanguage());
         copy.setStatus(source.getStatus());
         copy.setSourceTextHash(source.getSourceTextHash());
         copy.setAudioUrl(source.getAudioUrl());

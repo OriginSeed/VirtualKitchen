@@ -103,6 +103,29 @@ class CreditBundleServiceTest {
     }
 
     @Test
+    void aFixedPriceIsReserved_andOnlyWhatWorkedIsPaid() {
+        com.processVisualisation.virtualKitchen.ai.platform.registry.ModelDefinition model =
+                new com.processVisualisation.virtualKitchen.ai.platform.registry.ModelDefinition();
+        model.setKey("telugu-tts");
+        model.setCapability(AiCapability.TEXT_TO_SPEECH);
+
+        CreditBundle bundle = bundles.openFixed(USER, model, 12, 3, 3).orElseThrow();
+        assertEquals(List.of(3), reserved);
+        for (int step = 0; step < 12; step++) {
+            bundles.record(bundle.getId(), step < 4);
+        }
+        verify(credits).settle(eq(USER), any(CreditReservation.class), eq(2), eq("bundle:" + bundle.getId()));
+
+        balance.set(2);
+        assertTrue(bundles.openFixed(USER, model, 12, 3, 3).isEmpty());
+
+        balance.set(0);
+        CreditBundle free = bundles.openFixed(USER, model, 1, 0, 0).orElseThrow();
+        bundles.record(free.getId(), true);
+        verify(credits).settle(eq(USER), any(CreditReservation.class), eq(0), eq("bundle:" + free.getId()));
+    }
+
+    @Test
     void creditsAreHandedBackWhenTheBundleCannotBeSaved() {
         when(mongo.save(any(CreditBundle.class))).thenThrow(new IllegalStateException("database away"));
 

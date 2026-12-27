@@ -65,6 +65,7 @@ public class GenerationConfigSection implements ConfigSection {
         sites.put("chat", "AI chat");
         sites.put("assistant", "Recipe assistant chat and AI search");
         sites.put("recipeCreator", "Recipe creator chat");
+        sites.put("cookTranslation", "Cook mode translation");
         sites.forEach((site, label) -> {
             Call live = call(site);
             baseCalls.put(site, new Call(live.getTemperature(), live.getMaxTokens()));
@@ -169,6 +170,7 @@ public class GenerationConfigSection implements ConfigSection {
             case "chat" -> params.getChat();
             case "assistant" -> params.getAssistant();
             case "recipeCreator" -> params.getRecipeCreator();
+            case "cookTranslation" -> params.getCookTranslation();
             default -> throw new IllegalArgumentException("Unknown call site " + site);
         };
     }

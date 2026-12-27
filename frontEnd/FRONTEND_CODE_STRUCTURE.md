@@ -72,7 +72,8 @@ recipe-tool/
 ├── page/             RecipeToolPage (editor ⇄ view), its header (readiness, save status, Cook, Ask AI, ⋯ menu),
 │                     RecipeAiHost (puts AI results into the recipe, on every screen size), MakingRecipeCard (AI
 │                     progress and the one check, can be closed), UpdateMediaCard (pictures and voice),
-│                     RecipePhoneBar and StepListEditor (phones), useCookMode, edit-details dialog
+│                     RecipePhoneBar and StepListEditor (phones), useCookMode, edit-details dialog;
+│                     CookPreparation, CookLanguageRow, useCookLanguage: what comes before Cook mode, and its language
 ├── model/            the step/condition data model and graph logic, shared by every folder below
 │                     (incl. preparationFlows / mergePreparations: the one Preparation and its flows,
 │                     recipeReadiness: whole-recipe Preparation + Main checks, stepAnnotations: @ annotations
@@ -87,9 +88,11 @@ recipe-tool/
 │                     model/ (layout, slides, deletion wording), nodes/, context/, styles/;
 │                     components/annotations/: the @ description editor, its suggestions and amount popover
 ├── view/             the read-only "Recipe Process" view (recipeView.ts builds it from the graphs;
-│                     processExplanation.ts: Preparation flow cards, main-process continuity)
+│                     processExplanation.ts: Preparation flow cards, main-process continuity;
+│                     translatedCookSlides.ts: Cook mode's slides in Telugu or Hindi)
 ├── walkthrough/      step slideshow + narration player (used by the editor's Preview and the view's cook mode);
 │                     narration/preparedNarrations.ts loads each step's voice ahead of it, without dead air and filler;
+│                     narration/useNarrationPlayer.ts also plays Cook mode's Telugu and Hindi voice;
 │                     cookTimerStore + CookTimerAlerts: step timers that ring wherever the user is in the app
 ├── clip/             "Save as video": the same slides and voice, at the same pace, as one short video
 ├── workflow/         AI Recipe Creation (generate → approve → visuals → narration); seedAiRecipeCreation
@@ -129,6 +132,8 @@ and 1000px (landing menu).
 - The recipe chat fills the screen above the keyboard (`shared/hooks/useKeyboardInset`).
 - Cook mode (all screen sizes) opens with `CookPrepSheet` (ingredient checklist, servings scale), keeps the screen
   on (`shared/hooks/useWakeLock`) and offers step timers (`CookTimerPanel`), which keep going after it is closed.
+  Only Cook mode can be in Telugu or Hindi: its fixed words are in `packages/core/src/recipe/cooklanguage`, the
+  recipe's own come from the server (`docs/design/COOK_MODE_LANGUAGE_PLAN.md`). All other screens are English.
 - The recipe's canvas isn't offered (`useRecipeEditorUnsupported`), so nothing links into it: the readiness badge
   and "Show me" open `ReadinessIssuesSheet` (issues scroll to their step).
 - Cook, Ask AI and Edit are in a bar at the bottom (`page/RecipePhoneBar`).

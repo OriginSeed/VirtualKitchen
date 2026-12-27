@@ -96,6 +96,7 @@ public class MongoStepNarrationStore implements StepNarrationStore {
         narration.setRecipeId(claim.recipeId());
         narration.setProcessId(claim.processId());
         narration.setStepId(claim.stepId());
+        narration.setLanguage(claim.language());
         narration.setStatus(StepNarrationStatus.GENERATING);
         narration.setSourceTextHash(claim.sourceTextHash());
         narration.setGenerationToken(claim.token());
@@ -171,7 +172,19 @@ public class MongoStepNarrationStore implements StepNarrationStore {
     @Override
     public Optional<StepNarration> findReadyByAudioUrl(String audioUrl) {
         return Optional.ofNullable(mongoTemplate.findOne(
-                query(where("audioUrl").is(audioUrl).and("status").is(StepNarrationStatus.READY)), StepNarration.class));
+                query(where("audioUrl").is(audioUrl).and("status").is(StepNarrationStatus.READY).and("language").is(null)),
+                StepNarration.class));
+    }
+
+    @Override
+    public boolean hasEnglish(Long recipeId) {
+        return mongoTemplate.exists(query(where("recipeId").is(recipeId).and("status").is(StepNarrationStatus.READY)
+                .and("language").is(null)), StepNarration.class);
+    }
+
+    @Override
+    public List<StepNarration> deleteTranslated(Collection<Long> recipeIds) {
+        return mongoTemplate.findAllAndRemove(query(where("recipeId").in(recipeIds).and("language").ne(null)), StepNarration.class);
     }
 
     @Override

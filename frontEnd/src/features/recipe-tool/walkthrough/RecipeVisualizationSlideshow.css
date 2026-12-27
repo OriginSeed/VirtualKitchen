@@ -520,3 +520,12 @@
     padding-block: 6px;
   }
 }
+
+/* Cook mode in Telugu or Hindi: their vowel signs hang above and below the letters, and extra space tears words apart. */
+.recipe-slideshow-modal:is([lang='te'], [lang='hi']) * {
+  letter-spacing: normal;
+}
+
+.recipe-slideshow-modal:is([lang='te'], [lang='hi']) :is(.recipe-slideshow-step-title, .recipe-slideshow-step-description, .recipe-slideshow-step-instruction, .recipe-slideshow-choice, .recipe-slideshow-control-btn) {
+  line-height: 1.55;
+}

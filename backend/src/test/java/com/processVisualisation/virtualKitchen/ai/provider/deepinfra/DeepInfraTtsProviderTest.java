@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -100,6 +101,23 @@ class DeepInfraTtsProviderTest {
         provider().synthesize(request("XiaomiMiMo/Other-tts", "Dean"));
 
         server.verify();
+    }
+
+    /** The way that was heard to work, with neither the English model's voice nor its style. */
+    @Test
+    void aModelWithALanguageIsToldIt_andNothingOfTheEnglishVoice() {
+        properties.getTts().setStylePrompt("Warm and calm, like a cooking show host.");
+        String hindi = "प्याज़ भूनें।";
+        server.expect(once(), requestTo(SPEECH_URL))
+                .andExpect(content().json("{\"model\":\"ResembleAI/chatterbox-multilingual\",\"input\":\"" + hindi
+                        + "\",\"response_format\":\"wav\",\"extra_body\":{\"language_id\":\"hi\"}}", true))
+                .andRespond(withSuccess(WAV, MediaType.parseMediaType("audio/wav")));
+
+        GeneratedAudio audio = provider().synthesize(new TtsRequest(hindi, "ResembleAI/chatterbox-multilingual", null, null, null,
+                java.util.Map.of(TtsRequest.LANGUAGE_ID, "hi")));
+
+        server.verify();
+        assertNull(audio.voice());
     }
 
     @Test

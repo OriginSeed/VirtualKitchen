@@ -9,7 +9,7 @@ export default function CookTimerAlerts() {
   useEffect(() => cookTimerStore.onFinish((timer) => {
     playTimerSound()
     navigator.vibrate?.([300, 150, 300])
-    notifyInfo(`⏰ ${timer.label}: time's up`)
+    notifyInfo(`⏰ ${timer.doneText ?? `${timer.label}: time's up`}`)
   }), [notifyInfo])
   return null
 }

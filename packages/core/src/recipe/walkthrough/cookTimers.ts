@@ -8,6 +8,8 @@ export type CookTimer = {
   stepId: string
   /** What the timer is for, e.g. "Step 4" — shown in the running-timers strip and the "time's up" notice. */
   label: string
+  /** The "time's up" notice in Cook mode's language; without one it is written in English. */
+  doneText?: string
   durationMs: number
   /** When it ends; null while paused. */
   endsAt: number | null
@@ -27,11 +29,11 @@ export const isFinished = (timer: CookTimer, now: number) => timer.endsAt != nul
 /** Starts a step's timer from its full duration (restarting it if it was already there). */
 export const startTimer = (
   timers: CookTimers,
-  { stepId, label, durationMs }: { stepId: string; label: string; durationMs: number },
+  { stepId, label, doneText, durationMs }: Pick<CookTimer, 'stepId' | 'label' | 'doneText' | 'durationMs'>,
   now: number,
 ): CookTimers => ({
   ...timers,
-  [stepId]: { stepId, label, durationMs, endsAt: now + durationMs, pausedRemainingMs: durationMs },
+  [stepId]: { stepId, label, ...(doneText && { doneText }), durationMs, endsAt: now + durationMs, pausedRemainingMs: durationMs },
 })
 
 export const pauseTimer = (timers: CookTimers, stepId: string, now: number): CookTimers => {

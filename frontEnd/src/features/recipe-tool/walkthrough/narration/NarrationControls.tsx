@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { CookWords } from '@vk/core/recipe/cooklanguage/cookWords'
 import { PLAYBACK_RATES, type NarrationPlayer, type NarrationPlayerState } from './narrationPlayer'
 import './NarrationControls.css'
 import { friendlyJobError } from '../../../../shared/errors'
@@ -12,7 +13,7 @@ const formatTime = (seconds: number) => {
  * Position and seek bar for the current step's narration. Reads the progress stream directly, so
  * only this bar re-renders while audio plays (at most ten times a second, by its rounding).
  */
-function NarrationSeekBar({ player, seekable }: { player: NarrationPlayer; seekable: boolean }) {
+function NarrationSeekBar({ player, seekable, label }: { player: NarrationPlayer; seekable: boolean; label: string }) {
   const snapshot = useSyncExternalStore(player.subscribeProgress, () => {
     const { currentTime, duration } = player.getProgress()
     return `${Math.round(currentTime * 10)}|${Number.isFinite(duration) && duration > 0 ? Math.round(duration * 10) : 0}`
@@ -31,7 +32,7 @@ function NarrationSeekBar({ player, seekable }: { player: NarrationPlayer; seeka
         value={Math.min(position, length || 1)}
         onChange={(event) => player.seek(Number(event.target.value))}
         disabled={!enabled}
-        aria-label="Narration position"
+        aria-label={label}
       />
       <span className="narration-seek-time">
         {formatTime(position)} / {length > 0 ? formatTime(length) : '–:––'}
@@ -46,47 +47,48 @@ type NarrationControlsProps = {
   stepId: string | undefined
   unavailable: boolean
   syncWarning: boolean
+  words: CookWords['voice']
 }
 
 /** Status text for the current step's narration; empty when there is nothing worth saying. */
-const describe = (state: NarrationPlayerState, stepId: string | undefined, unavailable: boolean) => {
+const describe = (state: NarrationPlayerState, stepId: string | undefined, unavailable: boolean, words: CookWords['voice']) => {
   if (unavailable) return { tone: 'muted', text: 'Save the recipe to enable narration' }
-  if (!state.narrationEnabled) return { tone: 'muted', text: 'Narration off' }
+  if (!state.narrationEnabled) return { tone: 'muted', text: words.off }
   const known = stepId ? state.narrations[stepId] : undefined
   switch (state.phase) {
     case 'loading':
-      return { tone: 'info', text: 'Loading narration…' }
+      return { tone: 'info', text: words.loading }
     case 'generating':
-      return { tone: 'info', text: 'Generating narration…' }
+      return { tone: 'info', text: words.making }
     case 'playing':
-      return { tone: 'active', text: state.muted ? 'Narrating (muted)' : 'Narrating' }
+      return { tone: 'active', text: state.muted ? words.playingMuted : words.playing }
     case 'paused':
-      return { tone: 'muted', text: 'Narration paused' }
+      return { tone: 'muted', text: words.paused }
     case 'ended':
-      return { tone: 'muted', text: 'Narration finished' }
+      return { tone: 'muted', text: words.ended }
     case 'blocked':
-      return { tone: 'warn', text: 'Your browser blocked audio. Press Play to start narration' }
+      return { tone: 'warn', text: words.blocked }
     case 'unavailable':
-      return { tone: 'muted', text: 'No narration for this step' }
+      return { tone: 'muted', text: words.none }
     case 'failed':
-      return { tone: 'error', text: `Narration unavailable${state.failureReason ? `: ${friendlyJobError(state.failureReason)}` : ''}` }
+      return { tone: 'error', text: words.failed((state.failureReason && friendlyJobError(state.failureReason)) || '') }
     default:
-      if (known?.status === 'READY') return { tone: 'muted', text: 'Narration ready' }
-      if (known?.status === 'GENERATING') return { tone: 'info', text: 'Generating narration…' }
-      if (known?.status === 'STALE') return { tone: 'muted', text: 'Step changed since its narration was made' }
-      if (known && !known.narratable) return { tone: 'muted', text: 'No narration for this step' }
+      if (known?.status === 'READY') return { tone: 'muted', text: words.ready }
+      if (known?.status === 'GENERATING') return { tone: 'info', text: words.making }
+      if (known?.status === 'STALE') return { tone: 'muted', text: words.outdated }
+      if (known && !known.narratable) return { tone: 'muted', text: words.none }
       return { tone: 'muted', text: '' }
   }
 }
 
-export default function NarrationControls({ player, state, stepId, unavailable, syncWarning }: NarrationControlsProps) {
-  const status = describe(state, stepId, unavailable)
+export default function NarrationControls({ player, state, stepId, unavailable, syncWarning, words }: NarrationControlsProps) {
+  const status = describe(state, stepId, unavailable, words)
   const audioControlsDisabled = unavailable || !state.narrationEnabled
 
   return (
     <div className="narration-controls">
       {!audioControlsDisabled && (
-        <NarrationSeekBar player={player} seekable={state.phase === 'playing' || state.phase === 'paused'} />
+        <NarrationSeekBar player={player} seekable={state.phase === 'playing' || state.phase === 'paused'} label={words.position} />
       )}
       <div className="narration-controls-row">
         <button
@@ -94,9 +96,9 @@ export default function NarrationControls({ player, state, stepId, unavailable, 
           className="narration-control-btn"
           onClick={() => player.replay()}
           disabled={audioControlsDisabled || !stepId}
-          title="Replay this step's narration"
+          title={words.replayHint}
         >
-          🔁 Replay
+          🔁 {words.replay}
         </button>
         <button
           type="button"
@@ -104,12 +106,12 @@ export default function NarrationControls({ player, state, stepId, unavailable, 
           onClick={() => player.setMuted(!state.muted)}
           disabled={audioControlsDisabled}
           aria-pressed={state.muted}
-          title={state.muted ? 'Unmute narration' : 'Mute narration'}
+          title={state.muted ? words.unmute : words.mute}
         >
-          {state.muted ? '🔇 Muted' : '🔊 Sound'}
+          {state.muted ? `🔇 ${words.muted}` : `🔊 ${words.sound}`}
         </button>
         <label className="narration-speed">
-          <span>Speed</span>
+          <span>{words.speed}</span>
           <select
             value={state.playbackRate}
             onChange={(event) => player.setPlaybackRate(Number(event.target.value))}
@@ -120,14 +122,14 @@ export default function NarrationControls({ player, state, stepId, unavailable, 
             ))}
           </select>
         </label>
-        <label className="narration-toggle" title="Read each step aloud">
+        <label className="narration-toggle" title={words.narrationHint}>
           <input
             type="checkbox"
             checked={state.narrationEnabled}
             onChange={(event) => player.setNarrationEnabled(event.target.checked)}
             disabled={unavailable}
           />
-          <span>Narration</span>
+          <span>{words.narration}</span>
         </label>
       </div>
 
@@ -136,7 +138,7 @@ export default function NarrationControls({ player, state, stepId, unavailable, 
           {status.text && <span className={`narration-status narration-status-${status.tone}`}>{status.text}</span>}
           {state.phase === 'failed' && (
             <button type="button" className="narration-link-btn" onClick={() => player.retry()}>
-              Retry
+              {words.retry}
             </button>
           )}
           {syncWarning && (

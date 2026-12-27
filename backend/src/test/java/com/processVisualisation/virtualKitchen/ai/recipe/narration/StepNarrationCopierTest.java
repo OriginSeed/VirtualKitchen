@@ -71,6 +71,28 @@ class StepNarrationCopierTest {
     }
 
     @Test
+    void teluguVoiceGoesToItsOwnPlace_andTheEnglishOneStaysEnglish() {
+        byte[] telugu = {7, 7};
+        StepNarration english = ready(SOURCE_RECIPE, 57L, "step-a", storage.put(AUDIO));
+        String key = StepNarrationService.narrationKey(SOURCE_RECIPE, "step-a", "te");
+        Instant now = Instant.parse("2026-12-27T00:00:00Z");
+        store.claim(new StepNarrationStore.Claim(key, SOURCE_RECIPE, 57L, "step-a", "telugu-hash", "token-te", 1L,
+                now, now.plusSeconds(300), false, false, "te"));
+        store.commitReady(key, "token-te", new StepNarrationStore.ReadyAudio("https://audio.example/te", storage.backendName(),
+                storage.put(telugu), "audio/wav", "WAV", 1000L, 2, "gemini", "telugu-model", "m", "Kore", "te", now));
+
+        copier.onRecipeCopied(event(Map.of(57L, 60L), Map.of(57L, Map.of("step-a", "step-a2"))));
+
+        StepNarration englishCopy = store.find(StepNarrationService.narrationKey(TARGET_RECIPE, "step-a2")).orElseThrow();
+        assertEquals(english.getSourceTextHash(), englishCopy.getSourceTextHash());
+        assertArrayEquals(AUDIO, storage.read(englishCopy.getStoragePath()).orElseThrow());
+        StepNarration teluguCopy = store.find(StepNarrationService.narrationKey(TARGET_RECIPE, "step-a2", "te")).orElseThrow();
+        assertEquals("te", teluguCopy.getLanguage());
+        assertEquals("telugu-hash", teluguCopy.getSourceTextHash());
+        assertArrayEquals(telugu, storage.read(teluguCopy.getStoragePath()).orElseThrow());
+    }
+
+    @Test
     void narrationWhoseAudioIsGoneIsSkipped() {
         ready(SOURCE_RECIPE, 57L, "step-a", "missing.wav");
 

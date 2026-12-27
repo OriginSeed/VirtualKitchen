@@ -68,6 +68,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             PARSER.parse("/api/v1/recipes/{recipeId}/processes/generate/jobs"),
             PARSER.parse("/api/v1/recipes/{recipeId}/processes/{processId}/visualization/jobs"),
             PARSER.parse("/api/v1/recipes/{recipeId}/processes/{processId}/narrations"),
+            PARSER.parse("/api/v1/recipes/{recipeId}/cook-translations/{language}"),
             PARSER.parse("/api/v1/recipes/{recipeId}/storyboard/jobs"),
             PARSER.parse("/api/v1/recipes/{recipeId}/storyboard/steps/{stepId}/fix"),
             PARSER.parse("/api/v1/recipes/{recipeId}/ai-workflows"),
