@@ -12,7 +12,7 @@ const tabStorage = () => {
 
 export const cookTimerStore = new CookTimerStore({ storage: tabStorage() })
 
-const start = (timer: { stepId: string; label: string; durationMs: number }) => {
+const start = (timer: Parameters<typeof cookTimerStore.start>[0]) => {
   allowTimerSound()
   cookTimerStore.start(timer)
 }

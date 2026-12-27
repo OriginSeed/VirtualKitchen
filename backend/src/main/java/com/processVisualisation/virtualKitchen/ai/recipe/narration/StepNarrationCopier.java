@@ -36,7 +36,8 @@ import java.util.concurrent.TimeoutException;
  * ids, so each record is re-keyed through the copy's id maps. The source text hash is kept as is:
  * it fingerprints only the narrated text, which the copied step shares, so the copy reads as READY
  * rather than STALE. The audio is stored again as its own object, because the original's audio is
- * deleted whenever the original step is regenerated or its narration deleted.
+ * deleted whenever the original step is regenerated or its narration deleted. Cook mode's other languages are copied
+ * the same way, each onto its own key.
  * <p>
  * Best effort: a narration that cannot be copied is skipped (that step simply regenerates on
  * demand), and nothing here can fail the recipe copy itself.
@@ -139,7 +140,7 @@ public class StepNarrationCopier {
      */
     public CopyOutcome copyTo(StepNarration source, Long targetRecipeId, Long targetProcessId, String targetStepId,
                               String sourceTextHash, boolean allowSharedUrl) {
-        String key = StepNarrationService.narrationKey(targetRecipeId, targetStepId);
+        String key = StepNarrationService.narrationKey(targetRecipeId, targetStepId, source.getLanguage());
 
         StoredAudio audio;
         if (source.getStoragePath() != null && storage.backendName().equals(source.getStorageBackend())) {
@@ -163,6 +164,7 @@ public class StepNarrationCopier {
         copy.setRecipeId(targetRecipeId);
         copy.setProcessId(targetProcessId);
         copy.setStepId(targetStepId);
+        copy.setLanguage(source.getLanguage());
         copy.setStatus(StepNarrationStatus.READY);
         copy.setSourceTextHash(sourceTextHash);
         copy.setAudioUrl(audio.url());

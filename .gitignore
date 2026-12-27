@@ -8,3 +8,5 @@ TEAM_SETUP_GUIDE.md
 tools/ai-bench/out/
 tools/ai-bench/dist/
 tools/ai-bench/bench.json
+# Voice check output
+tools/cook-voice-check/out/

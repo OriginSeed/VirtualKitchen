@@ -43,6 +43,12 @@ public class NarrationScriptBuilder {
         return new NarrationScript(text, text.isEmpty() ? "" : hash(text));
     }
 
+    /** A text that is spoken as it is: a step's translation. */
+    public NarrationScript ofText(String spoken) {
+        String text = truncate(clean(spoken));
+        return new NarrationScript(text, text.isEmpty() ? "" : hash(text));
+    }
+
     private String compose(RecipeProcessVisualizationInput input) {
         // A step summary is already written to be spoken, continuing from the step before; it is said as it is.
         // Steps without one keep the composed script below, so their text (and their existing audio) is unchanged.

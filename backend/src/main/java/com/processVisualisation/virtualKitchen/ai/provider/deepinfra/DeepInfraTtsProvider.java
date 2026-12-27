@@ -73,7 +73,9 @@ public class DeepInfraTtsProvider implements TtsProvider {
     public GeneratedAudio synthesize(TtsRequest request) {
         DeepInfraProperties.Tts tts = properties.getTts();
         String model = StringUtils.hasText(request.providerModelId()) ? request.providerModelId() : tts.getModel();
-        String voice = StringUtils.hasText(request.voice()) ? request.voice() : tts.getVoice();
+        String languageId = request.options().get(TtsRequest.LANGUAGE_ID);
+        // The configured voice and speaking style belong to the English model; another one doesn't know them.
+        String voice = StringUtils.hasText(request.voice()) || StringUtils.hasText(languageId) ? request.voice() : tts.getVoice();
         String format = responseFormat(request.preferredFormat(), tts.getResponseFormat());
         validate(request.text(), model);
         try {
@@ -81,7 +83,7 @@ public class DeepInfraTtsProvider implements TtsProvider {
                     .uri(tts.getEndpoint())
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(buildRequestPayload(request.text(), model, voice, format))
+                    .body(buildRequestPayload(request.text(), model, voice, format, languageId))
                     .retrieve()
                     .toEntity(byte[].class);
             return parse(response, voice, model);
@@ -102,7 +104,7 @@ public class DeepInfraTtsProvider implements TtsProvider {
         }
     }
 
-    Map<String, Object> buildRequestPayload(String text, String model, String voice, String format) {
+    private Map<String, Object> buildRequestPayload(String text, String model, String voice, String format, String languageId) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", model);
         payload.put("input", text);
@@ -110,6 +112,11 @@ public class DeepInfraTtsProvider implements TtsProvider {
             payload.put("voice", voice);
         }
         payload.put("response_format", format);
+        if (StringUtils.hasText(languageId)) {
+            // Not in DeepInfra's documentation: found by trying (docs/design/COOK_MODE_LANGUAGE_PLAN.md, section 4).
+            payload.put("extra_body", Map.of("language_id", languageId));
+            return payload;
+        }
         String style = properties.getTts().getStylePrompt();
         if (StringUtils.hasText(style)) {
             payload.put("extra_body", Map.of("instructions", style.trim()));

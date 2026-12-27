@@ -14,6 +14,7 @@ Expo). No React, no DOM-only APIs, no Vite: everything here must run in a browse
 | `recipe/model/` | Process-graph rules: readiness, Preparation flows, step annotations and titles, the step list, node types |
 | `recipe/persistence/` | Editing-session snapshot, history, save coordination, recipe file import |
 | `recipe/view/`, `recipe/workflow/`, `recipe/jobs/`, `recipe/walkthrough/` | Servings scaling, storyboard grouping, AI workflow selection/view, job poll timing, cook timers, narration player |
+| `recipe/cooklanguage/` | Cook mode's fixed words in English, Telugu and Hindi, and amounts written in those languages |
 
 ## Platform setup (each app does this once at startup)
 

@@ -21,7 +21,7 @@ export type PreparationStyleSet = {
   styles: readonly PreparationStyleId[]
 }
 
-const PREPARATION_STYLE_CATALOG: readonly PreparationStyleDefinition[] = stepCatalogsData.preparationStyles
+export const PREPARATION_STYLE_CATALOG: readonly PreparationStyleDefinition[] = stepCatalogsData.preparationStyles
 
 const PREPARATION_STYLE_SETS: readonly PreparationStyleSet[] = stepCatalogsData.preparationStyleSets
 

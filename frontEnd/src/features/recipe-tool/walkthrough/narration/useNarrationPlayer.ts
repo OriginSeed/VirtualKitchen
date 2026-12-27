@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { CookTranslationApi } from '../../../../api'
 import { StepNarrationApi } from '../../../../api/narrationApi'
 import { createHtmlNarrationAudio } from './narrationAudio'
 import { NarrationPlayer, PLAYBACK_RATES, type NarrationPlayerState, type NarrationSource, type PlayerStep } from './narrationPlayer'
@@ -64,6 +65,10 @@ const recipeWideList = (recipeId: number, steps: PlayerStep[], silent: ReadonlyS
   }
 }
 
+/** Cook mode's voice in another language than English; it is listed for the whole recipe at once. */
+const translatedList = (recipeId: number, language: string, silent: ReadonlySet<string>) => async () =>
+  [...await CookTranslationApi.voice(recipeId, language), ...[...silent].map(silentNarration)]
+
 export type UseNarrationPlayerOptions = {
   recipeId: number
   /**
@@ -74,6 +79,8 @@ export type UseNarrationPlayerOptions = {
   steps: PlayerStep[]
   /** Steps that are never narrated (recipe-wide mode only), e.g. checks. */
   silentStepIds?: readonly string[]
+  /** The language of the voice, when it isn't English (recipe-wide mode only). */
+  language?: string
   /**
    * Resolves once the editor's pending changes are saved (true) or could not be (false). Narration
    * is generated from the *saved* step text, so nothing is requested from the backend before this
@@ -98,13 +105,13 @@ export type UseNarrationPlayerResult = {
  * and the canvas around it remounts per process, so the ids never change underneath it).
  */
 export function useNarrationPlayer({
-  recipeId, processId, steps, silentStepIds, ready, pictureOf,
+  recipeId, processId, steps, silentStepIds, language, ready, pictureOf,
 }: UseNarrationPlayerOptions): UseNarrationPlayerResult {
   const unavailable = !(recipeId > 0 && (processId == null || processId > 0))
   const [{ player, gate, narrations }] = useState(() => {
     const gate = (ready ?? Promise.resolve(true)).catch(() => false)
     const narrations = createPreparedNarrations()
-    const list = processId == null
+    const list = language ? translatedList(recipeId, language, new Set(silentStepIds)) : processId == null
       ? recipeWideList(recipeId, steps, new Set(silentStepIds))
       : () => StepNarrationApi.list(recipeId, processId)
     const source: NarrationSource | null = unavailable ? null : {

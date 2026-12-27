@@ -27,7 +27,7 @@ public class StepNarration {
     @Id
     private String id;
 
-    /** {@code recipeId::stepId} — one narration per step; the unique index is also the insert race guard. */
+    /** {@code recipeId::stepId}, and {@code ::<language>} for another one than English — one narration per step and language; the unique index is also the insert race guard. */
     @Indexed(unique = true)
     private String narrationKey;
 
@@ -39,6 +39,9 @@ public class StepNarration {
     private Long processId;
 
     private String stepId;
+
+    /** Null for English, else Cook mode's language ("te", "hi"). */
+    private String language;
 
     private StepNarrationStatus status;
 

@@ -154,6 +154,10 @@ export const API = {
     revertFix: (recipeId: number, fixId: string) => `/api/v1/recipes/${recipeId}/storyboard/fixes/${fixId}/revert`,
   },
 
+  // Cook mode's texts in Telugu or Hindi, stored beside the recipe.
+  cookTranslation: (recipeId: number, language: string) => `/api/v1/recipes/${recipeId}/cook-translations/${language}`,
+  cookTranslationVoice: (recipeId: number, language: string) => `/api/v1/recipes/${recipeId}/cook-translations/${language}/voice`,
+
   // Spoken step narration for the slideshow — generated lazily, cached server-side by step text.
   stepNarration: {
     list: (recipeId: number, processId: number) =>

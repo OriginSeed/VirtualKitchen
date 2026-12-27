@@ -107,7 +107,7 @@ export default function RecipeToolNavbar({
   view, onRecipeChange, onAskAi, assistantOpen, making, onOpenMakingCard, writing,
 }: RecipeToolNavbarProps) {
   const readiness = useRecipeReadiness()
-  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings })
+  const cookMode = useCookMode(recipe.id, { name: recipe.name, isPublic: recipe.visibility === 'PUBLIC', servings: recipe.nutrition?.servings }, addToMyRecipes)
   const clip = useRecipeClip(recipe.id, recipe.name)
   const isPublic = recipe.visibility === 'PUBLIC'
   const session = useRecipeSession()

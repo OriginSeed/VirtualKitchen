@@ -13,6 +13,7 @@ import com.processVisualisation.virtualKitchen.ai.platform.logging.OperationLog;
 import com.processVisualisation.virtualKitchen.ai.platform.queue.AiRequestOutcome;
 import com.processVisualisation.virtualKitchen.ai.platform.queue.AiRequestQueueService;
 import com.processVisualisation.virtualKitchen.ai.platform.registry.AiCapability;
+import com.processVisualisation.virtualKitchen.ai.platform.registry.ModelDefinition;
 import com.processVisualisation.virtualKitchen.ai.provider.tts.GeneratedAudio;
 import com.processVisualisation.virtualKitchen.ai.provider.tts.TtsRequest;
 import com.processVisualisation.virtualKitchen.ai.recipe.RecipeProcessAiException;
@@ -108,7 +109,7 @@ public class StepNarrationService {
     }
 
     /** A claimed step waiting to be generated; submitted together so they share one batch charge. */
-    private record PendingGeneration(String key, String token, NarrationScript script, boolean force) {
+    record PendingGeneration(String key, String token, NarrationScript script, boolean force) {
     }
 
     /** The batch open on this thread, if any (see {@link #openBatch}). */
@@ -341,22 +342,31 @@ public class StepNarrationService {
              com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleScope.Scope ignoredBundle =
                      com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleScope.open(
                              AiCapability.TEXT_TO_SPEECH, bundleId)) {
-            for (PendingGeneration generation : pending) {
-                narrationTaskPool.submit(new NamedTask<>("narration:" + generation.key(), () -> {
-                    boolean charged = false;
-                    try {
-                        charged = generate(userId, generation.key(), generation.token(), generation.script(),
-                                generation.force());
-                    } finally {
-                        if (bundleId != null) {
-                            creditBundles.record(bundleId, charged);
-                        }
+            submit(userId, pending, bundleId, null);
+        }
+    }
+
+    /**
+     * Hands claimed steps to the narration pool; each reports back to the bundle that pays for them, if there is one.
+     *
+     * @param voiceModelKey the only model that may speak them (another language than English), or null for the user's
+     */
+    void submit(Long userId, List<PendingGeneration> pending, String bundleId, String voiceModelKey) {
+        for (PendingGeneration generation : pending) {
+            narrationTaskPool.submit(new NamedTask<>("narration:" + generation.key(), () -> {
+                boolean charged = false;
+                try {
+                    charged = generate(userId, generation.key(), generation.token(), generation.script(),
+                            generation.force(), voiceModelKey);
+                } finally {
+                    if (bundleId != null) {
+                        creditBundles.record(bundleId, charged);
                     }
-                    return null;
-                }));
-                log.debug("event=narration_generation_requested narrationKey={} chars={} force={} bundleId={}",
-                        generation.key(), generation.script().text().length(), generation.force(), bundleId);
-            }
+                }
+                return null;
+            }));
+            log.debug("event=narration_generation_requested narrationKey={} chars={} force={} bundleId={}",
+                    generation.key(), generation.script().text().length(), generation.force(), bundleId);
         }
     }
 
@@ -429,7 +439,7 @@ public class StepNarrationService {
      *
      * @return whether a provider produced new audio (what a batch charge counts; reuse and failures are free)
      */
-    boolean generate(Long userId, String key, String token, NarrationScript script, boolean force) {
+    boolean generate(Long userId, String key, String token, NarrationScript script, boolean force, String voiceModelKey) {
         // The task may have waited in the pool queue past the claim's lease, and another request may have re-claimed
         // the step meanwhile: generate (and pay) only while this claim is still ours, with a fresh lease from now.
         try {
@@ -455,7 +465,7 @@ public class StepNarrationService {
             AiRequestOutcome<GeneratedAudio> outcome = queueService.executeInline(
                     userId,
                     AiCapability.TEXT_TO_SPEECH,
-                    null,
+                    voiceModelKey,
                     null,
                     CORRELATION_TYPE,
                     NarrationAudioArtifactConsumer.correlationId(key, token),
@@ -463,12 +473,8 @@ public class StepNarrationService {
                     selection -> {
                         log.debug("event=narration_provider_selected narrationKey={} modelKey={} providerBean={} usedFallback={}",
                                 key, selection.model().getKey(), selection.model().getProviderBean(), selection.usedFallback());
-                        return clientResolver.resolveTtsProvider(selection.model()).synthesize(new TtsRequest(
-                                script.text(),
-                                selection.model().getProviderModelId(),
-                                StringUtils.hasText(properties.getVoice()) ? properties.getVoice() : null,
-                                properties.getLanguageCode(),
-                                null));
+                        return clientResolver.resolveTtsProvider(selection.model())
+                                .synthesize(requestFor(script.text(), selection.model(), voiceModelKey));
                     });
 
             GeneratedAudio audio = outcome.value();
@@ -501,6 +507,20 @@ public class StepNarrationService {
         }
     }
 
+    private TtsRequest requestFor(String text, ModelDefinition model, String voiceModelKey) {
+        if (voiceModelKey == null) {
+            return new TtsRequest(text, model.getProviderModelId(),
+                    StringUtils.hasText(properties.getVoice()) ? properties.getVoice() : null,
+                    properties.getLanguageCode(), null, model.getOptions());
+        }
+        if (!voiceModelKey.equals(model.getKey())) {
+            // Switched off meanwhile: the model chosen instead speaks English.
+            throw new IllegalStateException("Voice model " + voiceModelKey + " is not available");
+        }
+        return new TtsRequest(text, model.getProviderModelId(), model.option("voice"), model.option("language-code"), null,
+                model.getOptions());
+    }
+
     private boolean renewLease(String key, String token) {
         Instant now = now();
         return store.renewLease(key, token, now.plusMillis(properties.getLeaseMs()), now);
@@ -515,7 +535,7 @@ public class StepNarrationService {
         }
     }
 
-    private StepNarrationResponseDTO toDto(String stepId, StepNarration record, NarrationScript script, Instant now) {
+    StepNarrationResponseDTO toDto(String stepId, StepNarration record, NarrationScript script, Instant now) {
         StepNarrationResponseDTO.StepNarrationResponseDTOBuilder dto = StepNarrationResponseDTO.builder()
                 .stepId(stepId)
                 .narratable(script.narratable())
@@ -619,11 +639,17 @@ public class StepNarrationService {
         return VisualizationKeyBuilder.build(String.valueOf(recipeId), stepId);
     }
 
-    private Instant now() {
+    /** The key of a step's narration in {@code language}; null for English. */
+    static String narrationKey(Long recipeId, String stepId, String language) {
+        String key = narrationKey(recipeId, stepId);
+        return language == null ? key : key + "::" + language;
+    }
+
+    Instant now() {
         return Instant.now(clock);
     }
 
-    private static String describeFailure(Exception e) {
+    static String describeFailure(Exception e) {
         String message = e.getMessage();
         return StringUtils.hasText(message) ? e.getClass().getSimpleName() + ": " + message : e.getClass().getSimpleName();
     }

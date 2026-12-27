@@ -101,3 +101,42 @@
   min-height: 48px;
   justify-content: center;
 }
+
+.cook-language {
+  margin-bottom: 10px;
+}
+
+.cook-language-options {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.cook-language-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--flow-border);
+  border-radius: 12px;
+}
+
+.cook-language-notice p {
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--flow-text);
+  font-size: 14px;
+}
+
+/* Telugu and Hindi words are longer, and their vowel signs hang above and below the letters. */
+.cook-prep-start:is(:lang(te), :lang(hi)),
+:is([lang='te'], [lang='hi']) .cook-prep-scale-btn {
+  line-height: 1.4;
+  white-space: normal;
+}
+
+:is([lang='te'], [lang='hi']) .cook-prep-amount {
+  max-width: 45%;
+  text-align: right;
+  white-space: normal;
+}

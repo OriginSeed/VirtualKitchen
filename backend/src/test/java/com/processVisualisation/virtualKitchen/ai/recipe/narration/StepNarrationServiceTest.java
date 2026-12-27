@@ -98,6 +98,9 @@ class StepNarrationServiceTest {
     private MutableClock clock;
     private AiModelProperties modelProperties;
     private StepNarrationService service;
+    private AiModelRegistry registry;
+    private final NarrationProperties properties = new NarrationProperties();
+    private final List<TtsRequest> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -564,10 +567,155 @@ class StepNarrationServiceTest {
         }
     }
 
+    // --- Cook mode's other languages ----------------------------------------------------------
+
+    private static final String TELUGU_1 = "పాన్‌లో రెండు టేబుల్ స్పూన్ల నూనె వేయండి.";
+    private static final String TELUGU_2 = "ఉల్లిపాయలను బంగారు రంగు వచ్చే వరకు వేయించండి.";
+    private static final List<TranslatedNarrationService.TranslatedStep> TELUGU_STEPS = List.of(
+            new TranslatedNarrationService.TranslatedStep(PROCESS_ID, STEP_1, TELUGU_1),
+            new TranslatedNarrationService.TranslatedStep(PROCESS_ID, STEP_2, TELUGU_2));
+
+    private final com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService bundles =
+            mock(com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundleService.class);
+
+    /** Telugu speaks through the "local" provider here, English through "gemini". */
+    private TranslatedNarrationService telugu() {
+        ModelDefinition model = model("telugu-tts", "localTtsProvider");
+        model.setOptions(Map.of("voice", "Kore", "language-code", "te-IN"));
+        modelProperties.setModels(List.of(model("gemini-tts", "geminiTtsProvider"), model));
+        NarrationProperties.Language language = new NarrationProperties.Language();
+        language.setModel("telugu-tts");
+        language.setStepsPerCredit(3);
+        language.setMaxCredits(3);
+        properties.setLanguages(Map.of("te", language));
+        service = buildService();
+        service.setCreditBundles(bundles);
+        com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle bundle =
+                new com.processVisualisation.virtualKitchen.ai.platform.credit.CreditBundle();
+        bundle.setId("bundle-te");
+        when(bundles.openFixed(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.of(bundle));
+        return new TranslatedNarrationService(service, new NarrationScriptBuilder(properties), store, storage, registry, bundles,
+                properties, pool);
+    }
+
+    private static List<String> statuses(List<StepNarrationResponseDTO> narrations) {
+        return narrations.stream().map(StepNarrationResponseDTO::getStatus).toList();
+    }
+
+    @Test
+    void anotherLanguageIsSpokenByItsOwnModel_besideTheEnglishVoice() throws Exception {
+        TranslatedNarrationService translated = telugu();
+        when(bundles.open(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.empty());
+        service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, null);
+        pool.runAll();
+        List<StepNarrationResponseDTO> english = service.list(OWNER, RECIPE_ID, PROCESS_ID);
+        asked.clear();
+
+        assertEquals(List.of("NOT_GENERATED", "NOT_GENERATED"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+        assertTrue(asked.isEmpty(), "reading must never generate");
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        assertEquals(List.of("GENERATING", "GENERATING"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+        pool.runAll();
+
+        List<StepNarrationResponseDTO> ready = translated.list(RECIPE_ID, "te", TELUGU_STEPS);
+        assertEquals(List.of("READY", "READY"), statuses(ready));
+        assertEquals(List.of("20:step-1", "20:step-2"), ready.stream().map(StepNarrationResponseDTO::getStepId).toList());
+        assertEquals(TELUGU_1, ready.get(0).getText());
+        assertEquals("te", ready.get(0).getLanguageCode());
+        assertEquals("telugu-tts", ready.get(0).getModelKey());
+        assertEquals(List.of(TELUGU_1, TELUGU_2), asked.stream().map(TtsRequest::text).toList());
+        assertEquals("te-IN", asked.get(0).languageCode());
+        assertEquals("Kore", asked.get(0).voice());
+        assertEquals(english, service.list(OWNER, RECIPE_ID, PROCESS_ID), "the English voice is untouched");
+
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        assertEquals(0, pool.queuedCount(), "what is there is never made again");
+        org.mockito.Mockito.verify(bundles, org.mockito.Mockito.times(1)).openFixed(any(), any(), org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(3));
+        org.mockito.Mockito.verify(bundles, org.mockito.Mockito.times(2)).record("bundle-te", true);
+    }
+
+    @Test
+    void aFailingVoiceIsNeverReplacedByTheEnglishOne_andCostsNothing() throws Exception {
+        TranslatedNarrationService translated = telugu();
+        behaviour.put("localTtsProvider", request -> {
+            throw new com.processVisualisation.virtualKitchen.ai.provider.exception.AiCommunicationException("away");
+        });
+
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        pool.runAll();
+
+        assertEquals(List.of("FAILED", "FAILED"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+        assertTrue(spoken("geminiTtsProvider").isEmpty(), "the English voice can't read Telugu");
+        org.mockito.Mockito.verify(bundles, org.mockito.Mockito.times(2)).record("bundle-te", false);
+
+        behaviour.clear();
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        pool.runAll();
+        assertEquals(List.of("READY", "READY"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)), "trying again works at once");
+    }
+
+    @Test
+    void aVoiceSwitchedOffWhileStepsWaitFailsThem_insteadOfUsingAnotherModel() throws Exception {
+        TranslatedNarrationService translated = telugu();
+        assertTrue(translated.speaks("te"));
+        assertFalse(translated.speaks("hi"));
+
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        registry.apply(Map.of("telugu-tts", model -> model.setEnabled(false)), Map.of());
+        pool.runAll();
+
+        assertFalse(translated.speaks("te"));
+        assertEquals(List.of("FAILED", "FAILED"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+        assertTrue(asked.isEmpty());
+    }
+
+    @Test
+    void aVoiceThatCannotBePaidIsNotStarted() {
+        TranslatedNarrationService translated = telugu();
+        when(bundles.openFixed(any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.empty());
+
+        assertThrows(com.processVisualisation.virtualKitchen.ai.platform.routing.NoAvailableModelException.class,
+                () -> translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS));
+
+        assertEquals(0, pool.queuedCount());
+        assertEquals(List.of("FAILED", "FAILED"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+    }
+
+    @Test
+    void changedWordsNeedANewVoice_andStepsWithoutWordsHaveNone() throws Exception {
+        TranslatedNarrationService translated = telugu();
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        pool.runAll();
+
+        assertEquals(List.of("STALE", "NOT_GENERATED"), statuses(translated.list(RECIPE_ID, "te", List.of(
+                new TranslatedNarrationService.TranslatedStep(PROCESS_ID, STEP_1, TELUGU_2),
+                new TranslatedNarrationService.TranslatedStep(PROCESS_ID, STEP_2, null)))));
+    }
+
+    @Test
+    void deletingARecipeRemovesItsTeluguRecordingsAndFiles_only() throws Exception {
+        TranslatedNarrationService translated = telugu();
+        when(bundles.open(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(Optional.empty());
+        service.ensureAll(OWNER, RECIPE_ID, PROCESS_ID, null);
+        translated.make(OWNER, RECIPE_ID, "te", TELUGU_STEPS);
+        pool.runAll();
+        assertEquals(4, storage.files.size());
+
+        translated.deleteByRecipeIds(List.of(RECIPE_ID));
+        pool.runAll();
+
+        assertEquals(2, storage.files.size());
+        assertEquals(List.of("NOT_GENERATED", "NOT_GENERATED"), statuses(translated.list(RECIPE_ID, "te", TELUGU_STEPS)));
+        assertEquals(List.of("READY", "READY"), statuses(service.list(OWNER, RECIPE_ID, PROCESS_ID)));
+    }
+
     // --- wiring -------------------------------------------------------------------------------
 
     private StepNarrationService buildService() {
-        AiModelRegistry registry = new AiModelRegistry(modelProperties);
+        registry = new AiModelRegistry(modelProperties);
         CreditService creditService = new CreditService(
                 mock(MongoTemplate.class), new AiCreditProperties(), mock(AiCreditTransactionRepository.class));
         AiRequestJobRepository jobRepository = mock(AiRequestJobRepository.class);
@@ -604,7 +752,6 @@ class StepNarrationServiceTest {
             return preparation();
         });
 
-        NarrationProperties properties = new NarrationProperties();
         NarrationAudioArtifactConsumer consumer = new NarrationAudioArtifactConsumer(
                 storage, store, registry, resolver, properties, clock);
 
@@ -636,6 +783,7 @@ class StepNarrationServiceTest {
             @Override
             public GeneratedAudio synthesize(TtsRequest request) {
                 spokenBy.computeIfAbsent(beanName, k -> new ArrayList<>()).add(request.text());
+                asked.add(request);
                 return behaviour.getOrDefault(beanName, StepNarrationServiceTest::wav).apply(request);
             }
         });

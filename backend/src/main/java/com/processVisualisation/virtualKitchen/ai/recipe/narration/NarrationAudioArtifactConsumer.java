@@ -125,7 +125,7 @@ public class NarrationAudioArtifactConsumer implements AiArtifactConsumer {
                 modelKey,
                 audio.providerModelId(),
                 audio.voice(),
-                properties.getLanguageCode(),
+                current.get().getLanguage() == null ? properties.getLanguageCode() : current.get().getLanguage(),
                 Instant.now(clock)));
 
         if (previous.isEmpty()) {

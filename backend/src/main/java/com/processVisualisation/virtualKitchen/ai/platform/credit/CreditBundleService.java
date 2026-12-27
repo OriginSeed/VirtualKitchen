@@ -71,35 +71,59 @@ public class CreditBundleService {
             if (reservation.isEmpty()) {
                 continue;
             }
-            CreditBundle bundle = new CreditBundle();
-            bundle.setId(UUID.randomUUID().toString());
-            bundle.setUserId(userId);
-            bundle.setCapability(capability);
-            bundle.setQualityLevel(level);
-            bundle.setModelKey(model.getKey());
-            bundle.setModelTier(model.getTier());
-            bundle.setUnitCost(unitCost);
-            bundle.setStepsPerCharge(stepsPerCharge);
-            bundle.setExpected(requests);
-            bundle.setReservationTransactionId(reservation.get().transactionId());
-            bundle.setReservedCredits(reservation.get().cost());
-            bundle.setStatus(CreditBundle.Status.OPEN);
-            bundle.setCreatedAt(Instant.now());
-            try {
-                mongoTemplate.save(bundle);
-            } catch (RuntimeException e) {
-                // Nothing would ever settle a hold without its bundle: hand the credits back now.
-                creditService.release(userId, reservation.get(), "bundle:" + bundle.getId(), null);
-                throw e;
-            }
-            log.info("event=ai_credit_bundle_opened bundleId={} userId={} capability={} level={} requestedLevel={} "
-                            + "requests={} stepsPerCharge={} unitCost={} reserved={}",
-                    bundle.getId(), userId, capability, level, choice.level(), requests, stepsPerCharge, unitCost, total);
-            return Optional.of(bundle);
+            return Optional.of(opened(userId, model, level, requests, stepsPerCharge, unitCost, reservation.get()));
         }
         log.info("event=ai_credit_bundle_not_opened userId={} capability={} requests={} reason=insufficient_credits",
                 userId, capability, requests);
         return Optional.empty();
+    }
+
+    /**
+     * {@link #open} at a price the caller names, for {@code requests} requests that only {@code model} may serve.
+     *
+     * @param credits what all of them cost together; 0 opens a bundle that charges nothing
+     * @param stepsPerCharge requests one credit pays for, when only some of them succeed (0 = one credit for any)
+     * @return empty when the user can't pay
+     */
+    public Optional<CreditBundle> openFixed(Long userId, ModelDefinition model, int requests, int credits, int stepsPerCharge) {
+        Optional<CreditReservation> reservation =
+                creditService.reserve(userId, credits, model.getCapability(), model.getKey(), model.getTier(), null);
+        if (reservation.isEmpty()) {
+            log.info("event=ai_credit_bundle_not_opened userId={} capability={} requests={} reason=insufficient_credits",
+                    userId, model.getCapability(), requests);
+            return Optional.empty();
+        }
+        return Optional.of(opened(userId, model, null, requests, stepsPerCharge, credits == 0 ? 0 : 1, reservation.get()));
+    }
+
+    /** Stores the bundle that settles {@code reservation}. */
+    private CreditBundle opened(Long userId, ModelDefinition model, QualityLevel level, int requests, int stepsPerCharge,
+                                int unitCost, CreditReservation reservation) {
+        CreditBundle bundle = new CreditBundle();
+        bundle.setId(UUID.randomUUID().toString());
+        bundle.setUserId(userId);
+        bundle.setCapability(reservation.capability());
+        bundle.setQualityLevel(level);
+        bundle.setModelKey(model.getKey());
+        bundle.setModelTier(model.getTier());
+        bundle.setUnitCost(unitCost);
+        bundle.setStepsPerCharge(stepsPerCharge);
+        bundle.setExpected(requests);
+        bundle.setReservationTransactionId(reservation.transactionId());
+        bundle.setReservedCredits(reservation.cost());
+        bundle.setStatus(CreditBundle.Status.OPEN);
+        bundle.setCreatedAt(Instant.now());
+        try {
+            mongoTemplate.save(bundle);
+        } catch (RuntimeException e) {
+            // Nothing would ever settle a hold without its bundle: hand the credits back now.
+            creditService.release(userId, reservation, "bundle:" + bundle.getId(), null);
+            throw e;
+        }
+        log.info("event=ai_credit_bundle_opened bundleId={} userId={} capability={} level={} requests={} stepsPerCharge={} "
+                        + "unitCost={} reserved={}",
+                bundle.getId(), userId, bundle.getCapability(), level, requests, stepsPerCharge, unitCost, reservation.cost());
+        return bundle;
     }
 
     /**

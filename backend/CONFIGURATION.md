@@ -154,7 +154,7 @@ Token buckets per client, in memory (`app.ratelimit.*` in `application.propertie
 | Tier | Default | Applies to |
 |---|---|---|
 | Auth | 20/min per address (`RATE_LIMIT_AUTH_PER_MINUTE`) | `POST /api/v1/auth/**` (sign-in, sign-up, OTP, password reset). Users behind one office network or proxy share an address; behind a reverse proxy set `RATE_LIMIT_TRUST_FORWARDED=true`. |
-| AI start | 10/min per user | POSTs that start paid AI work (generation, visualization, storyboard, step fix, narration batch, AI workflows, chat) |
+| AI start | 10/min per user | POSTs that start paid AI work (generation, visualization, storyboard, step fix, narration batch, Cook mode translation, AI workflows, chat) |
 | Billing | 10/min per user (`app.ratelimit.billing-per-minute`) | `POST /api/v1/billing/orders` and `.../verify` (opening and verifying credit purchases) |
 | Public | 60/min per address | Signed-out shared-recipe reads: `GET /api/v1/public/**` and the link-preview pages `GET /s/**` |
 | General | 300/min per user | Everything else, including job polling |
@@ -181,6 +181,16 @@ your AI providers' rate limits: more threads means more simultaneous provider ca
 These live in `config/jobs.properties`. A job still queued after `app.jobs.queued-stale-after-ms` (3 hours), or a running job not updated for
 `app.jobs.stale-after-ms` (15 min), is marked failed. A failed job never starts or writes again, so no AI work is
 paid for twice.
+
+## Cook mode in Telugu and Hindi
+
+Each language has one voice model of its own and never uses another one. Telugu needs `GEMINI_API_KEY`, Hindi `DEEPINFRA_API_KEY`.
+The prices are the `ai.narration.languages.*` lines in `config/ai-providers.properties`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COOK_TELUGU_VOICE_MODEL` | `gemini-flash-lite-tts-telugu` | Telugu's voice, a key of `config/ai-models.yml`. Without a model, or with a switched-off one, only the words are offered |
+| `COOK_HINDI_VOICE_MODEL` | `deepinfra-chatterbox-hindi` | The same for Hindi |
 
 ## Starter recipes
 

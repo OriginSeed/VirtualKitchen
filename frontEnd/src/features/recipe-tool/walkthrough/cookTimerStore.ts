@@ -58,7 +58,7 @@ export class CookTimerStore {
     return () => { this.finishListeners.delete(listener) }
   }
 
-  start = (timer: { stepId: string; label: string; durationMs: number }) =>
+  start = (timer: Pick<CookTimer, 'stepId' | 'label' | 'doneText' | 'durationMs'>) =>
     this.change((timers, now) => startTimer(this.recent(timers), timer, now))
   pause = (stepId: string) => this.change((timers, now) => pauseTimer(timers, stepId, now))
   resume = (stepId: string) => this.change((timers, now) => resumeTimer(timers, stepId, now))
