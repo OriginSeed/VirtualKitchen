@@ -4,6 +4,7 @@ import CreditsSection from '../credits/CreditsSection'
 import { PageHeader } from '../../shared/components/page'
 import { useScrollToSection } from '../../shared/hooks/useScrollToSection'
 import { accountPath, type AccountSectionId } from '../../shared/navigation/accountPaths'
+import { ANALYTICS_ENABLED } from '../../shared/privacy/privacyConfig'
 import AiQualitySection from './AiQualitySection'
 import HealthProfileSection from './HealthProfileSection'
 import HelpFeedbackSection from './HelpFeedbackSection'
@@ -14,7 +15,7 @@ const SECTIONS: { id: AccountSectionId; label: string }[] = [
   { id: 'credits', label: '⚡ Credits' },
   { id: 'diet-health', label: '🥗 Diet & allergies' },
   { id: 'ai-quality', label: '✨ AI quality' },
-  { id: 'privacy', label: '🔒 Privacy' },
+  ...(ANALYTICS_ENABLED ? [{ id: 'privacy' as const, label: '🔒 Privacy' }] : []),
   { id: 'help', label: '💬 Help' },
 ]
 
@@ -46,7 +47,7 @@ export default function AccountPage({ account }: { account: { name: string; emai
         </div>
         <div className="account-settings-column">
           <AiQualitySection />
-          <PrivacySection />
+          {ANALYTICS_ENABLED && <PrivacySection />}
           <HelpFeedbackSection />
         </div>
       </div>

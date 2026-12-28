@@ -9,6 +9,7 @@ import { clearAllDrafts } from '../../shared/drafts/draftStore'
 import { stopRecoveries } from '../../features/recipe-tool/session/persistence/recoveryStore'
 import { errorMessage } from '../../shared/errors'
 import { forgetConsentAccount, syncConsentOnSignIn } from '../../shared/privacy/consentSync'
+import { ANALYTICS_ENABLED } from '../../shared/privacy/privacyConfig'
 import type { Kitchen } from '../../types/kitchen'
 import type { User } from '../../types/User'
 import { claimLocalWork, clearLocalWork } from './localWork'
@@ -89,7 +90,7 @@ export function useAppSession() {
     markLoggedOut(false)
     setSession(next)
     setReplayUser(next.user.id)
-    void syncConsentOnSignIn(next.user.id)
+    if (ANALYTICS_ENABLED) void syncConsentOnSignIn(next.user.id)
   }, [])
 
   useEffect(() => {
