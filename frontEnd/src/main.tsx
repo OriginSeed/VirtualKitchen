@@ -11,6 +11,7 @@ import { CookTimerAlerts, JobTrackerProvider } from './features/recipe-tool'
 import { ThemeProvider } from './shared/theme/ThemeProvider'
 import ErrorBoundary from './shared/components/ErrorBoundary'
 import ConsentBanner from './shared/privacy/ConsentBanner'
+import { ANALYTICS_ENABLED } from './shared/privacy/privacyConfig'
 
 import './styles/global.css'
 
@@ -24,7 +25,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <FeedbackProvider>
                 <JobTrackerProvider>
                   <App />
-                  <ConsentBanner />
+                  {ANALYTICS_ENABLED && <ConsentBanner />}
                   <CookTimerAlerts />
                 </JobTrackerProvider>
               </FeedbackProvider>

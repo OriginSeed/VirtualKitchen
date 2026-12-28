@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import type { User } from '../../../types/User'
 import { useFeedback } from '../../../shared/feedback/feedbackContext'
 import { ACCOUNT_PATH, accountPath } from '../../../shared/navigation/accountPaths'
+import { ANALYTICS_ENABLED } from '../../../shared/privacy/privacyConfig'
 import { useTheme } from '../../../shared/theme/themeContext'
 
 export type AccountItem = {
@@ -32,7 +33,7 @@ export function useAccountItems({ user, feedbackSource, onClose, onLogout }: {
 
   return [
     { key: 'credits', icon: '⚡', label: 'AI credits', hint: 'See your balance and top up', highlight: true, onSelect: go(accountPath('credits')) },
-    { key: 'account', icon: '👤', label: 'Account', hint: 'Diet and allergies, AI quality, privacy', onSelect: go(ACCOUNT_PATH) },
+    { key: 'account', icon: '👤', label: 'Account', hint: ANALYTICS_ENABLED ? 'Diet and allergies, AI quality, privacy' : 'Diet and allergies, AI quality', onSelect: go(ACCOUNT_PATH) },
     {
       key: 'theme',
       icon: theme === 'dark' ? '☀️' : '🌙',

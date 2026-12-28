@@ -1,6 +1,7 @@
 import { PrivacyApi } from '../../api/privacyApi'
 import { isAuthenticated } from '../../api/authToken'
 import { analyticsAllowed, subscribeConsent } from '../privacy/consent'
+import { ANALYTICS_ENABLED } from '../privacy/privacyConfig'
 import { attributionFrom, EventQueue, type QueuedEvent } from './eventQueue'
 import { replaySessionId } from './posthog'
 
@@ -47,7 +48,7 @@ function scheduleFlush(): void {
 }
 
 export function track(name: string, props?: QueuedEvent['props']): void {
-  if (!analyticsAllowed() || !isAuthenticated()) return
+  if (!ANALYTICS_ENABLED || !analyticsAllowed() || !isAuthenticated()) return
   if (pendingAttribution) {
     const attribution = pendingAttribution
     pendingAttribution = null
