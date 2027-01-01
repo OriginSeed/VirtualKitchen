@@ -10,10 +10,18 @@ import com.processVisualisation.virtualKitchen.ai.recipe.generation.dto.RecipePr
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationJob;
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationJobStatus;
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationStage;
+import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.RecipeStoryboardJobService;
+import com.processVisualisation.virtualKitchen.ai.recipe.storyboard.StoryboardSource;
 import com.processVisualisation.virtualKitchen.common.concurrent.ThreadPoolTaskPool;
+import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
+import com.processVisualisation.virtualKitchen.recipe.model.Visibility;
+import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -23,6 +31,7 @@ import org.springframework.data.mongodb.core.query.UpdateDefinition;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -43,6 +52,7 @@ import static org.mockito.Mockito.when;
 class RecipeProcessGenerationJobServiceTest {
 
     private static final Long USER = 7L;
+    private static final Long OTHER_USER = 8L;
     private static final Long RECIPE = 100L;
     private static final String ACTIVE_KEY = "gen:7:100";
 
@@ -50,6 +60,8 @@ class RecipeProcessGenerationJobServiceTest {
     private RecipeProcessEditService editService;
     private RecipeProcessGenerationJobRepository jobRepository;
     private MongoTemplate mongoTemplate;
+    private RecipeTemplateRepository recipeTemplateRepository;
+    private RecipeStoryboardJobService recipeSource;
     private RecipeProcessGenerationJobService service;
 
     @BeforeEach
@@ -63,8 +75,64 @@ class RecipeProcessGenerationJobServiceTest {
                 org.mockito.ArgumentMatchers.any(org.springframework.data.mongodb.core.query.UpdateDefinition.class),
                 org.mockito.ArgumentMatchers.<Class<?>>any()))
                 .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 1L, null));
+        recipeTemplateRepository = mock(RecipeTemplateRepository.class);
+        when(recipeTemplateRepository.findById(RECIPE)).thenReturn(Optional.of(recipeOf(USER)));
+        recipeSource = mock(RecipeStoryboardJobService.class);
         service = new RecipeProcessGenerationJobService(
-                generationService, editService, jobRepository, mongoTemplate, new ThreadPoolTaskPool(1, "test-generation-orchestrator"));
+                generationService, editService, jobRepository, mongoTemplate,
+                new ThreadPoolTaskPool(1, "test-generation-orchestrator"), recipeTemplateRepository);
+        service.setRecipeSource(recipeSource);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProcessGenerationMode.class)
+    void startJob_recipeOfAnotherUser_isRefusedBeforeAnythingIsReadOrPaidFor(ProcessGenerationMode mode) {
+        when(recipeTemplateRepository.findById(RECIPE)).thenReturn(Optional.of(recipeOf(OTHER_USER)));
+
+        assertThrows(RecipeAccessDeniedException.class, () -> service.startJob(USER, RECIPE, requestIn(mode)));
+
+        verifyNoInteractions(jobRepository, mongoTemplate, recipeSource, generationService, editService);
+    }
+
+    @Test
+    void startJob_publicRecipeOfAnotherUser_isRefusedToo() {
+        RecipeTemplate shared = recipeOf(OTHER_USER);
+        shared.setVisibility(Visibility.PUBLIC);
+        when(recipeTemplateRepository.findById(RECIPE)).thenReturn(Optional.of(shared));
+
+        assertThrows(RecipeAccessDeniedException.class,
+                () -> service.startJob(USER, RECIPE, requestIn(ProcessGenerationMode.REFINE)));
+
+        verifyNoInteractions(jobRepository, recipeSource, generationService);
+    }
+
+    @Test
+    void startJob_unknownRecipe_isNotFound() {
+        when(recipeTemplateRepository.findById(RECIPE)).thenReturn(Optional.empty());
+
+        assertThrows(NoSuchElementException.class, () -> service.startJob(USER, RECIPE, "text", "req-1"));
+
+        verifyNoInteractions(jobRepository, generationService);
+    }
+
+    @Test
+    void startJob_refineMode_rewritesTheOwnersSavedRecipe() {
+        StoryboardSource.Node step = mock(StoryboardSource.Node.class);
+        when(step.nodeId()).thenReturn("node-1");
+        StoryboardSource source = mock(StoryboardSource.class);
+        when(source.stepAliases()).thenReturn(List.of("S1"));
+        when(source.nodes()).thenReturn(Map.of("S1", step));
+        when(source.json()).thenReturn("{\"dish\":\"Dal\"}");
+        when(recipeSource.loadSource(RECIPE)).thenReturn(source);
+        when(generationService.refine(any(), any(), any(), any(), any(), any()))
+                .thenReturn(RecipeProcessGenerationResultDTO.builder().mode(ProcessGenerationMode.REFINE).build());
+
+        RecipeProcessGenerationJobResponseDTO started =
+                service.startJob(USER, RECIPE, requestIn(ProcessGenerationMode.REFINE));
+
+        assertEquals("REFINE", started.getMode());
+        verify(generationService, timeout(5000)).refine(eq(USER), eq("{\"dish\":\"Dal\"}"), eq("text"),
+                eq(Map.of("S1", "node-1")), eq("req-1"), any());
     }
 
     @Test
@@ -195,6 +263,20 @@ class RecipeProcessGenerationJobServiceTest {
         when(jobRepository.findById("j1")).thenReturn(Optional.of(applied));
 
         assertEquals(new RecipeProcessGenerationJobService.ResultClaim(false, true), service.claimResult(USER, RECIPE, "j1", "laptop"));
+    }
+
+    private static RecipeTemplate recipeOf(Long owner) {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(RECIPE);
+        recipe.setCreatedBy(owner);
+        recipe.setVisibility(Visibility.PRIVATE);
+        return recipe;
+    }
+
+    private static RecipeProcessGenerationRequestDTO requestIn(ProcessGenerationMode mode) {
+        RecipeProcessGenerationRequestDTO request = new RecipeProcessGenerationRequestDTO("text", "req-1");
+        request.setMode(mode);
+        return request;
     }
 
     private RecipeProcessGenerationJob job(String id, RecipeProcessGenerationJobStatus status) {

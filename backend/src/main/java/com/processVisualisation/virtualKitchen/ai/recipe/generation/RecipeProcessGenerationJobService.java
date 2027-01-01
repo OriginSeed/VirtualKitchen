@@ -15,6 +15,9 @@ import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.Recipe
 import com.processVisualisation.virtualKitchen.ai.recipe.generation.model.RecipeProcessGenerationStage;
 import com.processVisualisation.virtualKitchen.common.concurrent.NamedTask;
 import com.processVisualisation.virtualKitchen.common.concurrent.TaskPool;
+import com.processVisualisation.virtualKitchen.recipe.exception.RecipeAccessDeniedException;
+import com.processVisualisation.virtualKitchen.recipe.model.RecipeTemplate;
+import com.processVisualisation.virtualKitchen.recipe.repository.RecipeTemplateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -54,19 +57,22 @@ public class RecipeProcessGenerationJobService {
     private final RecipeProcessGenerationJobRepository jobRepository;
     private final MongoTemplate mongoTemplate;
     private final TaskPool flowGenerationOrchestratorTaskPool;
+    private final RecipeTemplateRepository recipeTemplateRepository;
 
     public RecipeProcessGenerationJobService(
             RecipeProcessGenerationService recipeProcessGenerationService,
             RecipeProcessEditService recipeProcessEditService,
             RecipeProcessGenerationJobRepository jobRepository,
             MongoTemplate mongoTemplate,
-            @Qualifier("flowGenerationOrchestratorTaskPool") TaskPool flowGenerationOrchestratorTaskPool
+            @Qualifier("flowGenerationOrchestratorTaskPool") TaskPool flowGenerationOrchestratorTaskPool,
+            RecipeTemplateRepository recipeTemplateRepository
     ) {
         this.recipeProcessGenerationService = recipeProcessGenerationService;
         this.recipeProcessEditService = recipeProcessEditService;
         this.jobRepository = jobRepository;
         this.mongoTemplate = mongoTemplate;
         this.flowGenerationOrchestratorTaskPool = flowGenerationOrchestratorTaskPool;
+        this.recipeTemplateRepository = recipeTemplateRepository;
     }
 
     /** Reads the saved recipe for a REFINE job; null when not injected (tests), and REFINE then fails. */
@@ -93,10 +99,15 @@ public class RecipeProcessGenerationJobService {
     }
 
     /**
-     * Starts an async CREATE or EDIT job (see {@link RecipeProcessGenerationRequestDTO#effectiveMode()}). Both kinds
-     * share the one-running-job-per-user+recipe rule and the idempotency key.
+     * Starts an async CREATE, EDIT or REFINE job (see {@link RecipeProcessGenerationRequestDTO#effectiveMode()}). All
+     * kinds share the one-running-job-per-user+recipe rule and the idempotency key, and only the recipe's owner can
+     * start one: REFINE reads the saved recipe and its result is that recipe rewritten.
+     *
+     * @throws NoSuchElementException      if no such recipe exists
+     * @throws RecipeAccessDeniedException if the caller does not own the recipe
      */
     public RecipeProcessGenerationJobResponseDTO startJob(Long userId, Long recipeId, RecipeProcessGenerationRequestDTO request) {
+        requireOwned(recipeId, userId);
         String clientRequestId = request.getClientRequestId();
         ProcessGenerationMode mode = request.effectiveMode();
         if (StringUtils.hasText(clientRequestId)) {
@@ -218,6 +229,14 @@ public class RecipeProcessGenerationJobService {
 
     static String activeKey(Long userId, Long recipeId) {
         return "gen:" + userId + ":" + recipeId;
+    }
+
+    private void requireOwned(Long recipeId, Long userId) {
+        RecipeTemplate recipe = recipeTemplateRepository.findById(recipeId)
+                .orElseThrow(() -> new NoSuchElementException("Recipe not found: " + recipeId));
+        if (!recipe.isOwnedBy(userId)) {
+            throw new RecipeAccessDeniedException("You do not have permission to modify this recipe");
+        }
     }
 
     private RecipeProcessGenerationJob findOwnedJob(Long userId, Long recipeId, String jobId) {
