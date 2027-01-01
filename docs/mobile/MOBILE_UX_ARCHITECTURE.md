@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Agreed direction; Phases 1–5 implemented (web + `packages/core`) (branch `feature/mobileUx`) |
-| **Changed since** | The simplified app (25 Dec 2026, [`docs/design/SIMPLIFIED_APP_PLAN.md`](../design/SIMPLIFIED_APP_PLAN.md)): no shop or orders, Create is a page, the pantry can be edited, one card shows the AI's progress. Sections 3 and 4 follow it |
+| **Changed since** | The simplified app (25 Dec 2026, [`docs/design/SIMPLIFIED_APP_PLAN.md`](../design/SIMPLIFIED_APP_PLAN.md)): no shop or orders, Create is a page, the pantry can be edited, one card shows the AI's progress. Sections 3 and 4 follow it. The first Android app (1 Jan 2027) is the website inside a Capacitor shell, not Expo: [`ANDROID_APP_SETUP.md`](ANDROID_APP_SETUP.md). Expo (phases 6–7) stays a later option |
 | **Applies to** | The mobile web (phones ≤ 640px) now; the native app (React Native / Expo) next |
 | **Related** | [`frontEnd/FRONTEND_CODE_STRUCTURE.md`](../../frontEnd/FRONTEND_CODE_STRUCTURE.md), [`docs/AI_WORKFLOW.md`](../AI_WORKFLOW.md), [`docs/recipe-vocabulary-v2.md`](../recipe-vocabulary-v2.md) |
 

@@ -404,7 +404,6 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               {loading ? 'Creating...' : 'Create Account'}
             </button>
 
-            <div className="auth-divider"><span>or</span></div>
             <GoogleSignInButton onCredential={handleGoogleCredential} disabled={loading} />
           </div>
         )}
@@ -451,7 +450,6 @@ export default function Auth({ onLoginSuccess, onClose, initialMode, notice, sta
               </button>
             </div>
 
-            <div className="auth-divider"><span>or</span></div>
             <GoogleSignInButton onCredential={handleGoogleCredential} disabled={loading} />
           </div>
         )}

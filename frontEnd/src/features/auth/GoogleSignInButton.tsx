@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { GOOGLE_CLIENT_ID } from '../../api/config'
+import { isNativeApp } from '../../platform/nativeApp'
 
 const SCRIPT_WAIT_MS = 10_000
+
+/** Google doesn't allow its web sign-in inside an app's built-in browser; the phone app signs in by email. */
+const GOOGLE_OFFERED = GOOGLE_CLIENT_ID !== '' && !isNativeApp()
 
 type GoogleSignInButtonProps = {
   onCredential: (idToken: string) => void
@@ -13,7 +17,7 @@ function useGoogleScript() {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>(() => (window.google?.accounts?.id ? 'ready' : 'loading'))
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || state !== 'loading') return undefined
+    if (!GOOGLE_OFFERED || state !== 'loading') return undefined
     const check = () => setState(window.google?.accounts?.id ? 'ready' : 'unavailable')
     const script = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]')
     script?.addEventListener('load', check)
@@ -30,6 +34,7 @@ function useGoogleScript() {
   return state
 }
 
+/** "or" and Google's button, under the email form; nothing where Google sign-in isn't offered. */
 export default function GoogleSignInButton({ onCredential, disabled }: GoogleSignInButtonProps) {
   const script = useGoogleScript()
   const buttonRef = useRef<HTMLDivElement>(null)
@@ -40,7 +45,7 @@ export default function GoogleSignInButton({ onCredential, disabled }: GoogleSig
   }, [onCredential])
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || disabled || script !== 'ready') {
+    if (!GOOGLE_OFFERED || disabled || script !== 'ready') {
       return
     }
 
@@ -86,13 +91,16 @@ export default function GoogleSignInButton({ onCredential, disabled }: GoogleSig
     }
   }, [disabled, script])
 
-  if (!GOOGLE_CLIENT_ID) {
+  if (!GOOGLE_OFFERED) {
     return null
   }
 
-  if (script === 'unavailable') {
-    return <p className="auth-helper-text">Google sign-in can’t be reached right now. Please use your email.</p>
-  }
-
-  return <div ref={buttonRef} className="auth-google-button" />
+  return (
+    <>
+      <div className="auth-divider"><span>or</span></div>
+      {script === 'unavailable'
+        ? <p className="auth-helper-text">Google sign-in can’t be reached right now. Please use your email.</p>
+        : <div ref={buttonRef} className="auth-google-button" />}
+    </>
+  )
 }

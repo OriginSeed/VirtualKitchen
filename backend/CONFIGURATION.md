@@ -71,7 +71,7 @@ never reset or expire.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated frontend origin(s). Set the real domain, e.g. `https://app.example.com`. `*` is refused at startup. |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,https://localhost` | Comma-separated frontend origin(s). Set the real domain, e.g. `https://app.example.com`, and add `https://localhost` for the Android app (the address its pages have inside the app). `*` is refused at startup. |
 | `SWAGGER_ENABLED` | `false` | Swagger UI (`/ui`) and `/v3/api-docs`. Local development only; leave unset in production. |
 | `RATE_LIMIT_ENABLED` | `true` | Per-client request rate limits (see below). |
 | `RATE_LIMIT_TRUST_FORWARDED` | `false` | Set `true` only behind a reverse proxy or load balancer that sets `X-Forwarded-For`; otherwise every client looks like the proxy. |

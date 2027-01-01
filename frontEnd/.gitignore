@@ -17,6 +17,11 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Android app signing keys and their passwords (see docs/mobile/ANDROID_APP_SETUP.md): never commit
+*.jks
+*.keystore
+keystore.properties
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -25,7 +25,8 @@ src/
 │                          returnPath (where to land after sign-in; only /kitchen paths are accepted),
 │                          localWork (whose drafts and unsaved steps this browser keeps)
 ├── platform/         webPlatform.ts: connects packages/core to the browser (API address, token in localStorage);
-│                     imported first by main.tsx
+│                     imported first by main.tsx. nativeApp.ts: whether the page runs inside the Android app
+│                     (docs/mobile/ANDROID_APP_SETUP.md)
 ├── api/              HTTP client (auth header, 401 → sign-out, envelope unwrapping) + one module per backend area
 │                     — now in packages/core; these files re-export it (config.ts adds the web Google client id)
 ├── types/            domain types shared across features (kitchen, recipe, process, …)

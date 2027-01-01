@@ -29,6 +29,13 @@ class ShareUrlsTest {
     }
 
     @Test
+    void theAndroidAppsOwnAddressIsNeverShared() {
+        ShareUrls urls = new ShareUrls("", "", List.of("https://localhost", "https://app.example"));
+
+        assertThat(urls.shareUrl("tok")).isEqualTo("https://app.example/r/tok");
+    }
+
+    @Test
     void aSiteThatOnlyStartsLikeLocalhostIsNotLocal() {
         assertThat(new ShareUrls("", "", List.of("https://localhost.example")).shareUrl("tok"))
                 .isEqualTo("https://localhost.example/r/tok");
